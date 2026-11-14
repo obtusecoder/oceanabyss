@@ -1,0 +1,639 @@
+// ---------- scene: raster geometry, raymarched terrain, particles ----------
+struct Prop { p: vec4f, n: vec4f, };
+struct Fish { p: vec4f, v: vec4f, };
+@group(1) @binding(0) var<storage, read> P: array<Prop>;
+@group(1) @binding(1) var<storage, read> V: array<u32>;
+
+struct VO {
+  @builtin(position) pos: vec4f,
+  @location(0) wp: vec3f,
+  @location(1) n: vec3f,
+  @location(2) uv: vec2f,
+  @location(3) @interpolate(flat) k: vec4f,
+};
+const CUR = vec3f(0.86, 0.0, 0.5);
+fn qc(c: u32) -> vec2f { return vec2f(f32((0x1Au >> c) & 1u), f32((0x34u >> c) & 1u)); }
+fn clip(p: vec3f) -> vec4f { return u.vp * vec4f(p, 1.0); }
+fn vdist(p: vec3f) -> f32 { return length(p - u.cam.xyz); }
+
+// shared raster finish: light + fog
+fn finish(wp: vec3f, nIn: vec3f, alb: vec3f, ao: f32, trans: f32, emis: vec3f, spec: f32) -> vec4f {
+  let v = wp - u.cam.xyz; let dist = length(v); let rd = v / dist;
+  var n = normalize(nIn); if (dot(n, rd) > 0.0) { n = -n; }
+  let foot = dist * u.misc.z;
+  var c = lightSurf(wp, n, alb, ao, foot, trans) + emis;
+  if (spec > 0.0) {
+    let h = normalize(LDIR - rd);
+    c += sunAt(wp.y) * shadowAt(wp) * pow(max(dot(n, h), 0.0), 60.0) * spec;
+  }
+  return vec4f(applyFog(c, u.cam.xyz, rd, dist), 1.0);
+}
+
+// ================= kelp =================
+const KSEG = 36u; const KSIDE = 5u; const KNB = 36u; const KBS = 6u;
+fn kelpPt(base: vec3f, h: f32, H: f32, seed: f32) -> vec3f {
+  let t = u.cam.w;
+  let k = h / H; let k2 = k * k;
+  let a = (sin(t * 0.5 + seed * 6.28 - h * 0.08) * 1.5 + sin(t * 0.87 + seed * 17.0 - h * 0.15) * 0.5) * k2;
+  let b = cos(t * 0.41 + seed * 9.1 - h * 0.06) * 1.0 * k2;
+  let lean = (2.0 + 3.0 * fract(seed * 13.7)) * k2;
+  let cd = normalize(CUR.xz + vec2f(sin(seed * 31.0), cos(seed * 23.0)) * 0.45);
+  let sc = sin(h * 0.13 + seed * 6.0 + t * 0.2) * 0.9 * sqrt(k);
+  let o = vec3f(cd.x * (a + lean) - cd.y * (b + sc), -0.012 * (a * a + b * b + lean * lean) * 0.5, cd.y * (a + lean) + cd.x * (b + sc));
+  return base + vec3f(0.0, h, 0.0) + o;
+}
+@vertex fn vsStalk(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VO {
+  let pr = P[V[ii]];
+  let H = pr.p.w; let seed = pr.n.w; let base = pr.p.xyz - vec3f(0.0, 0.4, 0.0);
+  let q = vi / 6u; let c = qc(vi % 6u);
+  let seg = q / KSIDE; let side = q % KSIDE;
+  let h = (f32(seg) + c.y) / f32(KSEG) * H;
+  let ang = (f32(side) + c.x) / f32(KSIDE) * 6.2832;
+  let p0 = kelpPt(base, h, H, seed); let p1 = kelpPt(base, h + 0.4, H, seed);
+  let T = normalize(p1 - p0);
+  let B = normalize(cross(T, vec3f(0.0, 0.0, 1.0))); let N2 = cross(B, T);
+  let nr = B * cos(ang) + N2 * sin(ang);
+  let r = max(0.045 * (1.0 - 0.5 * h / H) + 0.03, length(p0 - u.cam.xyz) * u.misc.z * 0.6);
+  var o: VO;
+  o.wp = p0 + nr * r; o.pos = clip(o.wp); o.n = nr; o.uv = vec2f(ang, h); o.k = vec4f(seed, 0.0, H, 0.0);
+  return o;
+}
+@vertex fn vsBlade(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VO {
+  let pr = P[V[ii]];
+  let H = pr.p.w; let seed = pr.n.w; let base = pr.p.xyz - vec3f(0.0, 0.4, 0.0);
+  let b = vi / (KBS * 6u); let r = vi % (KBS * 6u); let seg = r / 6u; let c = qc(r % 6u);
+  let fb = (f32(b) + 0.5) / f32(KNB);
+  let hs = hash11(seed * 7.0 + f32(b) * 1.37);
+  let hb = H * (0.05 + 0.93 * fb) + (hs - 0.5) * 0.5;
+  let att = kelpPt(base, hb, H, seed);
+  let ang = f32(b) * 2.39996 + seed * 6.28;
+  let od = vec3f(cos(ang), 0.0, sin(ang));
+  let top = smoothstep(0.92, 1.0, fb);
+  let L = mix(1.6, 3.2, hs) * (1.0 - 0.3 * fb) * (1.0 + top * 0.6);
+  let s = (f32(seg) + c.y) / f32(KBS);
+  let t = u.cam.w;
+  let fl = sin(t * 2.1 + hs * 20.0 - s * 3.0);
+  let fl2 = cos(t * 1.7 + hs * 13.0 - s * 2.6);
+  let d0 = normalize(od * 0.8 + vec3f(0.0, 0.6 + top, 0.0));
+  let spine = att + d0 * (s * L * 0.4) + CUR * (s * s * L * 0.8) + vec3f(0.0, -0.45, 0.0) * (s * s * L) + vec3f(0.0, fl * 0.12, 0.0) * (s * L) + cross(CUR, vec3f(0.0, 1.0, 0.0)) * (fl2 * 0.1 * s * L);
+  let tang = normalize(d0 * 0.4 + CUR * (1.6 * s) + vec3f(0.0, -0.9 * s + fl * 0.1, 0.0));
+  let side = normalize(cross(tang, vec3f(0.0, 1.0, 0.0)) + od * 0.05);
+  let nrm = normalize(cross(side, tang));
+  let w = 0.2 * pow(sin(3.14159 * (0.06 + 0.94 * s)), 0.5) * mix(0.75, 1.25, hs);
+  let e = c.x * 2.0 - 1.0;
+  let ruf = sin(s * L * 7.0 + t * 1.6 + hs * 9.0) * 0.07 + sin(s * L * 15.0 - t * 2.3) * 0.025;
+  var o: VO;
+  o.wp = spine + side * (e * w) + nrm * (abs(e) * (w * 0.3 + ruf));
+  o.pos = clip(o.wp); o.n = nrm + side * e * 0.35; o.uv = vec2f(e * w, s * L); o.k = vec4f(seed, hs, L, 1.0);
+  return o;
+}
+@fragment fn fsKelp(i: VO) -> @location(0) vec4f {
+  let blade = i.k.w > 0.5;
+  let dist = vdist(i.wp); let foot = dist * u.misc.z;
+  let hv = hash11(i.k.x * 3.3 + i.k.y);
+  var alb = mix(vec3f(0.46, 0.34, 0.07), vec3f(0.26, 0.33, 0.06), hv);
+  var emis = vec3f(0.0);
+  var trans = 0.35;
+  if (blade) {
+    let ew = abs(i.uv.x) / 0.2;
+    let lf = max(log2(foot * 40.0), 0.0);
+    let str = nzl(vec3f(i.uv.x * 30.0, i.uv.y * 1.5, i.k.y * 20.0), lf).r;
+    let mot = nzl(vec3f(i.uv * 6.0, i.k.y * 9.0), max(log2(foot * 24.0), 0.0)).g;
+    alb *= mix(0.6, 1.0, smoothstep(0.03, 0.18, ew)) * mix(0.85, 1.12, str) * mix(0.8, 1.2, mot);
+    alb = mix(alb, vec3f(0.6, 0.5, 0.12), smoothstep(0.75, 1.0, ew) * 0.4);
+    alb *= mix(1.0, 1.25, sat(i.uv.y / i.k.z));
+    trans = 1.2;
+    // sparkling specks (energy-conserving, fade to average when sub-pixel)
+    let cs = 0.09;
+    let g = i.uv / cs; let cell = floor(g); let f = fract(g) - 0.5;
+    let hh = hash12(cell + i.k.y * 91.0 + i.k.x * 17.0);
+    let sparkF = 1.0 - smoothstep(0.03, 0.07, foot);
+    let tw = pow(0.5 + 0.5 * sin(u.cam.w * (1.5 + hh * 4.0) + hh * 60.0), 6.0);
+    let gold = vec3f(1.0, 0.75, 0.25); let grn = vec3f(0.55, 1.0, 0.3);
+    if (hh > 0.8 && sparkF > 0.0) {
+      let off = (vec2f(hash12(cell + 3.1), hash12(cell + 7.7)) - 0.5) * 0.5;
+      let d = length(f - off) * cs;
+      let rad = 0.0045; let px = max(foot * 0.8, rad);
+      let cov = (sat(1.0 - d / px) + exp(-d / (px * 3.0)) * 0.12) * (rad * rad) / (px * px);
+      emis += mix(gold, grn, step(0.92, hh)) * (0.25 + tw) * 60.0 * cov * sparkF * exp(i.wp.y * 0.015);
+    }
+    emis += mix(gold, grn, 0.3) * 0.06 * (1.0 - sparkF) * exp(i.wp.y * 0.015);
+  } else {
+    alb *= 0.7;
+  }
+  let ao = mix(0.35, 1.0, sat((i.wp.y + 46.0) / 26.0));
+  if (blade) {
+    let rd = (i.wp - u.cam.xyz) / dist;
+    emis += vec3f(0.9, 0.75, 0.2) * sunAt(i.wp.y) * shadowAt(i.wp) * pow(max(dot(rd, LDIR), 0.0), 3.0) * 0.12;
+  }
+  return finish(i.wp, i.n, alb, ao, trans, emis, select(0.0, 0.25, blade));
+}
+
+// ================= blade clumps (iridescent fronds, magenta tufts) =================
+fn clump(vi: u32, ii: u32, nseg: u32, kind: u32) -> VO {
+  let pr = P[V[ii]];
+  let S = pr.p.w; let seed = pr.n.w;
+  let up = normalize(mix(vec3f(0.0, 1.0, 0.0), pr.n.xyz, 0.45));
+  let b = vi / (nseg * 6u); let r = vi % (nseg * 6u); let seg = r / 6u; let c = qc(r % 6u);
+  let hb = hash11(seed * 13.0 + f32(b) * 0.731);
+  let ang = f32(b) * 2.39996 + seed * 6.28;
+  let od = vec3f(cos(ang), 0.0, sin(ang));
+  let s = (f32(seg) + c.y) / f32(nseg);
+  let t = u.cam.w;
+  let dist = vdist(pr.p.xyz);
+  var L: f32; var w: f32; var spread: f32;
+  if (kind == 0u) { L = S * mix(0.9, 2.3, hb); w = S * 0.17 * pow(sin(3.14159 * (0.06 + 0.94 * s)), 0.6); spread = mix(0.15, 0.55, hb); }
+  else { let fade = 1.0 - smoothstep(42.0, 60.0, dist); L = S * mix(0.2, 0.5, hb) * fade; w = S * 0.045 * (1.0 - s * 0.85) * fade; spread = mix(0.25, 0.8, hb); }
+  let sway = sin(t * 0.9 + seed * 10.0 + hb * 3.0 - s * 1.5) * select(0.22, 0.12, kind == 1u) * s * s;
+  let dir = normalize(up + od * spread);
+  let p0 = pr.p.xyz - up * 0.05;
+  let spine = p0 + dir * (s * L) + od * (s * s * L * 0.3) + CUR * (sway * L) + vec3f(0.0, -0.18, 0.0) * (s * s * L * hb);
+  let tang = normalize(dir + od * (0.6 * s) + CUR * (2.0 * sway / max(s, 0.05)) * 0.2);
+  let side = normalize(cross(tang, od) + vec3f(1e-4, 0.0, 0.0));
+  let nrm = normalize(cross(side, tang));
+  let e = c.x * 2.0 - 1.0;
+  var o: VO;
+  o.wp = spine + side * (e * w) + nrm * (abs(e) * w * 0.35);
+  o.pos = clip(o.wp); o.n = nrm + side * e * 0.4; o.uv = vec2f(e, s); o.k = vec4f(seed, hb, f32(kind), S);
+  return o;
+}
+@vertex fn vsFrond(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VO { return clump(vi, ii, 7u, 0u); }
+@vertex fn vsTuft(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VO { return clump(vi, ii, 3u, 1u); }
+@fragment fn fsClump(i: VO) -> @location(0) vec4f {
+  let s = i.uv.y; let e = i.uv.x;
+  var alb: vec3f; var emis = vec3f(0.0); var spec = 0.0;
+  if (i.k.z < 0.5) {
+    let vd = normalize(u.cam.xyz - i.wp);
+    let cv = abs(dot(normalize(i.n), vd));
+    let base = mix(vec3f(0.5, 0.06, 0.7), vec3f(1.0, 0.2, 0.62), hash11(i.k.x * 5.1));
+    let film = irid(cv * 1.3 + i.k.y * 0.5 + s * 0.35 + 0.55);
+    alb = mix(base, film * vec3f(0.9, 0.6, 1.0), 0.4 * (1.0 - cv * 0.5));
+    alb *= mix(0.6, 1.0, smoothstep(0.0, 0.5, abs(e)));     // dark midrib
+    emis = alb * 0.06 + film * vec3f(1.0, 0.4, 0.9) * pow(1.0 - cv, 3.0) * 0.25 * exp(i.wp.y * 0.015) + vec3f(0.9, 0.2, 0.6) * smoothstep(0.82, 1.0, s) * 0.08;
+    spec = 0.5;
+  } else {
+    alb = mix(vec3f(0.5, 0.02, 0.22), vec3f(0.85, 0.08, 0.42), s) * mix(0.8, 1.15, i.k.y);
+    emis = alb * 0.07 + vec3f(1.0, 0.25, 0.65) * smoothstep(0.7, 1.0, s) * 0.12;
+  }
+  let ao = mix(0.45, 1.0, s);
+  return finish(i.wp, i.n, alb, ao, select(0.25, 0.8, i.k.z < 0.5), emis, spec);
+}
+
+// ================= barrel sponges =================
+const SSIDE = 16u; const SRING = 12u;
+fn spongeP(s: f32, a: f32, H: f32, R: f32, ridge: f32) -> vec3f {
+  let th = 0.16 * R;
+  var r: f32; var y: f32;
+  if (s < 0.6) { y = s / 0.6 * H; r = R * (0.65 + 0.5 * sin(3.14159 * y / H * 0.85)); r *= 1.0 + ridge * 0.06 * sin(a * 11.0); }
+  else if (s < 0.72) { let k = (s - 0.6) / 0.12 * 3.14159; let rt = R * (0.65 + 0.5 * sin(3.14159 * 0.85)); r = rt - th * 0.5 + cos(k) * th * 0.5; y = H + sin(k) * th * 0.6; }
+  else { let k = (s - 0.72) / 0.28; y = H * (1.0 - 0.75 * k); r = R * (0.65 + 0.5 * sin(3.14159 * y / H * 0.85)) - th; }
+  return vec3f(cos(a) * r, y, sin(a) * r);
+}
+@vertex fn vsSponge(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VO {
+  let pr = P[V[ii]];
+  let S = pr.p.w; let seed = pr.n.w;
+  let H = S * mix(0.8, 1.9, hash11(seed * 3.0)); let R = S * mix(0.32, 0.6, hash11(seed * 5.0));
+  let q = vi / 6u; let c = qc(vi % 6u);
+  let ring = q / SSIDE; let side = q % SSIDE;
+  let s = (f32(ring) + c.y) / f32(SRING); let a = (f32(side) + c.x) / f32(SSIDE) * 6.2832;
+  let lp = spongeP(s, a, H, R, 1.0);
+  let ds = spongeP(s + 0.01, a, H, R, 1.0) - spongeP(s - 0.01, a, H, R, 1.0);
+  let da = spongeP(s, a + 0.01, H, R, 1.0) - spongeP(s, a - 0.01, H, R, 1.0);
+  var n = normalize(cross(ds, da));
+  let up = normalize(mix(vec3f(0.0, 1.0, 0.0), pr.n.xyz, 0.5));
+  let bx = normalize(cross(up, vec3f(0.0, 0.0, 1.0))); let bz = cross(bx, up);
+  var o: VO;
+  o.wp = pr.p.xyz - up * 0.15 + bx * lp.x + up * lp.y + bz * lp.z;
+  o.n = bx * n.x + up * n.y + bz * n.z;
+  o.pos = clip(o.wp); o.uv = vec2f(s, a); o.k = vec4f(seed, H, 0.0, 0.0);
+  return o;
+}
+@fragment fn fsSponge(i: VO) -> @location(0) vec4f {
+  let hv = hash11(i.k.x * 9.0);
+  var alb = vec3f(0.85, 0.32, 0.06);
+  if (hv > 0.3) { alb = vec3f(0.7, 0.1, 0.12); }
+  if (hv > 0.55) { alb = vec3f(0.5, 0.14, 0.65); }
+  if (hv > 0.8) { alb = vec3f(0.9, 0.7, 0.12); }
+  alb *= 0.8 + 0.4 * hash11(i.k.x * 3.7);
+  let pores = nzl(i.wp * 6.0, max(log2(vdist(i.wp) * u.misc.z * 24.0), 0.0)).b;
+  alb *= mix(0.6, 1.05, smoothstep(0.1, 0.4, pores));
+  var ao = 1.0;
+  if (i.uv.x > 0.72) { ao = 0.18 + 0.2 * (1.0 - (i.uv.x - 0.72) / 0.28); }
+  ao *= mix(0.5, 1.0, sat(i.uv.x * 3.0));
+  return finish(i.wp, i.n, alb, ao, 0.1, vec3f(0.0), 0.0);
+}
+
+// ================= branching coral =================
+const CTUBE = 10u; const CTS = 6u; const CTG = 3u;
+struct Tube { a: vec3f, d: vec3f, len: f32, r0: f32, r1: f32, };
+fn rdir(h: u32) -> vec3f { let z = rnd(h) * 2.0 - 1.0; let a = rnd(h + 1u) * 6.2832; let r = sqrt(1.0 - z * z); return vec3f(r * cos(a), z, r * sin(a)); }
+fn tubeOf(base: vec3f, up: vec3f, S: f32, sd: u32, idx: u32) -> Tube {
+  var tr: Tube;
+  tr.a = base - up * 0.1; tr.d = normalize(up + rdir(sd) * 0.25); tr.len = S * 0.55; tr.r0 = 0.12 * S; tr.r1 = 0.09 * S;
+  if (idx == 0u) { return tr; }
+  let bi = select((idx - 4u) / 2u + 1u, idx, idx < 4u);
+  let hb = hashu(sd + bi * 977u);
+  var br: Tube;
+  br.a = tr.a + tr.d * tr.len * mix(0.55, 1.0, rnd(hb));
+  br.d = normalize(tr.d * 0.5 + rdir(hb + 3u) * 0.8 + up * 0.25); br.len = S * mix(0.35, 0.6, rnd(hb + 7u)); br.r0 = 0.085 * S; br.r1 = 0.06 * S;
+  if (idx < 4u) { return br; }
+  let ht = hashu(sd + idx * 7919u);
+  var tw: Tube;
+  tw.a = br.a + br.d * br.len * mix(0.45, 1.0, rnd(ht));
+  tw.d = normalize(br.d * 0.6 + rdir(ht + 3u) * 0.7 + up * 0.35); tw.len = S * mix(0.22, 0.42, rnd(ht + 5u)); tw.r0 = 0.06 * S; tw.r1 = 0.03 * S;
+  return tw;
+}
+@vertex fn vsCoral(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VO {
+  let pr = P[V[ii]];
+  let S = pr.p.w; let sd = hashu(u32(pr.n.w * 1e6));
+  let up = normalize(mix(vec3f(0.0, 1.0, 0.0), pr.n.xyz, 0.4));
+  let per = CTS * CTG * 6u;
+  let ti = vi / per; let r = vi % per; let q = r / 6u; let c = qc(r % 6u);
+  let g = q / CTS; let sdx = q % CTS;
+  let tb = tubeOf(pr.p.xyz, up, S, sd, ti);
+  let s = (f32(g) + c.y) / f32(CTG);
+  let a = (f32(sdx) + c.x) / f32(CTS) * 6.2832;
+  let bx = normalize(cross(tb.d, vec3f(0.31, 0.0, 0.95))); let bz = cross(bx, tb.d);
+  let nr = bx * cos(a) + bz * sin(a);
+  let rad = mix(tb.r0, tb.r1, s);
+  let tipCap = select(0.0, 1.0, ti >= 4u && g == CTG - 1u && c.y > 0.5);
+  var o: VO;
+  o.wp = tb.a + tb.d * (s * tb.len) + nr * rad * (1.0 - tipCap * 0.0) + tb.d * tipCap * tb.r1;
+  o.n = normalize(nr + tb.d * 0.15); o.pos = clip(o.wp);
+  o.uv = vec2f(s, select(0.0, 1.0, ti >= 4u)); o.k = vec4f(pr.n.w, 0.0, 0.0, 0.0);
+  return o;
+}
+@fragment fn fsCoral(i: VO) -> @location(0) vec4f {
+  let hv = hash11(i.k.x * 17.0);
+  var base = vec3f(0.95, 0.32, 0.08);
+  if (hv > 0.3) { base = vec3f(0.95, 0.68, 0.12); }
+  if (hv > 0.55) { base = vec3f(0.92, 0.25, 0.45); }
+  if (hv > 0.8) { base = vec3f(0.5, 0.2, 0.85); }
+  let tip = i.uv.y * smoothstep(0.55, 1.0, i.uv.x);
+  let alb = mix(base * 0.65, mix(base, vec3f(1.0, 0.95, 0.8), 0.5), tip);
+  let emis = mix(base, vec3f(1.0), 0.3) * tip * 0.35 + base * 0.04;
+  return finish(i.wp, i.n, alb, mix(0.5, 1.0, i.uv.x * 0.5 + i.uv.y * 0.5), 0.15, emis, 0.2);
+}
+
+// ================= fish =================
+@group(1) @binding(0) var<storage, read> FI: array<Fish>;
+const FRING = 8u; const FSIDE = 6u;
+fn fishSize(s: u32) -> f32 { var L = array<f32, 10>(0.42, 0.55, 0.75, 0.38, 0.3, 0.5, 0.62, 0.34, 0.46, 0.9); return L[s]; }
+@vertex fn vsFish(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VO {
+  let f = FI[V[ii]];
+  let sc = u32(f.p.w);
+  let L = fishSize(sc) * mix(0.85, 1.15, hash11(f32(V[ii]) * 0.37));
+  let fw = normalize(f.v.xyz);
+  let rt = normalize(cross(fw, vec3f(0.0, 1.0, 0.0)));
+  let upv = cross(rt, fw);
+  let ph = f.v.w;
+  var lp: vec3f; var ln: vec3f; var part = 0.0; var s = 0.0;
+  let body = FRING * FSIDE * 6u;
+  if (vi < body) {
+    let q = vi / 6u; let c = qc(vi % 6u);
+    let ring = q / FSIDE; let side = q % FSIDE;
+    s = (f32(ring) + c.y) / f32(FRING);
+    let a = (f32(side) + c.x) / f32(FSIDE) * 6.2832;
+    let pr = pow(max(sin(3.14159 * pow(s, 0.75)), 0.0), 0.8);
+    let hh = 0.19 * L * pr; let ww = 0.1 * L * pr;
+    lp = vec3f((s - 0.62) * L, cos(a) * hh, sin(a) * ww);
+    ln = normalize(vec3f(0.0, cos(a) / max(hh, 1e-3), sin(a) / max(ww, 1e-3)));
+  } else {
+    let k = vi - body; // 2 tris: tail, dorsal
+    part = 1.0;
+    var T = array<vec3f, 6>(vec3f(-0.6, 0.0, 0.0), vec3f(-0.86, 0.2, 0.0), vec3f(-0.86, -0.2, 0.0), vec3f(0.08, 0.17, 0.0), vec3f(-0.25, 0.17, 0.0), vec3f(-0.12, 0.3, 0.0));
+    lp = T[k] * L; ln = vec3f(0.0, 0.0, 1.0); s = (lp.x / L) + 0.62;
+  }
+  let x = lp.x / L;
+  lp.z += sin(ph - x * 5.0) * 0.12 * L * pow(sat(0.45 - x), 1.6);
+  var o: VO;
+  o.wp = f.p.xyz + fw * lp.x + upv * lp.y + rt * lp.z;
+  o.n = fw * ln.x + upv * ln.y + rt * ln.z;
+  o.pos = clip(o.wp); o.uv = vec2f(s, lp.y / L); o.k = vec4f(f32(sc), part, hash11(f32(V[ii])), 0.0);
+  return o;
+}
+@fragment fn fsFish(i: VO) -> @location(0) vec4f {
+  let sc = u32(i.k.x);
+  var top = vec3f(0.15, 0.25, 0.4); var bel = vec3f(0.85, 0.9, 0.95);
+  var stripe = vec3f(0.0); var sp = 0.8;
+  switch (sc % 5u) {
+    case 1u: { top = vec3f(0.9, 0.55, 0.05); bel = vec3f(1.0, 0.85, 0.3); }
+    case 2u: { top = vec3f(0.05, 0.3, 0.75); bel = vec3f(0.95, 0.85, 0.15); stripe = vec3f(0.95, 0.85, 0.15); }
+    case 3u: { top = vec3f(0.75, 0.15, 0.35); bel = vec3f(1.0, 0.7, 0.75); }
+    case 4u: { top = vec3f(0.1, 0.55, 0.55); bel = vec3f(0.8, 1.0, 0.95); stripe = vec3f(0.05, 0.1, 0.2); }
+    default: {}
+  }
+  var alb = mix(bel, top, smoothstep(-0.04, 0.07, i.uv.y)) * mix(0.7, 1.0, smoothstep(0.0, 0.25, i.uv.x));
+  alb *= mix(1.0, 0.15, smoothstep(0.012, 0.0, length(vec2f(i.uv.x - 0.86, i.uv.y - 0.03))));
+  if (dot(stripe, stripe) > 0.0) { alb = mix(alb, stripe, smoothstep(0.3, 0.7, sin(i.uv.x * 22.0)) * 0.6); }
+  if (i.k.y > 0.5) { alb = top * 0.8; sp = 0.2; }
+  let vd = normalize(u.cam.xyz - i.wp);
+  let sheen = irid(dot(normalize(i.n), vd) * 0.8 + i.k.z) * 0.15;
+  return finish(i.wp, i.n, alb + sheen, 1.0, 0.25, vec3f(0.0), sp);
+}
+
+// ================= manta rays =================
+const MU = 22u; const MV = 12u;
+fn mantaPath(m: u32, t: f32) -> vec3f {
+  var C = array<vec4f, 7>(vec4f(-15.0, -16.0, 0.0, 38.0), vec4f(-60.0, -20.0, 40.0, 30.0), vec4f(-40.0, -12.0, -60.0, 45.0), vec4f(90.0, -22.0, 10.0, 26.0), vec4f(-95.0, -18.0, -40.0, 32.0), vec4f(10.0, -26.0, 60.0, 34.0), vec4f(-30.0, -10.0, 20.0, 60.0));
+  let c = C[m];
+  let a = t * (2.4 / c.w) * select(1.0, -1.0, (m & 1u) == 1u) + f32(m) * 2.1;
+  return c.xyz + vec3f(cos(a) * c.w, sin(a * 2.0) * 2.5 + sin(a * 0.5) * 2.0, sin(a) * c.w * 0.75);
+}
+fn mantaLocal(uu: f32, vv: f32, t: f32, ph: f32) -> vec3f {
+  let W = 7.5; let Lm = 4.2;
+  let pf = pow(max(sin(3.14159 * pow(vv, 0.7)), 0.0), 0.75);
+  let x = uu * W * 0.5 * pf;
+  let ax = abs(uu);
+  let z = (0.42 - vv) * Lm - ax * ax * 1.3 * pf;
+  let flap = sin(t * 1.25 + ph - ax * 1.6) * 1.15 * pow(ax * pf, 1.5);
+  let y = 0.34 * pow(1.0 - uu * uu, 2.0) * sin(3.14159 * vv) + flap - 0.12 * ax;
+  return vec3f(x, y, z);
+}
+@vertex fn vsManta(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VO {
+  let t = u.cam.w;
+  let ph = f32(ii) * 1.7;
+  let pos = mantaPath(ii, t);
+  let fw = normalize(mantaPath(ii, t + 0.5) - pos);
+  let rt = normalize(cross(fw, vec3f(0.0, 1.0, 0.0)));
+  let bank = (mantaPath(ii, t + 2.0) - 2.0 * mantaPath(ii, t + 1.0) + pos);
+  let upv = normalize(cross(rt, fw) - rt * dot(bank, rt) * 0.15);
+  let grid = MU * MV * 6u;
+  var lp: vec3f; var ln: vec3f; var uv: vec2f;
+  if (vi < grid) {
+    let q = vi / 6u; let c = qc(vi % 6u);
+    let iv = q / MU; let iu = q % MU;
+    let uu = (f32(iu) + c.x) / f32(MU) * 2.0 - 1.0;
+    let vv = (f32(iv) + c.y) / f32(MV);
+    lp = mantaLocal(uu, vv, t, ph);
+    let du = mantaLocal(uu + 0.01, vv, t, ph) - mantaLocal(uu - 0.01, vv, t, ph);
+    let dv = mantaLocal(uu, vv + 0.01, t, ph) - mantaLocal(uu, vv - 0.01, t, ph);
+    ln = normalize(cross(du, dv));
+    uv = vec2f(uu, vv);
+  } else {
+    let k = vi - grid; let q = k / 6u; let c = qc(k % 6u);
+    let s = (f32(q) + c.y) / 4.0;
+    let z = -4.2 * 0.58 - s * 3.6;
+    lp = vec3f((c.x - 0.5) * 0.08 * (1.0 - s) + sin(t * 1.25 + ph - 2.0 - s * 3.0) * 0.25 * s, 0.1 + sin(t * 1.25 + ph - s * 2.0) * 0.2 * s, z);
+    ln = vec3f(0.0, 1.0, 0.0); uv = vec2f(0.0, 1.2);
+  }
+  var o: VO;
+  o.wp = pos + rt * lp.x + upv * lp.y + fw * lp.z;
+  o.n = rt * ln.x + upv * ln.y + fw * ln.z;
+  o.pos = clip(o.wp); o.uv = uv; o.k = vec4f(f32(ii), 0.0, 0.0, 0.0);
+  return o;
+}
+@fragment fn fsManta(i: VO, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
+  let v = i.wp - u.cam.xyz;
+  let n = normalize(i.n);
+  let topSide = dot(n, v) < 0.0;
+  let ax = abs(i.uv.x);
+  var alb: vec3f;
+  if (topSide) {
+    alb = vec3f(0.05, 0.06, 0.08);
+    let sh = smoothstep(0.3, 0.0, length(vec2f(ax - 0.3, i.uv.y - 0.32))) ;
+    alb = mix(alb, vec3f(0.6, 0.65, 0.7), sh * 0.8);
+  } else {
+    alb = mix(vec3f(0.85, 0.88, 0.9), vec3f(0.12, 0.13, 0.15), smoothstep(0.6, 0.95, ax + i.uv.y * 0.2));
+    let spots = smoothstep(0.62, 0.7, nz(vec3f(i.uv * 6.0, i.k.x * 3.0)).b * -1.0 + 1.0);
+    alb = mix(alb, vec3f(0.1), spots * 0.6);
+  }
+  return finish(i.wp, n, alb, 1.0, 0.2, vec3f(0.0), 0.3);
+}
+
+// ================= raymarched terrain / set pieces / surface =================
+@group(1) @binding(0) var maxT: texture_2d<f32>;
+struct FO { @location(0) c: vec4f, @builtin(frag_depth) d: f32, };
+@vertex fn vsFull(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4f {
+  let x = f32((vi << 1u) & 2u); let y = f32(vi & 2u);
+  return vec4f(x * 2.0 - 1.0, y * 2.0 - 1.0, 0.0, 1.0);
+}
+fn rayDir(fc: vec2f) -> vec3f {
+  let ndc = vec2f(fc.x * u.res.z * 2.0 - 1.0, 1.0 - fc.y * u.res.w * 2.0);
+  return normalize(u.fwd.xyz + u.right.xyz * (ndc.x * u.right.w) + u.up.xyz * (ndc.y * u.up.w));
+}
+fn calcN(p: vec3f, t: f32) -> vec3f {
+  let e = clamp(0.0015 * t, 0.01, 0.12);
+  let k = vec2f(1.0, -1.0);
+  return normalize(k.xyy * mapD(p + k.xyy * e) + k.yyx * mapD(p + k.yyx * e) + k.yxy * mapD(p + k.yxy * e) + k.xxx * mapD(p + k.xxx * e));
+}
+fn surfaceCol(ro: vec3f, rd: vec3f, ts: f32) -> vec3f {
+  let p = ro + rd * ts;
+  let t = u.cam.w;
+  let foot = ts * u.misc.z / max(rd.y, 0.12);
+  let amp = 1.0 - 0.85 * smoothstep(0.04, 0.5, foot);
+  var g = vec2f(0.0);
+  var D = array<vec4f, 5>(vec4f(0.8, 0.6, 0.45, 1.1), vec4f(-0.5, 0.86, 0.71, 1.5), vec4f(0.2, -0.98, 1.1, 2.0), vec4f(-0.9, -0.3, 1.7, 2.6), vec4f(0.6, -0.8, 2.6, 3.4));
+  for (var i = 0; i < 5; i++) {
+    let d = D[i];
+    let ph = dot(d.xy, p.xz) * d.z + t * d.w;
+    g += d.xy * cos(ph) * (0.04 / (1.0 + f32(i) * 0.6)) * d.z;
+  }
+  let nl = max(log2(foot * 4.0 * 0.4), 0.0);
+  let n1 = nzl(vec3f(p.xz * 0.9 + vec2f(t * 0.3, t * 0.2), t * 0.2), nl).rg - 0.5;
+  g += n1 * 0.22;
+  let n = normalize(vec3f(-g.x * amp, 1.0, -g.y * amp));
+  let cosi = dot(rd, n);
+  let eta = 1.333;
+  let st2 = eta * eta * (1.0 - cosi * cosi);
+  let refl = reflect(rd, -n);
+  let deep = fogCol(-6.0, refl) * 0.85;
+  if (st2 >= 1.0) { return deep; }
+  let ct = sqrt(1.0 - st2);
+  let rs = (eta * cosi - ct) / (eta * cosi + ct); let rp = (eta * ct - cosi) / (eta * ct + cosi);
+  let F = 0.5 * (rs * rs + rp * rp);
+  let r = normalize(eta * rd - (eta * cosi - ct) * n);
+  let sunA = normalize(vec3f(0.38, 0.86, 0.25));
+  var sky = mix(vec3f(0.55, 0.8, 0.95), vec3f(0.3, 0.6, 1.0), r.y) * 1.6;
+  let sd = max(dot(r, sunA), 0.0);
+  let sharp = mix(40.0, 1400.0, amp);
+  sky += vec3f(1.0, 0.95, 0.85) * (pow(sd, sharp) * 30.0 * sharp / 1400.0 + pow(sd, 20.0) * 4.0);
+  return mix(sky, deep, F);
+}
+fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
+  let foot = t * u.misc.z;
+  let l1 = max(log2(foot * 4.0 * 0.12), 0.0);
+  let l2 = max(log2(foot * 4.0 * 0.5), 0.0);
+  let l3 = max(log2(foot * 4.0 * 0.3), 0.0);
+  let a = nzl(p * 0.12, l1);
+  let b = nzl(p * 0.5 + 3.0, l2);
+  let w = nzl(p * 0.3 + 7.0, l3);
+  var alb: vec3f;
+  var nn = n;
+  if (m < 1.5) {
+    var rock = mix(vec3f(0.15, 0.15, 0.16), vec3f(0.31, 0.28, 0.25), a.r);
+    rock *= 0.82 + 0.18 * sin(p.y * 1.7 + a.g * 5.0);
+    rock *= mix(0.62, 1.0, smoothstep(0.0, 0.22 + foot * 2.0, w.a));
+    let flatv = smoothstep(0.65, 0.92, n.y);
+    let low = smoothstep(-33.0, -42.0, p.y) * (1.0 - smoothstep(0.35, 0.55, a.g) * 0.6);
+    var sand = vec3f(0.52, 0.47, 0.38) * (0.8 + 0.35 * b.r);
+    sand *= 0.9 + 0.1 * sin(dot(p.xz, vec2f(1.1, 0.6)) + b.g * 4.0) * (1.0 - smoothstep(0.01, 0.06, foot));
+    alb = mix(rock, sand, flatv * low);
+    let cor = smoothstep(0.55, 0.68, nzl(p * 0.07 + 3.0, l1).g) * (1.0 - flatv * low);
+    alb = mix(alb, vec3f(0.36, 0.11, 0.42) * (0.8 + 0.4 * b.g), cor * 0.85);
+    let alg = smoothstep(0.35, 0.8, n.y) * smoothstep(0.48, 0.62, nzl(p * 0.09 + 9.0, l1).r) * (1.0 - low * flatv);
+    alb = mix(alb, vec3f(0.11, 0.22, 0.07) * (0.8 + 0.4 * b.r), alg * 0.75);
+    let mo = mossMask(p) * smoothstep(0.45, 0.8, n.y);
+    alb = mix(alb, vec3f(0.85, 0.05, 0.38) * (0.6 + 0.7 * b.g * b.r), mo);
+  } else if (m < 2.5) {
+    let q = shipLocal(p) * 1.4;
+    let plank = smoothstep(0.0, 0.06 + foot * 3.0, abs(fract(q.y * 3.2 + 0.1 * sin(q.x * 0.3)) - 0.5) - 0.06);
+    alb = vec3f(0.34, 0.21, 0.12) * (0.7 + 0.5 * a.r) * mix(0.45, 1.0, plank);
+    let enc = smoothstep(0.45, 0.65, b.r + n.y * 0.2);
+    alb = mix(alb, vec3f(0.16, 0.3, 0.22), enc * 0.55);
+    alb = mix(alb, vec3f(0.9, 0.42, 0.12), smoothstep(0.66, 0.72, nzl(p * 0.9, l2).b * -1.0 + 1.0) * 0.7);
+    alb = mix(alb, vec3f(0.45, 0.2, 0.1), smoothstep(0.62, 0.75, w.r) * 0.6);
+    alb = mix(alb, vec3f(0.5, 0.06, 0.3), mossMask(p * 3.0) * smoothstep(0.6, 0.9, n.y) * 0.8);
+  } else {
+    let fine = nzl(p * 2.2, max(log2(foot * 4.0 * 2.2), 0.0)).r;
+    alb = vec3f(0.62, 0.58, 0.5) * (0.82 + 0.22 * a.r + 0.12 * (fine - 0.5));
+    alb = mix(alb, vec3f(0.62, 0.4, 0.2), smoothstep(0.5, 0.85, b.r) * 0.35);
+    alb = mix(alb, vec3f(0.22, 0.34, 0.24), smoothstep(0.45, 0.8, w.g) * smoothstep(0.3, 0.9, n.y) * 0.6);
+  }
+  // high-frequency bump, faded with footprint
+  let bf = 1.0 - smoothstep(0.01, 0.05, foot);
+  if (bf > 0.0) {
+    let e = 0.08;
+    let s0 = nz(p * 1.6).r;
+    let gx = nz(p * 1.6 + vec3f(e * 1.6, 0.0, 0.0)).r - s0;
+    let gy = nz(p * 1.6 + vec3f(0.0, e * 1.6, 0.0)).r - s0;
+    let gz = nz(p * 1.6 + vec3f(0.0, 0.0, e * 1.6)).r - s0;
+    let gg = vec3f(gx, gy, gz) / e;
+    nn = normalize(n - (gg - n * dot(gg, n)) * 0.35 * bf);
+  }
+  // ambient occlusion from the distance field
+  var occ = 0.0;
+  occ += (0.6 - mapD(p + n * 0.6)) * 0.5;
+  occ += (1.8 - mapD(p + n * 1.8)) * 0.22;
+  occ += (4.5 - sdfTex(p + n * 4.5)) * 0.08;
+  let ao = sat(1.0 - occ);
+  var c = lightSurf(p, nn, alb, ao * ao, foot, 0.0);
+  // soft wet sheen
+  let h = normalize(LDIR - rd);
+  c += sunAt(p.y) * shadowAt(p) * pow(max(dot(nn, h), 0.0), 24.0) * 0.04 * ao;
+  return c;
+}
+@fragment fn fsTerrain(@builtin(position) fc: vec4f) -> FO {
+  let ro = u.cam.xyz;
+  let rd = rayDir(fc.xy);
+  let cz = dot(rd, u.fwd.xyz);
+  let rz = textureLoad(maxT, vec2i(fc.xy), 0).r;
+  let covered = rz < 1e5;
+  var tEnd = min(rz / cz, FAR);
+  let ts = select(1e9, -ro.y / rd.y, rd.y > 0.0);
+  tEnd = min(tEnd, ts);
+  var t = 0.02; var hit = false; var m = 1.0;
+  for (var i = 0; i < 200; i++) {
+    let p = ro + rd * t;
+    let r = mapS(p);
+    if (r.x < 0.0006 * t + 0.003) { hit = true; m = r.y; break; }
+    t += select(r.x * 0.78, r.x * 0.95, r.x > 3.0);
+    if (t > tEnd) { break; }
+  }
+  var o: FO;
+  if (!hit && t < tEnd) { hit = true; }   // exhausted on grazing ray: shade anyway
+  if (hit) {
+    // refine
+    for (var k = 0; k < 2; k++) { t += mapD(ro + rd * t) * 0.9; }
+    let p = ro + rd * t;
+    let n = calcN(p, t);
+    let c = terrainCol(p, n, t, m, rd);
+    o.c = vec4f(applyFog(c, ro, rd, t), 1.0);
+    o.d = u.fwd.w / max(t * cz, 1e-4);
+    return o;
+  }
+  if (covered) { discard; }
+  if (rd.y > 0.0) {
+    o.c = vec4f(applyFog(surfaceCol(ro, rd, ts), ro, rd, ts), 1.0);
+    o.d = select(0.0, u.fwd.w / max(ts * cz, 1e-4), ts < FAR);
+    return o;
+  }
+  o.c = vec4f(applyFog(vec3f(0.0), ro, rd, FAR * 4.0), 1.0);
+  o.d = 0.0;
+  return o;
+}
+
+// ================= particles: marine snow + sparkles =================
+struct PO { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) col: vec3f, };
+@vertex fn vsSnow(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> PO {
+  let h = hashu(ii * 3u + 11u);
+  let sd = vec3f(rnd(h), rnd(h + 1u), rnd(h + 2u));
+  let t = u.cam.w;
+  let B = 46.0;
+  let cam = u.cam.xyz;
+  let drift = vec3f(0.18, -0.06, 0.1) * t + vec3f(sin(t * 0.3 + sd.x * 30.0), sin(t * 0.23 + sd.y * 30.0), cos(t * 0.27 + sd.z * 30.0)) * 0.6;
+  let wp = cam + (fract((sd * B - cam + drift) / B) - 0.5) * B;
+  let sparkle = rnd(h + 3u) < 0.2;
+  var size = mix(0.008, 0.022, rnd(h + 4u));
+  if (sparkle) { size = 0.014; }
+  let v = wp - cam; let dist = length(v);
+  let foot = dist * u.misc.z;
+  let sz = max(size, foot * 1.3);
+  let energy = (size * size) / (sz * sz);
+  let c = qc(vi);
+  let cc = c * 2.0 - 1.0;
+  let pos = wp + (u.right.xyz * cc.x + u.up.xyz * cc.y) * sz;
+  let fade = (1.0 - smoothstep(B * 0.32, B * 0.48, dist)) * smoothstep(0.25, 0.8, dist);
+  let T = exp(-SIG * dist);
+  var col: vec3f;
+  if (sparkle) {
+    let tw = pow(0.5 + 0.5 * sin(t * (1.0 + rnd(h + 5u) * 3.0) + rnd(h + 6u) * 50.0), 8.0);
+    let z = kelpZone(wp) * smoothstep(-48.0, -30.0, wp.y);
+    col = mix(vec3f(1.0, 0.72, 0.22), vec3f(0.5, 1.0, 0.35), step(0.5, rnd(h + 7u))) * tw * z * 9.0;
+  } else {
+    col = vec3f(0.55, 0.8, 0.85) * (ambAt(wp.y, 1.0) * 0.9 + sunAt(wp.y) * 0.025);
+  }
+  var o: PO;
+  o.pos = clip(pos); o.uv = cc; o.col = col * energy * fade * T;
+  return o;
+}
+@fragment fn fsSnow(i: PO) -> @location(0) vec4f {
+  let a = exp(-dot(i.uv, i.uv) * 3.5) - 0.03;
+  return vec4f(i.col * max(a, 0.0), 0.0);
+}
+
+// ================= bubbles =================
+const BPER = 160u;
+@vertex fn vsBubble(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> PO {
+  let vent = ii / BPER; let j = ii % BPER;
+  let pr = P[vent];
+  var o: PO;
+  if (pr.p.w <= 0.0) { o.pos = vec4f(0.0, 0.0, -1.0, 1.0); return o; }
+  let h = hashu(ii * 5u + 3u);
+  let t = u.cam.w;
+  let H = clamp(-pr.p.y - 0.5, 4.0, 70.0);
+  let spd = mix(0.7, 1.3, rnd(h));
+  let y = fract(t * spd / H + rnd(h + 1u)) * H;
+  let k = y / H;
+  var r = mix(0.018, 0.07, rnd(h + 2u) * rnd(h + 2u)) * (1.0 + k * 0.8);
+  let wob = vec3f(sin(t * 3.0 + f32(j) * 1.3), 0.0, cos(t * 2.6 + f32(j) * 2.1)) * (0.05 + 0.15 * k);
+  let wp = pr.p.xyz + vec3f(0.0, y, 0.0) + wob + CUR * (y * 0.05) + (vec3f(rnd(h + 3u), 0.0, rnd(h + 4u)) - 0.5) * (0.15 + k * 1.0);
+  let dist = vdist(wp);
+  let foot = dist * u.misc.z;
+  let sz = max(r, foot * 1.2);
+  let energy = (r * r) / (sz * sz);
+  let c = qc(vi); let cc = c * 2.0 - 1.0;
+  o.pos = clip(wp + (u.right.xyz * cc.x + u.up.xyz * cc.y) * sz);
+  o.uv = cc;
+  let T = exp(-SIG * dist);
+  let fade = smoothstep(0.0, 0.05, k) * (1.0 - smoothstep(0.93, 1.0, k));
+  o.col = (ambAt(wp.y, 1.0) * 1.4 + sunAt(wp.y) * 0.12) * T * fade * mix(energy, 1.0, 0.3);
+  return o;
+}
+@fragment fn fsBubble(i: PO) -> @location(0) vec4f {
+  let d = length(i.uv);
+  if (d > 1.0) { discard; }
+  let rim = smoothstep(0.55, 1.0, d) * (1.0 - smoothstep(0.92, 1.0, d) * 0.5);
+  let hl = exp(-dot(i.uv - vec2f(-0.35, 0.4), i.uv - vec2f(-0.35, 0.4)) * 30.0);
+  let a = sat(rim * 0.55 + hl * 0.8 + 0.06);
+  return vec4f(i.col * (rim * 0.8 + hl * 3.0), a * 0.6 * min(dot(i.col, vec3f(1.0)) * 4.0, 1.0));
+}
+
+// ================= farthest raster depth per pixel =================
+@group(1) @binding(0) var dms: texture_depth_multisampled_2d;
+@fragment fn fsMaxT(@builtin(position) fc: vec4f) -> @location(0) vec4f {
+  let c = vec2i(fc.xy);
+  var dm = 1.0;
+  for (var s = 0; s < 4; s++) { dm = min(dm, textureLoad(dms, c, s)); }
+  return vec4f(select(1e6, u.fwd.w / dm, dm > 0.0), 0.0, 0.0, 1.0);
+}
