@@ -52,6 +52,10 @@ const qFromY = (nx, ny, nz) => {
 
 // world grid
 const NX = 512, NY = 80, NZ = 512, VS = 0.75, OX = -192, OY = -56, OZ = -192;
+// open ocean (outer.js): heightmap texels, metres per texel, world corner (x and z)
+const WN = 2560, WC = 2, W0 = -2560;
+// levelled sites for set pieces out in the open: x, z, radius
+const SITES = [[-900, -700, 40], [720, 640, 22], [1240, 240, 46], [-340, 1120, 30], [470, -520, 28], [1520, -1280, 34], [-1420, 1260, 34], [-1600, -300, 30]];
 const CELLS = 16, CELLW = 24; // culling grid over XZ
 const NCHUNK = 7; // 3 small + 3 large rock chunk meshes + pebbles
 

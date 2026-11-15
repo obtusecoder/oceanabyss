@@ -15,12 +15,13 @@ const { chromium } = require('playwright'); const fs = require('fs'); const cp =
   await p.waitForFunction(() => window.__ready, null, { timeout: 1800000, polling: 1000 });
   console.log('ready in', (Date.now() - t0) / 1000, 's');
   const base = await p.evaluate(() => window.__poses());
+  console.log('ship', JSON.stringify(await p.evaluate(() => window.__ship && window.__ship())));
   for (const ps of poses) {
     const t1 = Date.now();
     let a;
     if (ps.pose !== undefined) { const q = base[ps.pose]; const dx = q[3] - q[0], dy = q[4] - q[1], dz = q[5] - q[2]; a = [q[0], q[1], q[2], Math.atan2(dx, -dz), Math.atan2(dy, Math.hypot(dx, dz))]; }
     else a = [ps.x, ps.y, ps.z, ps.yaw, ps.pitch];
-    const b64 = await p.evaluate((a) => window.__shot(...a), [...a, ps.t ?? 30]);
+    const b64 = await p.evaluate((a) => window.__shot(...a), [...a, ps.t ?? 30, ps.torch ?? 0]);
     const raw = `${out}/${ps.name}.rgba`; fs.writeFileSync(raw, Buffer.from(b64, 'base64'));
     cp.execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${w}x${h}`, '-i', raw, '-frames:v', '1', `${out}/${ps.name}.png`]);
     fs.unlinkSync(raw);

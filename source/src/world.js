@@ -9,9 +9,8 @@ const MESAS = [
   [19, -15, 19, -15, 4.4, -6, 2, 1.5],   // pillar with window
   [6, -88, 6, -88, 10, -34, 0, 0],       // mound in the kelp basin
   [0, -106, 0, -106, 8, 3, 2, 2],        // pillar reaching the surface
-  [44, 6, 47, -8, 7, -17, 3, 1],         // ship supports
   [33, 29, 37, 12, 9, -19, -6.5, 0],     // sloped sunlit wall beside the wreck
-  [74, 14, 74, 14, 8, -15, 3, 1],
+  [84, 16, 84, 16, 8, -15, 3, 1],
   [-84, -34, -80, -12, 10, -7, 6, 2], [-78, -6, -83, 12, 12, -13, 5, 2], [-82, 18, -79, 32, 9, -8, 6, 2],   // sponge canyon west wall
   [-17, 62, -19, 78, 10, -6, 9, 3], [-21, 84, -18, 100, 11, -9, 8, 3],     // grotto overhang cliff
   [22, 67, 24, 80, 7, -11, 6, 2],        // grotto coral rock
@@ -32,6 +31,11 @@ const HOLES = [
 const CLEARS = [
   [0, -45, 0, 35, 22, 10], [0, -86, 0, -86, 46, 12], [42, 24, 74, 6, 22, 10], [72, -26, 72, -26, 26, 10],
   [-60, -36, -60, 36, 13, 8], [-60, 42, -18, 46, 12, 8], [4, 58, 8, 100, 24, 10], [-34, -74, -56, -46, 11, 8],
+];
+// named places for the map: name, x, z (the galleon is added once it is placed)
+const PLACES = [
+  ['Whale fluke', -5, -4], ['Kelp basin', 6, -88], ['Sea stack', 0, -106], ['Great arch', 0, -34], ['Window pillar', 19, -15],
+  ['Sponge canyon', -62, 0], ['Coral grotto', 6, 84], ['Tunnel', 9, 120], ['Barrel sponges', -48, -14],
 ];
 const PURPLE = [6, 84];
 const zoneP = (x, z) => sstep(44, 26, hypot(x - PURPLE[0], z - PURPLE[1]));
@@ -305,7 +309,7 @@ function makeWorld(D, T, flyPts, POSES) {
   // --- set pieces
   const gy = (x, z) => { const f = floorsAt(x, z); return f.length ? f[f.length - 2] : -45; };
   solid(10, -5, gy(-5, -4) - 0.6, -4, 1, qMul(qAxis(0, 1, 0, 1.2), qMul(qAxis(0, 0, 1, 0.16), qAxis(1, 0, 0, -0.3))), 2, 0.3, 1, 0);          // whale fluke
-  solid(11, 59.5, -23, 6, 1, qMul(qAxis(0, 1, 0, -PI / 2), qMul(qAxis(0, 0, 1, -0.1), qAxis(1, 0, 0, 0.32))), 3, 0.5, 1, 0); // ship hull
+  solid(11, SHIP.c[0], SHIP.c[1], SHIP.c[2], 1, SHIP.q, 3, 0, 1, 0); // the galleon (ship.js)
   // barrel sponges in front of viewpoint 4, small sponges around the fluke base
   rseed(12);
   for (const b of [[7, 3.2, 1.3, 4], [8.4, 4.6, 1.0, 6], [9.6, 2.6, 1.5, 4], [11, 5, 1.1, 5], [8, -3.6, 1.2, 4], [12.5, 2, 1.2, 6], [9, 3.9, 0.8, 4]]) { const p = rel(3, b[0], b[1]), c = POSES[3]; let ux = (c[0] - p[0]) * 0.07, uz = (c[2] - p[1]) * 0.07; const l = hypot(ux, 1, uz); solid(b[3], p[0], gy(p[0], p[1]) - 0.1, p[1], b[2], qFromY(ux / l, 1 / l, uz / l), 4, rnd(), 1, 0); }
@@ -366,16 +370,24 @@ function makeWorld(D, T, flyPts, POSES) {
   // --- fish schools + mantas
   const fish = [];
   rseed(14);
-  const SCH = [[-2, -36, -10, 15, 520, 0.3, 1, 0.945], [8, -30, -70, 22, 420, 0.32, -1], [48, -30, 14, 18, 360, 0.3, 1], [-58, -30, -8, 11, 420, 0.28, -1, 0.3], [8, -36, 84, 16, 320, 0.28, 1],
+  const SCH = [[-2, -36, -10, 15, 520, 0.3, 1, 0.945], [8, -30, -70, 22, 420, 0.32, -1], [88, -27, 34, 13, 360, 0.3, 1], [-58, -30, -8, 11, 420, 0.28, -1, 0.3], [8, -36, 84, 16, 320, 0.28, 1],
     [-90, -28, -70, 25, 300, 0.3, 1], [95, -30, 70, 25, 300, 0.3, -1], [0, -22, 20, 30, 380, 0.34, -1], [-30, -30, -100, 18, 300, 0.3, 1], [16, -36, 30, 12, 300, 0.3, 1], [-48, -34, -58, 12, 300, 0.3, -1], [-45, -35, 38, 14, 320, 0.3, 1]];
+  // out in the open ocean: schools over the set pieces, the reef plateau and along the canyons
+  for (let i = 0; i < 22; i++) { const c = i < SITES.length ? SITES[i] : [rr(-2200, 2200), rr(-2200, 2200)], x = c[0] + rr(-30, 30), z = c[1] + rr(-30, 30); SCH.push([x, hAt(x, z) + rr(6, 14), z, rr(10, 22), 260 + rnd() * 200 | 0, rr(0.28, 0.34), rnd() < 0.5 ? 1 : -1]); }
   for (const s of SCH) { const ss = s[7] === undefined ? rnd() : s[7]; for (let i = 0; i < s[4]; i++) fish.push(s[0], s[1], s[2], s[3], rnd(), s[6] * 1.9 / s[3], s[5], ss); }
   const mantas = [];
-  for (const m of [[1, -28, 3.5, 14, 3.012, 0.085, 3.6, 0.1], [49, -31, 24.5, 5, 0.029, -0.08, 3.7, 0.4], [0, -14, -80, 34, 0.3, 0.06, 5.2, 0.7], [-50, -18, 20, 26, 5, -0.075, 3.8, 0.55], [10, -16, 86, 26, 2.2, 0.07, 4.4, 0.85], [20, -11, -20, 46, 4.2, -0.045, 5.6, 0.25]]) mantas.push(...m);
+  // eagle rays (small, in loose groups) and a few more mantas out in the open
+  for (let i = 0; i < 16; i++) { const c = SITES[i % SITES.length], x = c[0] + rr(-120, 120), z = c[1] + rr(-120, 120); mantas.push(x, hAt(x, z) + rr(4, 12), z, rr(15, 40), rnd() * 6, rr(0.05, 0.09) * (rnd() < 0.5 ? -1 : 1), i < 12 ? rr(1.1, 1.6) : rr(3.5, 5), rnd()); }
+  for (const m of [[1, -28, 3.5, 14, 3.012, 0.085, 3.6, 0.1], [86, -30, -6, 9, 0.029, -0.08, 3.7, 0.4], [0, -14, -80, 34, 0.3, 0.06, 5.2, 0.7], [-50, -18, 20, 26, 5, -0.075, 3.8, 0.55], [10, -16, 86, 26, 2.2, 0.07, 4.4, 0.85], [20, -11, -20, 46, 4.2, -0.045, 5.6, 0.25]]) mantas.push(...m);
 
   // --- drifting particles
   const snow = new Float32Array(9000 * 4);
   for (let i = 0; i < snow.length; i++) snow[i] = rnd();
 
+  // nothing grows or lies inside the galleon's hull or on its decks
+  const outShip = (A, st) => { let k = 0; for (let i = 0; i < A.length; i += st) if (!inShip(A[i], A[i + 1], A[i + 2])) for (let j = 0; j < st; j++) A[k++] = A[i + j]; A.length = k; };
+  for (const L of [big, small, ...chunks, ...props]) for (const A of L) outShip(A, 12);
+  outShip(glints, 8); outShip(bubbles, 8);
   const sol = { data: [], ranges: [] }; let si = 0;
   for (let m = 0; m < 12; m++) { const a = solids[m] || []; sol.ranges.push([si, a.length / 12]); si += a.length / 12; for (let i = 0; i < a.length; i++) sol.data.push(a[i]); }
   const packC = (L) => {
