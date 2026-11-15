@@ -28,7 +28,7 @@ struct Mon { m: array<vec4f, 8>, };
 const PI = 3.14159265;
 // streamed terrain volume: 400 x 256 x 400 voxels of 0.8 m, toroidally addressed in x/z
 const VOX = 0.8; const VNX = 400.0; const VNY = 256.0; const VY0 = -198.0;
-const SHE = 240.0;  // extent (m) of the camera-following sun shadow map
+const SHE = 330.0;  // extent (m) of the camera-following sun shadow map
 const LDIR = vec3f(0.2873, 0.9387, 0.1915);          // toward sun (refracted)
 const KABS = vec3f(0.04, 0.022, 0.016);               // sunlight absorption per metre
 const SIG = vec3f(0.055, 0.026, 0.021);              // view extinction per metre
@@ -123,7 +123,7 @@ fn sdFluke(p: vec3f) -> vec2f {
   d = smin(d, fluke, 1.2);
   // chiselled facets along the stock
   d += 0.025 * sin(q.y * 4.0 + q.x * 0.5) * smoothstep(3.0, 4.5, q.y) * (1.0 - smoothstep(12.5, 14.0, q.y));
-  return vec2f(d * 1.4, 3.0);
+  return vec2f(d * 1.4 * 0.7, 3.0);
 }
 
 // ---------- baked terrain sampling ----------
@@ -183,8 +183,9 @@ fn lightUV(p: vec3f) -> vec3f {
 }
 fn shadowAt(p: vec3f) -> f32 {
   let l = lightUV(p);
+  if (any(abs(l.xy - 0.5) > vec2f(0.495))) { return 1.0; }   // outside the map: lit (never smear its border)
   let w = textureSampleLevel(shadowT, smpC, l.xy, 0.0).r;
-  return smoothstep(-2.2, 0.2, l.z - w);
+  return smoothstep(-2.6, -0.6, l.z - w);
 }
 // normal-offset 4-tap PCF for lit surfaces; high-res cascade around the ship
 fn shadowN(p: vec3f, n: vec3f) -> f32 {
@@ -203,6 +204,7 @@ fn shadowN(p: vec3f, n: vec3f) -> f32 {
     if (e2 < 0.44) { return s2; }
   }
   let l = lightUV(p + n * 0.7 + LDIR * 0.4);
+  if (any(abs(l.xy - 0.5) > vec2f(0.495))) { return s2; }
   let o = 0.9 / 1024.0;
   var s = 0.0;
   for (var k = 0; k < 4; k++) {
@@ -217,6 +219,7 @@ fn shadowV(p: vec3f) -> f32 {
   let lc = lightUV(SHIP_C + vec3f(0.0, 4.0, 0.0));
   let u2 = (l.xy - lc.xy) * (SHE / SH2) + 0.5;
   if (max(abs(u2.x - 0.5), abs(u2.y - 0.5)) < 0.5) { return smoothstep(-0.6, -0.15, l.z - textureSampleLevel(shadow2T, smpC, u2, 0.0).r); }
+  if (any(abs(l.xy - 0.5) > vec2f(0.495))) { return 1.0; }
   return smoothstep(-2.6, -0.6, l.z - textureSampleLevel(shadowT, smpC, l.xy, 0.0).r);
 }
 
@@ -286,7 +289,7 @@ fn softShadow(p: vec3f, n: vec3f) -> f32 {
     let ok = y0 < h;
     let y = select(0.0, y0, ok);
     let dd = select(h, sqrt(max(h * h - y * y, 0.0)), ok);
-    res = min(res, 7.0 * dd / max(t - y, 1e-3));
+    res = min(res, 4.0 * dd / max(t - y, 1e-3));
     hp = h;
     t += clamp(h * 0.85, 0.04, 1.2);
     if (res < 0.002 || t > 45.0) { break; }
@@ -298,14 +301,16 @@ fn softShadow(p: vec3f, n: vec3f) -> f32 {
 }
 fn lightSurfS(p: vec3f, n: vec3f, alb: vec3f, ao: f32, foot: f32, trans: f32, sh: f32, tq: vec3f) -> vec3f {
   let ndl = dot(n, LDIR);
-  let sun = sunAt(p.y) * sh;
+  // underwater sunlight is diffused by scattering: shadows soften and lose contrast with depth
+  let shc = mix(0.3, 0.8, exp(min(p.y, 0.0) / 30.0));
+  let sun = sunAt(p.y) * (1.0 - (1.0 - sh) * shc);
   let cau = caustic(p, foot) * smoothstep(0.2, 0.7, shipVis(p + n * 0.3));
   let diff = max(ndl, 0.0) * (0.5 + 0.85 * cau) + trans * max(-ndl, 0.0) * 0.35 * (0.6 + min(cau, vec3f(1.0)) * 0.4);
   let amb = ambAt(p.y, n.y) * ao;
   return alb * (sun * diff * 0.6 + amb + tq);
 }
 // diver's torch: camera-mounted spot, inverse-square, two-way water absorption
-fn torchPos() -> vec3f { return u.cam.xyz + u.right.xyz * 0.32 - u.up.xyz * 0.22; }
+fn torchPos() -> vec3f { return u.cam.xyz + u.right.xyz * 0.06 - u.up.xyz * 0.05; }   // head-lamp: shadows fall behind objects
 fn torchAt(p: vec3f) -> vec3f {
   let tv = p - torchPos(); let d2 = dot(tv, tv); let d = sqrt(d2);
   let ca = dot(tv / max(d, 1e-3), normalize(u.fwd.xyz + u.up.xyz * 0.03 - u.right.xyz * 0.015));
@@ -329,7 +334,7 @@ fn torchS(p: vec3f, n: vec3f) -> vec3f {
   let o = p + n * 0.08;
   for (var i = 0; i < 32; i++) {
     let h = mapD(o + tv * t);
-    res = min(res, 24.0 * h / t);
+    res = min(res, 10.0 * h / t);
     t += clamp(h, 0.03, 1.5);
     if (res < 0.01 || t > dl - 0.3) { break; }
   }

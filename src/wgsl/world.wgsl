@@ -69,7 +69,7 @@ fn worldHx(P: vec2f, useMon: bool) -> WH {
   // set pieces sit on levelled ground
   let fs = 1.0 - smoothstep(22.0, 60.0, shipFootW(P));
   h = mix(h, SHIP_C.y - 6.6, fs);
-  h += 1.6 * (1.0 - smoothstep(4.5, 13.0, shipFootW(P))) * smoothstep(1.5, 5.0, shipFootW(P));
+  h -= 1.4 * (1.0 - smoothstep(3.0, 14.0, shipFootW(P)));   // scour hollow around the hull keeps the breaches open
   let ff = 1.0 - smoothstep(10.0, 24.0, length(P - FLUKE_C.xz));
   h = mix(h, FLUKE_C.y - 3.2, ff);
   rock *= (1.0 - fs) * (1.0 - ff);

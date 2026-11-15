@@ -121,7 +121,7 @@ fn shipSDF(q: vec3f) -> f32 {
   hatch = min(hatch, sdEll(q - vec3f(20.0, 2.8, 2.2), vec3f(2.4, 1.2, 2.0)) + n2 * 1.6); // collapsed forecastle deck
   hatch = min(hatch, sdEll(q - vec3f(-4.0, 0.0, -3.4), vec3f(2.2, 0.8, 1.6)) + n2 * 1.5); // rotted weather deck
   // rotted-through deck patches (continuous field, no per-cell discontinuities)
-  hatch = min(hatch, max((0.71 - nz(q * vec3f(0.35, 0.0, 1.1) + 3.0).r) * 2.2, abs(q.y - 1.4) - 2.0) + 0.0 * abs(q.y));
+  hatch = min(hatch, max((0.71 - nz(q * vec3f(0.35, 0.0, 1.1) + 3.0).r) * 0.9, abs(q.y - 1.4) - 2.0) + 0.0 * abs(q.y));
   var decks = 1e3;
   decks = min(decks, abs(q.y + 6.3) - 0.12);
   decks = min(decks, abs(q.y + 3.3) - 0.12);
@@ -208,23 +208,30 @@ fn shipSDF(q: vec3f) -> f32 {
   d = min(d, max(bx(q, vec3f(-20.6, 0.1, 1.6), vec3f(-20.1, 2.9, 3.8)), -sdBox(vec3f(q.x + 20.5, rep(q.y - 0.5, 0.7, 0.0, 3.0), q.z - 2.7), vec3f(0.3, 0.26, 0.95))));
   d = min(d, bx(q, vec3f(-17.6, 0.9, -1.0), vec3f(-14.4, 1.02, 1.0)));
   d = min(d, sdBox(vec3f(abs(q.x + 16.0) - 1.4, q.y - 0.5, az - 0.8), vec3f(0.08, 0.5, 0.08)));
-  // hold cargo: barrels and crates on a jittered grid, aisle down the middle
-  if (q.y < -3.5 && abs(q.x) < 11.5) {
+  // hold cargo: barrels and crates on a jittered grid, aisle down the middle. Each point checks its own
+  // cell and the neighbouring ones, so the field stays a true distance where objects sit near cell edges.
+  if (q.y < -2.6 && abs(q.x) < 13.0) {
     let cs = 1.45;
-    let ci = vec2f(round(q.x / cs), round(q.z / cs));
-    let hh = hash12(ci + 7.3);
-    let lp = vec3f(q.x - ci.x * cs + (hash12(ci + 1.1) - 0.5) * 0.3, q.y + 6.18, q.z - ci.y * cs + (hash12(ci + 2.2) - 0.5) * 0.3);
-    if (abs(ci.y) > 0.5 && hh > 0.35) {
-      var o = 1e3;
-      if (hh > 0.7) { o = cylY(lp, vec3f(0.0, 0.6, 0.0), 0.46 + 0.05 * cos(lp.y * 2.6 - 1.56), 0.6); if (hh > 0.88) { o = min(o, cylY(lp, vec3f(0.0, 1.8, 0.0), 0.44, 0.58)); } }
-      else { o = sdBox(lp - vec3f(0.0, 0.5, 0.0), vec3f(0.5, 0.5, 0.5)) - 0.02; }
-      d = min(d, max(o, hi + 0.1));
+    let c0 = vec2f(round(q.x / cs), round(q.z / cs));
+    var cargo = 1e3;
+    for (var k = 0; k < 9; k++) {
+      let ci = c0 + vec2f(f32(k % 3 - 1), f32(k / 3 - 1));
+      let hh = hash12(ci + 7.3);
+      if (abs(ci.y) < 0.5 || hh <= 0.35 || abs(ci.x) > 7.5) { continue; }
+      let lp = vec3f(q.x - ci.x * cs + (hash12(ci + 1.1) - 0.5) * 0.2, q.y + 6.18, q.z - ci.y * cs + (hash12(ci + 2.2) - 0.5) * 0.2);
+      var o: f32;
+      if (hh > 0.7) {
+        o = cylY(lp, vec3f(0.0, 0.6, 0.0), 0.44 + 0.05 * cos(lp.y * 2.6 - 1.56), 0.6);
+        if (hh > 0.88) { o = min(o, cylY(lp, vec3f(0.0, 1.8, 0.0), 0.42, 0.58)); }
+      } else { o = sdBox(lp - vec3f(0.0, 0.48, 0.0), vec3f(0.47, 0.48, 0.47)) - 0.015; }
+      cargo = min(cargo, o);
     }
+    d = min(d, max(cargo, hi + 0.1));
   }
   // stanchions down the centreline of gun deck and hold
   d = min(d, max(sdBox(vec3f(rep(q.x - 3.5, 7.0, -3.0, 1.0), q.y + 3.3, q.z), vec3f(0.14, 3.0, 0.14)), ho));
   // weathering
-  return d + n1 * 0.03 + n2 * 0.03;
+  return d + n1 * 0.012 + n2 * 0.015;
 }
 @group(1) @binding(0) var<storage, read_write> shipB: array<u32>;
 @compute @workgroup_size(4, 4, 4) fn bakeShip(@builtin(global_invocation_id) id: vec3u) {

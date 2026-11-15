@@ -200,13 +200,13 @@
   function encShadow(e, full) {
     if (shStep < 0) {
       const dx = cam[0] - SHC[0], dz = cam[2] - SHC[2];
-      if (!full && dx * dx + dz * dz < 24 * 24) return;
+      if (!full && dx * dx + dz * dz < 20 * 20) return;
       SHN[0] = Math.round(cam[0] / 16) * 16; SHN[1] = -40; SHN[2] = Math.round(cam[2] / 16) * 16;
       shStep = 0;
     }
     const steps = full ? 4 : 1;
     for (let s = 0; s < steps && shStep < 4; s++, shStep++) {
-      shF[0] = SHN[0]; shF[1] = SHN[1]; shF[2] = SHN[2]; shF[3] = 240; shR[0] = shStep * 256; shR[1] = shStep * 256 + 256;
+      shF[0] = SHN[0]; shF[1] = SHN[1]; shF[2] = SHN[2]; shF[3] = 330; shR[0] = shStep * 256; shR[1] = shStep * 256 + 256;
       dev.queue.writeBuffer(shU[shStep], 0, shData);
       const p = e.beginComputePass(); p.setPipeline(pShadowS); p.setBindGroup(0, g0); p.setBindGroup(1, gShadowS[1 - shFront][shStep]); p.dispatchWorkgroups(128, 32); p.end();
     }
@@ -539,46 +539,77 @@
     }
     x.putImageData(im, 0, 0);
   }
+  // map legend: every place with its distance and compass direction from you (no teleporting)
+  const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  const legend = [];
   function buildList() {
     listEl.innerHTML = '';
-    const add = (p, i, saved) => {
-      const b = document.createElement('button');
-      b.textContent = (saved ? '★ ' : (i + 1) + '  ') + p[0];
-      b.onclick = () => { goTo(p); };
-      if (saved) { const x = document.createElement('span'); x.textContent = ' ✕'; x.onclick = (e) => { e.stopPropagation(); saves.splice(i, 1); persist(); }; b.appendChild(x); }
-      listEl.appendChild(b);
+    legend.length = 0;
+    const add = (p, saved, idx) => {
+      const row = document.createElement('div'); row.className = 'lg';
+      const name = document.createElement('span'); name.textContent = (saved ? '★ ' : '') + p[0];
+      const info = document.createElement('span'); info.className = 'lgi';
+      row.appendChild(name); row.appendChild(info);
+      if (saved) { const x = document.createElement('span'); x.textContent = ' ✕'; x.className = 'lgx'; x.title = 'Forget this spot'; x.onclick = () => { saves.splice(idx, 1); persist(); }; row.appendChild(x); }
+      listEl.appendChild(row); legend.push([p, info]);
     };
-    POI.forEach((p, i) => add(p, i, false)); saves.forEach((p, i) => add(p, i, true));
+    POI.forEach((p) => { if (!p[0].startsWith('Galleon:')) add(p, false, 0); });
+    saves.forEach((p, i) => add(p, true, i));
+  }
+  function updateLegend() {
+    for (let i = 0; i < legend.length; i++) {
+      const p = legend[i][0], dx = p[1] - cam[0], dz = p[3] - cam[2], d = Math.hypot(dx, dz);
+      const brg = (Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360;
+      legend[i][1].textContent = d < 25 ? 'here' : (d >= 1000 ? (d / 1000).toFixed(1) + ' km ' : Math.round(d / 10) * 10 + ' m ') + COMPASS[Math.round(brg / 45) % 8];
+    }
   }
   const persist = () => { try { localStorage.setItem('oa.saves', JSON.stringify(saves)); } catch (e) { /* storage blocked */ } buildList(); };
   buildList();
   function onKey(e) {
-    if (e.code === 'KeyM') { mapOn = !mapOn; $('panel').style.display = mapOn ? 'flex' : 'none'; if (mapOn) document.exitPointerLock(); }
+    if (e.code === 'KeyM') { mapOn = !mapOn; $('panel').style.display = mapOn ? 'flex' : 'none'; if (mapOn) { document.exitPointerLock(); updateLegend(); } }
     else if (e.code === 'KeyP') { saves.push(['Spot ' + (saves.length + 1), +cam[0].toFixed(1), +cam[1].toFixed(1), +cam[2].toFixed(1), +cam[3].toFixed(3), +cam[4].toFixed(3)]); persist(); flash('Location saved'); }
     else if (e.code === 'KeyH') { hud.style.display = hud.style.display === 'none' ? 'block' : 'none'; }
     else if (e.code === 'KeyB') { startBench(); }
     else if (e.code === 'BracketLeft' || e.code === 'BracketRight') { RS = Math.max(0.5, Math.min(1, RS + (e.code === 'BracketLeft' ? -0.05 : 0.05))); flash('Render scale ' + Math.round(RS * 100) + '%'); }
     else if (e.code === 'KeyF') { TORCH[0] = 1 - TORCH[0]; flash(TORCH[0] ? 'Torch on' : 'Torch off'); }
-    else if (/^Digit[1-9]$/.test(e.code)) goTo(POI[+e.code[5] - 1]);
   }
   const flash = (s) => { msg.textContent = s; msg.style.display = 'block'; ST[3] = 1.5; };
+  const LBX = new Float32Array(4 * 64);
   function drawMap() {
-    const s = mapEl.width / 512;
+    const W2 = mapEl.width, s = W2 / 512, k = (512 / 5000) * s;
     mctx.setTransform(1, 0, 0, 1, 0, 0);
-    mctx.drawImage(mapBg, 0, 0, mapEl.width, mapEl.height);
-    mctx.font = '12px system-ui'; mctx.textAlign = 'center';
+    mctx.drawImage(mapBg, 0, 0, W2, W2);
+    mctx.font = '12px system-ui'; mctx.textAlign = 'center'; mctx.textBaseline = 'middle';
+    let nb = 0;
     for (let i = 0; i < POI.length; i++) {
-      const p = POI[i], x = (p[1] + 2500) * (512 / 5000) * s, y = (p[3] + 2500) * (512 / 5000) * s;
+      const p = POI[i];
+      if (p[0].charCodeAt(0) === 71 && p[0].charCodeAt(7) === 58) continue;    // skip "Galleon:" sub-places
+      const x = (p[1] + 2500) * k, y = (p[3] + 2500) * k;
       mctx.fillStyle = '#ffd27a'; mctx.beginPath(); mctx.arc(x, y, 4, 0, 6.2832); mctx.fill();
-      mctx.fillStyle = '#e8fbff'; mctx.fillText(p[0], x, y - 8);
+      // place the label above, below, right or left of the marker, whichever overlaps nothing drawn yet
+      const tw = mctx.measureText(p[0]).width + 6, th = 15;
+      for (let c = 0; c < 4; c++) {
+        const lx = c === 2 ? x + 8 + tw / 2 : c === 3 ? x - 8 - tw / 2 : x, ly = c === 0 ? y - 12 : c === 1 ? y + 13 : y;
+        let hit = false;
+        for (let j = 0; j < nb && !hit; j++) hit = Math.abs(LBX[j * 4] - lx) < (LBX[j * 4 + 2] + tw) / 2 && Math.abs(LBX[j * 4 + 1] - ly) < (LBX[j * 4 + 3] + th) / 2;
+        if (!hit || c === 3) {
+          LBX[nb * 4] = lx; LBX[nb * 4 + 1] = ly; LBX[nb * 4 + 2] = tw; LBX[nb * 4 + 3] = th; nb++;
+          mctx.fillStyle = 'rgba(0,20,30,0.55)'; mctx.fillRect(lx - tw / 2, ly - th / 2, tw, th);
+          mctx.fillStyle = '#e8fbff'; mctx.fillText(p[0], lx, ly);
+          break;
+        }
+      }
     }
     mctx.fillStyle = '#ff7ad9';
-    for (let i = 0; i < saves.length; i++) { const p = saves[i]; mctx.beginPath(); mctx.arc((p[1] + 2500) * (512 / 5000) * s, (p[3] + 2500) * (512 / 5000) * s, 3, 0, 6.2832); mctx.fill(); }
-    const cx = (cam[0] + 2500) * (512 / 5000) * s, cz = (cam[2] + 2500) * (512 / 5000) * s;
+    for (let i = 0; i < saves.length; i++) { const p = saves[i]; mctx.beginPath(); mctx.arc((p[1] + 2500) * k, (p[3] + 2500) * k, 3, 0, 6.2832); mctx.fill(); }
+    // north arrow and a 1 km scale bar
+    mctx.fillStyle = '#e8fbff'; mctx.fillText('N', W2 - 18, 14);
+    mctx.beginPath(); mctx.moveTo(W2 - 18, 22); mctx.lineTo(W2 - 23, 34); mctx.lineTo(W2 - 13, 34); mctx.closePath(); mctx.fill();
+    mctx.fillRect(12, W2 - 16, 1000 * k, 3); mctx.textAlign = 'left'; mctx.fillText('1 km', 12, W2 - 26);
+    const cx = (cam[0] + 2500) * k, cz = (cam[2] + 2500) * k;
     mctx.setTransform(Math.cos(cam[3]), Math.sin(cam[3]), -Math.sin(cam[3]), Math.cos(cam[3]), cx, cz);
-    mctx.fillStyle = '#fff'; mctx.beginPath(); mctx.moveTo(0, -9); mctx.lineTo(6, 7); mctx.lineTo(-6, 7); mctx.closePath(); mctx.fill();
+    mctx.fillStyle = '#fff'; mctx.strokeStyle = '#000'; mctx.beginPath(); mctx.moveTo(0, -10); mctx.lineTo(7, 8); mctx.lineTo(-7, 8); mctx.closePath(); mctx.fill(); mctx.stroke();
   }
-
   // scripted fly-through (Catmull-Rom through waypoints, 60 s)
   // route: home kelp forest -> plains -> the galleon (in through the bow, along the gun deck, out the stern) -> onward
   // world points are [x, z, height above seabed]; ship-local points are flagged with 1e9
@@ -805,7 +836,7 @@
     ST[7] = rdt;
     writeUniforms(frameNo++);
     encode();
-    if (mapOn) drawMap();
+    if (mapOn) { drawMap(); ST[13] += rdt; if (ST[13] > 0.5) { ST[13] = 0; updateLegend(); } }
     if (ST[3] > 0) { ST[3] -= rdt; if (ST[3] <= 0) msg.style.display = 'none'; }
     ST[2] += rdt;
     if (ST[2] > 0.5 && hud.style.display !== 'none' && !BENCH_ON.on) { ST[2] = 0; $('gpu').textContent = TS ? gpuLastA[0].toFixed(2) + ' ms GPU' : ''; }

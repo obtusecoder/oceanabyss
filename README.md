@@ -10,9 +10,8 @@ A real-time fantasy underwater scene rendered with raw WebGPU. There is no engin
 | W A S D | Move |
 | Q / E | Up / down |
 | Shift | Swim fast (30 m/s) |
-| M | Map of the whole 5 km world with places and saved spots (click to travel) |
-| 1–9 | Jump to the first nine places |
-| P | Save the current spot (kept in `localStorage`, shown on the map) |
+| M | Map of the whole 5 km world: where you are and which way you face, every place with its distance and compass direction (no teleporting) |
+| P | Mark the current spot (kept in `localStorage`, shown on the map) |
 | F | Diver's torch on/off |
 | [ / ] | Render scale down/up (50–100%) |
 | B | Run the 60 s scripted fly-through benchmark |
@@ -47,7 +46,7 @@ The world is 5 km × 5 km and bounded by cliffs that rise through the surface. V
   - Wardroom and the captain's great cabin.
   - Cargo hold.
   - Tattered sails and rigging.
-  - `tools/doortest.js` swims the camera through five doorways in the live loop; all five pass.
+  - `tools/doortest.js` swims the camera through six openings in the live loop (five doorways and the hull breach out onto the sand); all six pass.
 - **Wildlife:** fish schools, sharks, sea turtles, a humpback whale, dolphins, moon jellyfish, manta and eagle rays, bubbles and marine snow. Animals are re-homed ahead of you as you travel.
 - **Look:**
   - Lighting: depth-dependent sun absorption, raymarched soft shadows near the camera, camera-following shadow maps beyond, animated caustics and god rays.

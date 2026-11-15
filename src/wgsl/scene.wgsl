@@ -737,12 +737,13 @@ fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
   let ts = select(1e9, -ro.y / rd.y, rd.y > 0.0);
   tEnd = min(tEnd, ts);
   var t = 0.02; var hit = false; var m = 1.0; var ns = 0.0;
-  for (var i = 0; i < 140; i++) {
+  for (var i = 0; i < 180; i++) {
     ns += 1.0;
     let p = ro + rd * t;
     let r = mapS(p);
     if (r.x < 0.0009 * t + 0.003) { hit = true; m = r.y; break; }
-    t += select(r.x * select(0.82, 0.6, r.y > 1.5 && r.y < 2.5), r.x * 0.97, r.x > 3.0);
+    // set pieces and monuments use non-Euclidean distance bounds: march them conservatively
+    t += select(r.x * select(0.82, select(0.6, 0.45, r.y > 2.5), r.y > 1.5), r.x * 0.97, r.x > 3.0);
     if (t > tEnd) { break; }
   }
   var o: FO;

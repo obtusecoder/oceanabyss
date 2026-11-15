@@ -8,10 +8,11 @@ html,body{margin:0;height:100%;background:#021018;overflow:hidden;font:13px/1.4 
 #panel{position:fixed;inset:0;display:none;align-items:center;justify-content:center;gap:18px;background:#0007}
 #map{width:min(72vh,60vw);height:min(72vh,60vw);border-radius:10px;box-shadow:0 0 0 1px #8de3ff55}
 #list{display:flex;flex-direction:column;gap:6px;max-height:72vh;overflow:auto}
-#list button{all:unset;cursor:pointer;padding:6px 12px;border-radius:6px;background:#0b3646cc;min-width:170px}
-#list button:hover{background:#13607acc}
+#list .lg{display:flex;gap:10px;justify-content:space-between;padding:5px 12px;border-radius:6px;background:#0b3646cc;min-width:230px}
+#list .lgi{opacity:.75;white-space:nowrap}
+#list .lgx{cursor:pointer;opacity:.7}
 #rep{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);white-space:pre;font:13px ui-monospace,monospace;background:#000c;padding:16px 20px;border-radius:8px;display:none}
 </style></head><body><canvas id="c"></canvas><div id="msg"></div>
-<div id="hud">Click to look · WASD move · Q/E up/down · Shift fast · M map &amp; places · 1–7 jump · P save spot · B benchmark · H hide</div><div id="gpu"></div>
+<div id="hud">Click to look · WASD move · Q/E up/down · Shift fast · F torch · M map · P mark spot · B benchmark · H hide</div><div id="gpu"></div>
 <div id="panel"><canvas id="map" width="512" height="512"></canvas><div id="list"></div></div><pre id="rep"></pre>
 <script>/*JS*/</script></body></html>

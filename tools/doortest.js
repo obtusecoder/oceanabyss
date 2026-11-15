@@ -7,10 +7,11 @@ const tests = [
   ['great cabin door (x=-20)', [-16.5, 1.1, 0], [-23.5, 1.1, 0], 0, -21, -1],
   ['corridor cabin door', [-17.5, -2.1, 0.5], [-17.5, -2.1, 3.2], 2, 2.0, 1],
   ['hold fore door (x=12)', [8, -5.0, 0], [16, -5.0, 0], 0, 13, 1],
+  ['hold breach out to the sand (port)', [5, -4.4, -2.0], [5, -4.4, -12.0], 2, -7.5, -1],
 ];
 (async () => {
-  const b = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader'] });
-  for (const [name, a, z, ax, pl, sg] of tests.slice(+(process.argv[2] || 0))) {
+  for (const [name, a, z, ax, pl, sg] of tests.slice(+(process.argv[2] || 0), +(process.argv[3] || 99))) {
+    const b = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader'] });
     const p = await b.newPage({ viewport: { width: 320, height: 180 } });
     await p.goto('http://localhost:8124/dev.html?offscreen&w=64&h=36&nots', { timeout: 120000 });
     await p.waitForFunction(() => window.__cam && document.getElementById('msg').style.display === 'none', null, { timeout: 600000 });
@@ -29,7 +30,6 @@ const tests = [
     const loc = await p.evaluate((e) => window.__toLocal(...e), end);
     const ok = (loc[ax] - pl) * sg > 0;
     console.log(name.padEnd(36), 'end local', loc.map((v) => v.toFixed(2)).join(','), ok ? 'PASSED THROUGH' : 'BLOCKED');
-    await p.close();
+    await b.close();
   }
-  await b.close();
 })();
