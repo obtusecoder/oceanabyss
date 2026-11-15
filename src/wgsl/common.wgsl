@@ -62,6 +62,12 @@ fn shipLocal(p: vec3f) -> vec3f {
   let b = rot2(SHIP_ROLL) * q.zy; q = vec3f(q.x, b.y, b.x);    // list
   let c = rot2(SHIP_PITCH) * q.xy; return vec3f(c.x, c.y, q.z);
 }
+fn shipWorld(l: vec3f) -> vec3f {
+  let a = rot2(-SHIP_PITCH) * l.xy;
+  let b = rot2(-SHIP_ROLL) * vec2f(l.z, a.y);
+  let w = rot2(-SHIP_YAW) * vec2f(a.x, b.x);
+  return SHIP_C + vec3f(w.x, b.y, w.y);
+}
 // galleon: baked 0.125 m distance volume in ship-local space (see bake.wgsl: shipSDF)
 fn sdShipL(q: vec3f) -> f32 {
   let uvw = (q - SMIN) / SSZ;
@@ -234,7 +240,7 @@ fn torchAt(p: vec3f) -> vec3f {
   let tv = p - u.cam.xyz; let d2 = dot(tv, tv); let d = sqrt(d2);
   let ca = dot(tv / max(d, 1e-3), u.fwd.xyz);
   let cone = smoothstep(0.55, 0.97, ca) * smoothstep(0.55, 0.97, ca) + 0.04 * smoothstep(0.0, 0.6, ca);
-  return vec3f(1.0, 0.94, 0.82) * (u.misc.w * 8.0 * cone / (1.5 + d2 * 0.22)) * exp(-SIG * 2.0 * d);
+  return vec3f(1.0, 0.94, 0.82) * (u.misc.w * 7.0 * cone / (2.6 + d2 * 0.22)) * exp(-SIG * 2.0 * d);
 }
 fn torch(p: vec3f, n: vec3f) -> vec3f {
   if (u.misc.w <= 0.0) { return vec3f(0.0); }

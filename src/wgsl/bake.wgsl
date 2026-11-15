@@ -58,7 +58,7 @@ fn hb(x: f32, y: f32) -> f32 { // half beam of the hull at station x, height y
   let sec = pow(sat((y + 7.6) / 5.2), 0.5);
   return plan * sec * (1.0 - 0.035 * max(y + 1.5, 0.0));
 }
-fn topY(x: f32) -> f32 { let t = x / 28.0; return select(select(select(1.15, 3.95, x > 14.0), 4.35, x < -12.0), 7.25, x < -20.0) + 1.5 * t * t * t * t + 0.5 * t * t; }
+fn topY(x: f32) -> f32 { let t = x / 28.0; return select(select(select(1.15, 3.95, x > 14.0), 4.35, x < -12.0), 7.25, x < -20.0) + select(0.7, 1.5, t < 0.0) * t * t * t * t + 0.5 * t * t; }
 fn hullOuter(q: vec3f) -> f32 {
   // wales: raised strakes along the hull
   let wale = 0.12 * max(max(1.0 - abs(q.y + 0.9) * 6.0, 1.0 - abs(q.y + 3.1) * 6.0), 1.0 - abs(q.y - 1.0) * 7.0);
@@ -224,7 +224,7 @@ fn shipSDF(q: vec3f) -> f32 {
   // stanchions down the centreline of gun deck and hold
   d = min(d, max(sdBox(vec3f(rep(q.x - 3.5, 7.0, -3.0, 1.0), q.y + 3.3, q.z), vec3f(0.14, 3.0, 0.14)), ho));
   // weathering
-  return d + n1 * 0.06 + n2 * 0.05;
+  return d + n1 * 0.03 + n2 * 0.03;
 }
 @group(1) @binding(0) var<storage, read_write> shipB: array<u32>;
 @compute @workgroup_size(4, 4, 4) fn bakeShip(@builtin(global_invocation_id) id: vec3u) {
@@ -529,7 +529,7 @@ fn groundBelow(x: f32, z: f32, y0: f32) -> vec4f {
     let dShip = shipFoot(xz) + 9.0; let dFl = length(xz - FLUKE_C.xz);
     if (pp.cls != 5u && (dShip < 20.0 || dFl < 11.0)) { continue; }
     let pmask = nz(vec3f(xz * 0.03, 6.0)).r;
-    if (pp.cls == 0u && (pmask < 0.47 || dShip < 26.0 || dFl < 24.0)) { continue; }
+    if (pp.cls == 0u && (pmask < 0.47 || dShip < 36.0 || dFl < 24.0)) { continue; }
     if (pp.cls == 2u && mossMask(vec3f(xz.x, 0.0, xz.y)) < 0.5) { continue; }
     if (pp.cls == 1u && nz(vec3f(xz * 0.05, 13.0)).g < 0.5) { continue; }
     if (pp.cls == 3u && nz(vec3f(xz * 0.04, 17.0)).r < 0.47) { continue; }

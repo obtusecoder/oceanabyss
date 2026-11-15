@@ -196,9 +196,9 @@
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: MS },
   });
   const plPV = PL(L_PV), pl0 = PL();
-  const [pStalk, pBlade, pFrond, pTuft, pSponge, pCoral, pFishR, pManta] = await Promise.all([
+  const [pStalk, pBlade, pFrond, pTuft, pSponge, pCoral, pFishR, pManta, pSail] = await Promise.all([
     ['vsStalk', 'fsKelp', plPV], ['vsBlade', 'fsKelp', plPV], ['vsFrond', 'fsClump', plPV], ['vsTuft', 'fsClump', plPV],
-    ['vsSponge', 'fsSponge', plPV], ['vsCoral', 'fsCoral', plPV], ['vsFish', 'fsFish', plPV], ['vsManta', 'fsManta', pl0],
+    ['vsSponge', 'fsSponge', plPV], ['vsCoral', 'fsCoral', plPV], ['vsFish', 'fsFish', plPV], ['vsManta', 'fsManta', pl0], ['vsSail', 'fsSail', pl0],
   ].map((a) => opaque(...a)));
   const pTerrain = await RP({ layout: PL(L_T), vertex: { module: mScene, entryPoint: 'vsFull' }, fragment: { module: mScene, entryPoint: 'fsTerrain', targets: [{ format: HDR }] },
     depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'greater-equal' }, multisample: { count: MS } });
@@ -349,7 +349,7 @@
     ['Drifting Stones', -28, -26, -6, -0.9, 0.05], ['Great Arch', 104, -40, 52, 0.06, 0.12], ['Mushroom Rock', -105, -34, 40, -0.81, 0.15], ['Lone Arch', -85, -40, -5, -0.93, 0.05],
   ];
   // ship places are authored in ship-local space: [name, x, y, z, look x, y, z]
-  [['The Galleon', 34, 5, -30, -0.72, -0.1, 0.68], ['Galleon: Main Deck', 12.6, 1.8, 2.2, -1, 0.1, -0.12], ['Galleon: Gun Deck', 8.6, -1.6, 1.1, -1, 0, -0.03],
+  [['The Galleon', 35, 6.5, 31, -0.74, -0.1, -0.66], ['Galleon: Main Deck', 12.6, 1.8, 2.2, -1, 0.1, -0.12], ['Galleon: Gun Deck', 8.6, -1.6, 1.1, -1, 0, -0.03],
     ["Galleon: Captain's Cabin", -20.8, 1.7, 0, -1, -0.05, 0], ['Galleon: Cargo Hold', 9, -4.6, 0.75, -1, 0, -0.02]].forEach((s, i) => {
     V3[0] = s[1]; V3[1] = s[2]; V3[2] = s[3]; toWorld(); const px = V3[0], py = V3[1], pz = V3[2];
     V3[0] = s[4]; V3[1] = s[5]; V3[2] = s[6]; rotWorld(0);
@@ -501,6 +501,7 @@
     p.setPipeline(pCoral); p.setBindGroup(1, gPV[4]); p.drawIndirect(indB, 4 * IND_STRIDE);
     p.setPipeline(pFishR); p.setBindGroup(1, gFV); p.drawIndirect(indB, 5 * IND_STRIDE);
     p.setPipeline(pManta); p.draw(22 * 12 * 6 + 24, 7);
+    p.setPipeline(pSail); p.draw(20 * 14 * 6, 3);
     }
     p.end();
     p = enc.beginRenderPass(dMaxT); if (!(SKIP & 4)) { p.setPipeline(pMaxT); p.setBindGroup(0, g0); p.setBindGroup(1, gMaxT); p.draw(3); } p.end();

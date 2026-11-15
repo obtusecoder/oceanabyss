@@ -172,7 +172,7 @@ fn clump(vi: u32, ii: u32, nseg: u32, kind: u32) -> VO {
   if (i.k.z < 0.5) {
     let vd = normalize(u.cam.xyz - i.wp);
     let cv = abs(dot(normalize(i.n), vd));
-    let base = mix(vec3f(0.42, 0.1, 0.5), vec3f(0.75, 0.16, 0.4), hash11(i.k.x * 5.1));
+    let base = mix(vec3f(0.34, 0.1, 0.34), vec3f(0.6, 0.16, 0.3), hash11(i.k.x * 5.1));
     let film = irid(cv * 1.3 + i.k.y * 0.5 + s * 0.35 + 0.55);
     alb = mix(base, film * vec3f(0.9, 0.6, 1.0), 0.22 * (1.0 - cv * 0.5));
     alb *= mix(0.6, 1.0, smoothstep(0.0, 0.5, abs(e)));     // dark midrib
@@ -411,6 +411,48 @@ fn mantaLocal(uu: f32, vv: f32, t: f32, ph: f32) -> vec3f {
   return finish(i.wp, n, alb, 1.0, 0.2, vec3f(0.0), 0.3);
 }
 
+// ================= tattered sails =================
+const SLU = 20u; const SLV = 14u;
+fn sailP(ii: u32, uu: f32, vv: f32) -> vec3f {
+  var A = array<vec3f, 3>(vec3f(0.0, 11.0, -7.6), vec3f(16.4, 9.9, -6.3), vec3f(0.3, 11.8, 0.0));
+  var B = array<vec3f, 3>(vec3f(0.6, 12.6, 7.6), vec3f(16.2, 8.4, 6.3), vec3f(0.6, 12.6, 7.6));
+  var Hh = array<f32, 3>(8.2, 6.0, 4.0);
+  let t = u.cam.w;
+  let top = mix(A[ii], B[ii], uu);
+  let drop = Hh[ii] * vv * (0.75 + 0.25 * sin(uu * 9.0 + f32(ii) * 2.0));
+  let belly = sin(3.14159 * uu) * sin(3.14159 * min(vv * 0.85, 1.0)) * 1.3 + 0.9 * vv * vv;
+  let wave = sin(t * 0.7 + uu * 5.0 + vv * 3.0 + f32(ii)) * 0.25 * vv + sin(t * 1.3 - uu * 9.0 + vv * 6.0) * 0.08 * vv;
+  return shipWorld(top + vec3f(-(belly + wave) - 0.3, -drop - 0.25, sin(t * 0.5 + vv * 4.0) * 0.15 * vv));
+}
+@vertex fn vsSail(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VO {
+  let q = vi / 6u; let c = qc(vi % 6u);
+  let uu = (f32(q % SLU) + c.x) / f32(SLU); let vv = (f32(q / SLU) + c.y) / f32(SLV);
+  let p = sailP(ii, uu, vv);
+  let du = sailP(ii, uu + 0.02, vv) - sailP(ii, uu - 0.02, vv);
+  let dv = sailP(ii, uu, vv + 0.02) - sailP(ii, uu, vv - 0.02);
+  var o: VO;
+  o.wp = p; o.pos = clip(p); o.n = cross(du, dv); o.uv = vec2f(uu, vv); o.k = vec4f(f32(ii), 0.0, 0.0, 0.0);
+  return o;
+}
+struct SO { @location(0) c: vec4f, @builtin(sample_mask) m: u32, };
+@fragment fn fsSail(i: VO) -> SO {
+  let foot = vdist(i.wp) * u.misc.z;
+  let lod = max(log2(foot * 16.0), 0.0);
+  // tatter mask: rips grow toward the foot of the sail; long vertical tears
+  let n1 = nzl(vec3f(i.uv.x * 14.0, i.uv.y * 3.5, i.k.x * 7.0), lod).r;
+  let n2 = nzl(vec3f(i.uv * vec2f(5.0, 2.0), i.k.x * 3.0 + 9.0), lod).g;
+  let keep = n1 * 0.55 + n2 * 0.45 - (0.28 + 0.34 * i.uv.y * i.uv.y) + 0.12 * step(i.uv.y, 0.04);
+  let a = sat(keep / max(fwidth(keep), 1e-4) + 0.5);
+  let weave = 0.85 + 0.15 * nzl(vec3f(i.uv.x * 220.0, i.uv.y * 160.0, 1.0), max(log2(foot * 90.0), 0.0)).r;
+  var alb = vec3f(0.045, 0.043, 0.045) * weave * (0.7 + 0.6 * n2);
+  alb = mix(alb, vec3f(0.07, 0.12, 0.07), smoothstep(0.5, 0.75, nzl(vec3f(i.uv * 3.0, 4.0), lod).b) * 0.5);
+  var o: SO;
+  o.c = finish(i.wp, i.n, alb, 1.0, 0.5, vec3f(0.0), 0.0);
+  let cnt = u32(round(a * 4.0));
+  o.m = (1u << cnt) - 1u;
+  return o;
+}
+
 // ================= raymarched terrain / set pieces / surface =================
 @group(1) @binding(0) var maxT: texture_2d<f32>;
 struct FO { @location(0) c: vec4f, @builtin(frag_depth) d: f32, };
@@ -497,15 +539,15 @@ fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
     let pf = fract(pc);
     let jx = fract(q.x / 5.5 + hash11(row * 0.37));
     let gfade = 1.0 - smoothstep(0.015, 0.07, foot);
-    let groove = (1.0 - smoothstep(0.0, 0.07, min(pf, 1.0 - pf))) * gfade;
+    let groove = (1.0 - smoothstep(0.0, 0.035, min(pf, 1.0 - pf))) * gfade;
     let butt = (1.0 - smoothstep(0.0, 0.004, min(jx, 1.0 - jx))) * gfade;
     let grain = nzl(vec3f(q.x * 0.6, pc * 7.0, row * 3.1), max(log2(foot * 28.0), 0.0)).r;
     let tone = 0.75 + 0.5 * hash11(row * 1.7 + floor(q.x / 5.5 + hash11(row * 0.37)) * 0.61);
     let outer = smoothstep(0.45, 0.85, vis) * (1.0 - deckF) * smoothstep(0.35, 0.75, abs(nl.z));
-    alb = mix(vec3f(0.15, 0.115, 0.085), vec3f(0.075, 0.062, 0.052), outer) * tone * (0.75 + 0.5 * grain);
-    alb *= 1.0 - 0.75 * max(groove, butt);
+    alb = mix(vec3f(0.15, 0.115, 0.085), vec3f(0.1, 0.082, 0.066), outer) * tone * (0.75 + 0.5 * grain);
+    alb *= 1.0 - 0.55 * max(groove, butt);
     let gdir = mix(normalize(vec3f(0.0, 1.0, 0.0) - n * n.y + 1e-4), normalize(cross(n, vec3f(1.0, 0.0, 0.0)) + 1e-4), deckF);
-    nn = normalize(nn + gdir * (smoothstep(0.0, 0.07, pf) - smoothstep(0.93, 1.0, pf)) * 0.0 + gdir * (step(pf, 0.07) - step(0.93, pf)) * 0.45 * gfade);
+    nn = normalize(nn + gdir * (smoothstep(0.0, 0.07, pf) - smoothstep(0.93, 1.0, pf)) * 0.0 + gdir * (step(pf, 0.035) - step(0.965, pf)) * 0.35 * gfade);
     // marine growth where light reaches; silt settles on up-facing wood
     let grow = smoothstep(0.15, 0.7, vis);
     alb = mix(alb, vec3f(0.07, 0.13, 0.07) * (0.7 + 0.6 * b.r), smoothstep(0.42, 0.7, a.g + n.y * 0.15) * grow * 0.75);
