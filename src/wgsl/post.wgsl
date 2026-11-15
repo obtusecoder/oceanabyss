@@ -89,7 +89,21 @@ fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.0671105
 @group(1) @binding(0) var hdrT: texture_2d<f32>;
 @group(1) @binding(1) var raysT: texture_2d<f32>;
 @group(1) @binding(2) var bloomT: texture_2d<f32>;
-fn aces(x: vec3f) -> vec3f { return sat3((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)); }
+@group(1) @binding(3) var<storage, read> expo: array<f32>;
+// Khronos PBR Neutral: hue-preserving, no saturation boost
+fn neutral(c0: vec3f) -> vec3f {
+  let startC = 0.76; let desat = 0.15;
+  let x = min(c0.r, min(c0.g, c0.b));
+  let off = select(0.04, x - 6.25 * x * x, x < 0.08);
+  var c = c0 - off;
+  let peak = max(c.r, max(c.g, c.b));
+  if (peak < startC) { return c; }
+  let d = 1.0 - startC;
+  let np = 1.0 - d * d / (peak + d - startC);
+  c *= np / peak;
+  let g = 1.0 - 1.0 / (desat * (peak - np) + 1.0);
+  return mix(c, vec3f(np), g);
+}
 fn sat3(x: vec3f) -> vec3f { return clamp(x, vec3f(0.0), vec3f(1.0)); }
 fn srgb(c: vec3f) -> vec3f { return select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c < vec3f(0.0031308)); }
 @fragment fn fsComposite(@builtin(position) fc: vec4f) -> @location(0) vec4f {
@@ -106,14 +120,34 @@ fn srgb(c: vec3f) -> vec3f { return select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.
   c += r * 0.25;
   let b = textureSampleLevel(bloomT, smpC, ru, 0.0).rgb;
   c = mix(c, b * (1.0 / 5.0), 0.06);
-  c *= 1.15;
-  // grade: lift shadows toward teal, gentle saturation
-  let l = dot(c, vec3f(0.2126, 0.7152, 0.0722));
-  c = mix(vec3f(l), c, 1.08) + vec3f(0.0, 0.004, 0.008);
-  var o = aces(c);
+  c *= expo[0];
+  var o = sat3(neutral(c));
   let q = ru - 0.5;
-  o *= 1.0 - dot(q, q) * 0.55;
+  o *= 1.0 - dot(q, q) * 0.25;
   o = srgb(o);
   let dz = (fract(sin(dot(fc.xy, vec2f(12.9898, 78.233))) * 43758.5453) + fract(sin(dot(fc.xy + 0.37, vec2f(39.346, 11.135))) * 24634.6345) - 1.0) / 255.0;
   return vec4f(o + dz, 1.0);
+}
+
+// ===== auto exposure: log-average luminance of a downsampled frame, adapted over time =====
+@group(1) @binding(0) var lumSrc: texture_2d<f32>;
+@group(1) @binding(1) var<storage, read_write> expoW: array<f32>;
+var<workgroup> wsum: array<f32, 256>;
+@compute @workgroup_size(256) fn autoExpo(@builtin(local_invocation_index) li: u32) {
+  let dim = textureDimensions(lumSrc);
+  var s = 0.0;
+  let n = dim.x * dim.y;
+  for (var i = li; i < n; i += 256u) {
+    let c = textureLoad(lumSrc, vec2u(i % dim.x, i / dim.x), 0).rgb;
+    s += log(max(dot(c, vec3f(0.2126, 0.7152, 0.0722)), 1e-4));
+  }
+  wsum[li] = s;
+  workgroupBarrier();
+  for (var k = 128u; k > 0u; k >>= 1u) { if (li < k) { wsum[li] += wsum[li + k]; } workgroupBarrier(); }
+  if (li == 0u) {
+    let avg = exp(wsum[0] / f32(n));
+    let tgt = clamp(0.2 / avg, 0.6, 5.0);
+    let prev = select(expoW[0], tgt, expoW[0] <= 0.0 || u.misc.x <= 0.0 || u.misc.x > 0.5);
+    expoW[0] = mix(prev, tgt, 1.0 - exp(-u.misc.x * 1.2));
+  }
 }

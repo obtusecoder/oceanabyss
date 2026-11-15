@@ -80,7 +80,7 @@
   const L_T = dev.createBindGroupLayout({ entries: [ent(0, SS.FRAGMENT, { texture: { sampleType: 'unfilterable-float' } })] });
   const L_DMS = dev.createBindGroupLayout({ entries: [ent(0, SS.FRAGMENT, { texture: { sampleType: 'depth', multisampled: true } })] });
   const L_F = dev.createBindGroupLayout({ entries: [ent(0, SS.FRAGMENT, { texture: {} })] });
-  const L_CMP = dev.createBindGroupLayout({ entries: [ent(0, SS.FRAGMENT, { texture: {} }), ent(1, SS.FRAGMENT, { texture: {} }), ent(2, SS.FRAGMENT, { texture: {} })] });
+  const L_CMP = dev.createBindGroupLayout({ entries: [ent(0, SS.FRAGMENT, { texture: {} }), ent(1, SS.FRAGMENT, { texture: {} }), ent(2, SS.FRAGMENT, { texture: {} }), ent(3, SS.FRAGMENT, ro)] });
   const PL = (...g) => dev.createPipelineLayout({ bindGroupLayouts: [G0L, ...g] });
   const CP = (layout, entryPoint) => dev.createComputePipeline({ layout, compute: { module: mBake, entryPoint } });
   const CPA = (layout, entryPoint) => dev.createComputePipelineAsync({ layout, compute: { module: mBake, entryPoint } });
@@ -234,7 +234,7 @@
   const ind2B = buf(16, GU.INDIRECT | GU.COPY_DST), ind3B = buf(16, GU.INDIRECT | GU.COPY_DST);
   const indTpl = buf(IND_STRIDE * NIND, GU.COPY_SRC | GU.COPY_DST);
   // vertex counts: 0 stalk,1 frond,2 tuft,3 sponge,4 coral,5 fish ; ind2 = blades
-  const VC = [48 * 5 * 6, 9 * 7 * 6, 6 * 3 * 6, 12 * 16 * 6, 10 * 6 * 3 * 6, 8 * 6 * 6 + 6, 0];
+  const VC = [48 * 5 * 6, 9 * 7 * 6, 6 * 4 * 6, 12 * 16 * 6, 10 * 6 * 3 * 6, 8 * 6 * 6 + 6, 0];
   { const t = new Uint32Array(IND_STRIDE * NIND / 4); VC.forEach((v, i) => { t[i * 64] = v; }); dev.queue.writeBuffer(indTpl, 0, t); dev.queue.writeBuffer(ind2B, 0, new Uint32Array([36 * 6 * 12, 0, 0, 0])); dev.queue.writeBuffer(ind3B, 0, new Uint32Array([36 * 6, 0, 0, 0])); }
   const fvis = buf(NFISH * 4, GU.STORAGE);
   const gFish = BG(L_CS3, { 0: fishB, 1: fvis, 2: { buffer: indB, offset: 5 * IND_STRIDE, size: 16 } });
@@ -298,6 +298,11 @@
   const pRays = await post('fsRays', PL(L_DMS), HDR);
   const [pDown0, pDown, pUp] = await Promise.all([post('fsDown0', PL(L_F), HDR), post('fsDown', PL(L_F), HDR), post('fsUp', PL(L_F), HDR, blend('one', 'one'))]);
   const pComp = await post('fsComposite', PL(L_CMP), FMT);
+  const L_EX = dev.createBindGroupLayout({ entries: [ent(0, SS.COMPUTE, { texture: {} }), ent(1, SS.COMPUTE, rw)] });
+  const pExpo = await dev.createComputePipelineAsync({ layout: PL(L_EX), compute: { module: mPost, entryPoint: 'autoExpo' } });
+  const expoB = buf(16, GU.STORAGE | GU.COPY_DST);
+  dev.queue.writeBuffer(expoB, 0, new Float32Array([0, 0, 0, 0]));
+  let gExpo;
 
   await chk('pipelines');
   // timestamps
@@ -364,7 +369,8 @@
       gUp.push(BG(L_F, { 0: blV[i + 1] }));
     }
     if (CAPTURE || OFF) { capT = tex({ size: [OW, OH], format: 'rgba8unorm', usage: RA | TU.COPY_SRC }); capV = capT.createView(); capB = buf(OW * OH * 4, GU.COPY_DST | GU.MAP_READ); }
-    gComp = BG(L_CMP, { 0: T.hdr.createView(), 1: T.rays.createView(), 2: blV[0] });
+    gComp = BG(L_CMP, { 0: T.hdr.createView(), 1: T.rays.createView(), 2: blV[0], 3: expoB });
+    gExpo = BG(L_EX, { 0: blV[4], 1: expoB });
   }
 
   await chk('resize-def');
@@ -490,7 +496,7 @@
   poi('Stone Fluke', FL[0] + 16, FL[2] + 20, 7, FL[0], 10, FL[2]);
   poi('The Grotto', -500, -276, 6, -420, 6, -262);
   poi('Seamount Sea Cave', -1410, -1030, 5, -1300, 5, -1035);
-  poi('The Drop-off', 540, 950, 6, 800, -40, 950);
+  poi('The Drop-off', 520, 950, 14, 900, -30, 950);
   poi('Arch Plains', 160, 290, 6, 160, 6, 240);
   // ship places are authored in ship-local space: [name, x, y, z, look x, y, z]
   [['The Galleon', 35, 6.5, 31, -0.74, -0.1, -0.66], ['Galleon: Main Deck', 12.6, 1.8, 2.2, -1, 0.1, -0.12], ['Galleon: Gun Deck', 8.6, -1.6, 1.1, -1, 0, -0.03],
@@ -693,6 +699,7 @@
     if (!(SKIP & 64)) {
     p = enc.beginRenderPass(dDown[0]); p.setPipeline(pDown0); p.setBindGroup(0, g0); p.setBindGroup(1, gDown[0]); p.draw(3); p.end();
     for (let i = 1; i < NB; i++) { p = enc.beginRenderPass(dDown[i]); p.setPipeline(pDown); p.setBindGroup(0, g0); p.setBindGroup(1, gDown[i]); p.draw(3); p.end(); }
+    { const xp = enc.beginComputePass(); xp.setPipeline(pExpo); xp.setBindGroup(0, g0); xp.setBindGroup(1, gExpo); xp.dispatchWorkgroups(1); xp.end(); }
     for (let i = 0; i < NB - 1; i++) { p = enc.beginRenderPass(dUp[i]); p.setPipeline(pUp); p.setBindGroup(0, g0); p.setBindGroup(1, gUp[i]); p.draw(3); p.end(); }
     }
     dComp.colorAttachments[0].view = CAPTURE || OFF ? capV : ctx.getCurrentTexture().createView();
@@ -795,9 +802,19 @@
     window.__shot = async (x, y, z, yaw, pitch, time, warm) => {
       cam[0] = x; cam[1] = y; cam[2] = z; cam[3] = yaw; cam[4] = pitch;
       primeWorld(true); updAnchors(true);
+      // capture poses: lift the camera out of any rock the coarse map missed
+      for (let k = 0; k < 6; k++) {
+        CBO[3] = 0; cbPending = false;
+        const e = dev.createCommandEncoder(); encColBlock(e); dev.queue.submit([e.finish()]);
+        const rb = cbPending; await rb.mapAsync(GPUMapMode.READ); CB.set(new Float32Array(rb.getMappedRange())); rb.unmap();
+        CBO[0] = CBN[0]; CBO[1] = CBN[1]; CBO[2] = CBN[2]; CBO[3] = 1; cbPending = false;
+        cbAt(cam[0], cam[1], cam[2]);
+        if (ST[10] > 0.3) break;
+        cam[1] += 2.5 - Math.min(ST[10], 0);
+      }
       const steps = warm || 0;
       for (let i = 0; i < steps; i++) { ST[1] = time - (steps - i) / 30; ST[7] = 1 / 30; writeUniforms(i); simStep(); }
-      ST[1] = time; ST[7] = 1 / 30; writeUniforms(steps); encode();
+      ST[1] = time; ST[7] = 1; writeUniforms(steps); encode();
       return readCap();
     };
     const readCap = async () => {
@@ -811,6 +828,7 @@
     window.__fly = async (t, dt, sim) => { ST[8] = t; flyCam(); ST[1] = t; ST[7] = dt; if (sim) { primeWorld(false); updAnchors(false); writeUniforms(0); simStep(); await dev.queue.onSubmittedWorkDone(); return null; } encode(); return readCap(); };
     window.__poi = (i, time, warm) => { const p = POI[i]; return window.__shot(p[1], p[2], p[3], p[4], p[5], time, warm); };
     window.__pois = () => POI;
+    window.__cb = () => [Array.from(CBO), Array.from(CB)];
     window.__map = () => mapBg.toDataURL();
     window.__gnd = (x, z) => (groundAt(x, z), ST[6]);
     window.__ground = (x, z) => (groundAt(x, z), ST[6]);

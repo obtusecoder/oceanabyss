@@ -141,7 +141,7 @@ fn winExit(ro: vec3f, rd: vec3f) -> f32 {
 fn detail(p: vec3f) -> f32 {
   let a = nz(p * 0.55).g;
   let b = nz(p * 1.7 + 11.0).r;
-  return (a - 0.5) * 0.7 + (0.5 - abs(b - 0.5) * 2.0) * 0.14 - 0.07 * (1.0 - nz(p * 0.21).b);
+  return (a - 0.5) * 0.24 + (0.5 - abs(b - 0.5) * 2.0) * 0.06 - 0.03 * (1.0 - nz(p * 0.21).b);
 }
 fn mapT(p: vec3f) -> f32 {
   let d = sdfTex(p);
@@ -258,14 +258,11 @@ fn softShadow(p: vec3f, n: vec3f) -> f32 {
   let dc = length(p - u.cam.xyz);
   let far = shadowN(p, n);
   if (dc > 55.0) { return far; }
-  let o = p + n * 0.14;
-  var res = 1.0; var t = 0.2; var ph = 1e10;
+  let o = p + n * 0.12;
+  var res = 1.0; var t = 0.3;
   for (var i = 0; i < 40; i++) {
     let h = mapD(o + LDIR * t);
-    let y = h * h / (2.0 * ph);
-    let d = sqrt(max(h * h - y * y, 0.0));
-    res = min(res, 7.0 * d / max(t - y, 1e-3));
-    ph = h;
+    res = min(res, 6.0 * h / t);
     t += clamp(h * 0.9, 0.04, 3.0);
     if (res < 0.002 || t > 45.0) { break; }
   }
@@ -278,7 +275,7 @@ fn lightSurfS(p: vec3f, n: vec3f, alb: vec3f, ao: f32, foot: f32, trans: f32, sh
   let ndl = dot(n, LDIR);
   let sun = sunAt(p.y) * sh;
   let cau = caustic(p, foot) * smoothstep(0.2, 0.7, shipVis(p + n * 0.3));
-  let diff = max(ndl, 0.0) * (0.25 + cau) + trans * max(-ndl, 0.0) * 0.35 * (0.6 + min(cau, vec3f(1.0)) * 0.4);
+  let diff = max(ndl, 0.0) * (0.5 + 0.85 * cau) + trans * max(-ndl, 0.0) * 0.35 * (0.6 + min(cau, vec3f(1.0)) * 0.4);
   let amb = ambAt(p.y, n.y) * ao;
   return alb * (sun * diff * 0.6 + amb + tq);
 }

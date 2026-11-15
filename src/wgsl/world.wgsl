@@ -64,7 +64,7 @@ fn worldH(P: vec2f) -> WH {
   let dd = dot(P, vec2f(0.83, 0.55));
   h += sand * (0.85 * sin(dd * 0.26 + 3.0 * fb2(P / 95.0, 12.5, 1)) + 0.3 * sin(dd * 0.63 + 2.0 * fb2(P / 55.0, 13.5, 1)));
   // set pieces sit on levelled ground
-  let fs = 1.0 - smoothstep(12.0, 34.0, shipFootW(P));
+  let fs = 1.0 - smoothstep(22.0, 60.0, shipFootW(P));
   h = mix(h, SHIP_C.y - 6.6, fs);
   h += 1.6 * (1.0 - smoothstep(4.5, 13.0, shipFootW(P))) * smoothstep(1.5, 5.0, shipFootW(P));
   let ff = 1.0 - smoothstep(10.0, 24.0, length(P - FLUKE_C.xz));

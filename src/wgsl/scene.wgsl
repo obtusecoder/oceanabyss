@@ -152,9 +152,10 @@ fn clump(vi: u32, ii: u32, nseg: u32, kind: u32) -> VO {
   let t = u.cam.w;
   let dist = vdist(pr.p.xyz);
   var L: f32; var w: f32; var spread: f32;
-  if (kind == 0u) { L = S * mix(0.9, 2.3, hb); w = S * 0.17 * pow(sin(3.14159 * (0.06 + 0.94 * s)), 0.6); spread = mix(0.15, 0.55, hb); }
-  else { let fade = 1.0 - smoothstep(42.0, 60.0, dist); L = S * mix(0.2, 0.5, hb) * fade; w = S * 0.045 * (1.0 - s * 0.85) * fade; spread = mix(0.25, 0.8, hb); }
-  let sway = sin(t * 0.9 + seed * 10.0 + hb * 3.0 - s * 1.5) * select(0.22, 0.12, kind == 1u) * s * s;
+  let pw = dist * u.misc.z * 0.5;
+  if (kind == 0u) { L = S * mix(0.6, 1.6, hb); w = max(S * 0.035 * (1.0 - s * 0.6), pw); spread = mix(0.2, 0.7, hb); }
+  else { let fade = 1.0 - smoothstep(42.0, 60.0, dist); L = S * mix(0.45, 1.0, hb) * fade; w = max(S * 0.02 * (1.0 - s * 0.5), pw) * fade; spread = mix(0.1, 0.45, hb); }
+  let sway = sin(t * 0.9 + seed * 10.0 + hb * 3.0 - s * 1.5) * select(0.12, 0.3, kind == 1u) * s * s;
   let dir = normalize(up + od * spread);
   let p0 = pr.p.xyz - up * 0.05;
   let spine = p0 + dir * (s * L) + od * (s * s * L * 0.3) + CUR * (sway * L) + vec3f(0.0, -0.18, 0.0) * (s * s * L * hb);
@@ -168,27 +169,24 @@ fn clump(vi: u32, ii: u32, nseg: u32, kind: u32) -> VO {
   return o;
 }
 @vertex fn vsFrond(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VO { return clump(vi, ii, 7u, 0u); }
-@vertex fn vsTuft(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VO { return clump(vi, ii, 3u, 1u); }
+@vertex fn vsTuft(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VO { return clump(vi, ii, 4u, 1u); }
 @fragment fn fsClump(i: VO) -> @location(0) vec4f {
-  let s = i.uv.y; let e = i.uv.x;
-  var alb: vec3f; var emis = vec3f(0.0); var spec = 0.0;
+  let s = i.uv.y;
+  let hv = hash11(i.k.x * 5.1);
+  var alb: vec3f;
   if (i.k.z < 0.5) {
-    let vd = normalize(u.cam.xyz - i.wp);
-    let cv = abs(dot(normalize(i.n), vd));
-    let base = mix(vec3f(0.3, 0.14, 0.28), vec3f(0.5, 0.2, 0.28), hash11(i.k.x * 5.1));
-    let film = irid(cv * 1.3 + i.k.y * 0.5 + s * 0.35 + 0.55);
-    alb = mix(base, film * vec3f(0.9, 0.6, 1.0) * 0.6, 0.12 * (1.0 - cv * 0.5));
-    alb *= mix(0.6, 1.0, smoothstep(0.0, 0.5, abs(e)));     // dark midrib
-    emis = film * vec3f(1.0, 0.4, 0.9) * pow(1.0 - cv, 3.0) * 0.05 * exp(i.wp.y * 0.015);
-    spec = 0.5;
+    // soft corals / sea whips: ochre, rust, tan or dusky purple
+    alb = vec3f(0.55, 0.35, 0.16);
+    if (hv > 0.35) { alb = vec3f(0.5, 0.24, 0.14); }
+    if (hv > 0.6) { alb = vec3f(0.34, 0.2, 0.3); }
+    if (hv > 0.85) { alb = vec3f(0.58, 0.5, 0.36); }
+    alb *= mix(0.75, 1.1, s) * (0.85 + 0.3 * i.k.y);
   } else {
-    let fv = irid(abs(dot(normalize(i.n), normalize(u.cam.xyz - i.wp))) * 0.6 + i.k.y * 0.3 + 0.9);
-    alb = mix(vec3f(0.45, 0.06, 0.06), vec3f(0.85, 0.2, 0.16), s) * mix(0.8, 1.15, i.k.y);
-    alb = mix(alb, alb * fv * 1.6, 0.12);
-    emis = vec3f(0.0);
+    // seagrass: green blades browning toward the tips, a few epiphyte-dusted
+    alb = mix(vec3f(0.12, 0.2, 0.07), vec3f(0.26, 0.27, 0.12), s) * (0.8 + 0.4 * i.k.y);
+    alb = mix(alb, vec3f(0.3, 0.27, 0.2), smoothstep(0.8, 1.0, s) * 0.5);
   }
-  let ao = mix(0.45, 1.0, s);
-  return finish(i.wp, i.n, alb, ao, select(0.25, 0.8, i.k.z < 0.5), emis, spec);
+  return finish(i.wp, i.n, alb, mix(0.5, 1.0, s), 0.5, vec3f(0.0), 0.06);
 }
 
 // ================= barrel sponges =================
@@ -600,20 +598,31 @@ fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
   var alb: vec3f;
   var nn = n;
   if (m < 1.5) {
-    var rock = mix(vec3f(0.15, 0.15, 0.16), vec3f(0.31, 0.28, 0.25), a.r);
-    rock *= 0.82 + 0.18 * sin(p.y * 1.7 + a.g * 5.0);
-    rock *= mix(0.72, 1.0, smoothstep(0.0, 0.3 + foot * 2.0, w.a));
-    let flatv = smoothstep(0.65, 0.92, n.y);
-    let low = smoothstep(-33.0, -42.0, p.y) * (1.0 - smoothstep(0.35, 0.55, a.g) * 0.6);
-    var sand = vec3f(0.6, 0.55, 0.45) * (0.8 + 0.35 * b.r);
-    sand *= 0.9 + 0.1 * sin(dot(p.xz, vec2f(1.1, 0.6)) + b.g * 4.0) * (1.0 - smoothstep(0.01, 0.06, foot));
-    alb = mix(rock, sand, flatv * low);
-    let cor = smoothstep(0.48, 0.8, nzl(p * 0.07 + 3.0, l1).g) * (1.0 - flatv * low);
-    alb = mix(alb, vec3f(0.42, 0.2, 0.3) * (0.8 + 0.4 * b.g), cor * 0.6);
-    let alg = smoothstep(0.35, 0.8, n.y) * smoothstep(0.42, 0.76, nzl(p * 0.09 + 9.0, l1).r) * (1.0 - low * flatv) * 0.6;
-    alb = mix(alb, vec3f(0.11, 0.22, 0.07) * (0.8 + 0.4 * b.r), alg * 0.75);
-    let mo = mossMask(p) * smoothstep(0.45, 0.8, n.y);
-    alb = mix(alb, vec3f(0.5, 0.07, 0.2) * (0.6 + 0.7 * b.g * b.r), mo * 0.85);
+    let wh = worldH(p.xz);
+    // rock: cool grey-brown with strata, cracks and pink coralline crust on exposed faces
+    var rock = mix(vec3f(0.2, 0.19, 0.18), vec3f(0.36, 0.33, 0.29), a.r);
+    rock *= 0.85 + 0.15 * sin(p.y * 1.7 + a.g * 5.0);
+    rock *= mix(0.7, 1.0, smoothstep(0.0, 0.3 + foot * 2.0, w.a));
+    let cor = smoothstep(0.45, 0.75, nzl(p * 0.07 + 3.0, l1).g) * smoothstep(-0.2, 0.5, n.y);
+    rock = mix(rock, vec3f(0.5, 0.33, 0.33) * (0.8 + 0.4 * b.g), cor * 0.55);
+    let turf = smoothstep(0.3, 0.8, n.y) * smoothstep(0.4, 0.72, nzl(p * 0.09 + 9.0, l1).r);
+    rock = mix(rock, vec3f(0.2, 0.22, 0.12) * (0.8 + 0.4 * b.r), turf * 0.6);   // algal turf
+    // sand: pale carbonate sand, darker silt in hollows, shell grit
+    var sand = vec3f(0.62, 0.58, 0.48) * (0.85 + 0.25 * b.r);
+    sand = mix(sand, vec3f(0.5, 0.47, 0.4), smoothstep(0.6, 0.25, a.g) * 0.3);
+    sand *= 1.0 - 0.18 * smoothstep(0.75, 0.9, nzl(p * 2.4 + 5.0, max(log2(foot * 40.0), 0.0)).b) * (1.0 - smoothstep(0.02, 0.06, foot));
+    let sandW = sat(wh.sand * 1.4) * smoothstep(0.55, 0.85, n.y);
+    alb = mix(rock, sand, sandW);
+    // seagrass meadows tint the ground beneath
+    alb = mix(alb, vec3f(0.36, 0.36, 0.26), wh.grass * sandW * 0.3);
+    // ripples on open sand (normal perturbation, faded by footprint)
+    let rf = (1.0 - smoothstep(0.015, 0.08, foot)) * sandW;
+    if (rf > 0.0) {
+      let dir = normalize(vec2f(0.83, 0.55));
+      let ph = dot(p.xz, dir) * 2.4 + 3.0 * a.g + 2.0 * b.r;
+      let side = vec3f(dir.x, 0.0, dir.y);
+      nn = normalize(nn + (side - n * dot(side, n)) * cos(ph) * 0.35 * rf);
+    }
   } else if (m < 2.5) {
     let q = shipLocal(p);
     let nl = shipLocal(p + n) - q;
