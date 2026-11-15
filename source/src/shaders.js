@@ -182,10 +182,10 @@ fn uvOf(fc: vec4f, k: f32) -> vec2f { return fc.xy * k / vec2f(textureDimensions
 fn kar(c: vec3f) -> vec4f { let w = 1. / (1. + max(c.r, max(c.g, c.b))); return vec4f(c * w, w); }
 @fragment fn fsDown0(@builtin(position) fc: vec4f) -> @location(0) vec4f {
   let uv = uvOf(fc, 2.); let e = 1. / vec2f(textureDimensions(t));
-  let a = kar(min(textureSampleLevel(t, s, uv + e * vec2f(-1., -1.), 0.).rgb, vec3f(24.)));
-  let b = kar(min(textureSampleLevel(t, s, uv + e * vec2f(1., -1.), 0.).rgb, vec3f(24.)));
-  let c = kar(min(textureSampleLevel(t, s, uv + e * vec2f(-1., 1.), 0.).rgb, vec3f(24.)));
-  let d = kar(min(textureSampleLevel(t, s, uv + e * vec2f(1., 1.), 0.).rgb, vec3f(24.)));
+  let a = kar(min(ok3(textureSampleLevel(t, s, uv + e * vec2f(-1., -1.), 0.).rgb), vec3f(24.)));
+  let b = kar(min(ok3(textureSampleLevel(t, s, uv + e * vec2f(1., -1.), 0.).rgb), vec3f(24.)));
+  let c = kar(min(ok3(textureSampleLevel(t, s, uv + e * vec2f(-1., 1.), 0.).rgb), vec3f(24.)));
+  let d = kar(min(ok3(textureSampleLevel(t, s, uv + e * vec2f(1., 1.), 0.).rgb), vec3f(24.)));
   let m = a + b + c + d;
   return vec4f(m.rgb / m.a, 1.);
 }
@@ -251,7 +251,9 @@ fn hs3(x: vec3f) -> vec3f { return fract(sin(x * 127.1 + vec3f(0., 41.3, 87.9)) 
 const TANH_ = .6;
 fn kd(z: f32) -> vec3f { return mix(KD, KDZ, z); }
 fn sg(z: f32) -> vec3f { return mix(SIG, vec3f(.034, .026, .022), z); }
-fn fin(c: vec3f) -> vec4f { return vec4f(min(max(c, vec3f(0.)), vec3f(40.)), 1.); }
+fn ok3(c: vec3f) -> vec3f { return select(c, vec3f(0.), (bitcast<vec3u>(c) & vec3u(0x7f800000u)) == vec3u(0x7f800000u)); }
+const DBGNAN = ${location.search.includes('dbg=nan')};
+fn fin(c: vec3f) -> vec4f { if (DBGNAN && any(ok3(c) != c)) { return vec4f(40., 0., 40., 1.); } return vec4f(min(max(ok3(c), vec3f(0.)), vec3f(40.)), 1.); }
 const KDF = vec3f(.043, .045, .042);
 fn fogIn(ro: vec3f, rd: vec3f, d: f32, z: f32, sun: vec3f) -> vec3f {
   let k = mix(KD, KDF, z);
@@ -891,7 +893,7 @@ fn quad(i: u32) -> vec2f { return vec2f(f32(i & 1u), f32(i >> 1u)) * 2. - 1.; }
   m += ss(.12, .0, abs(i.uv.x + .05 * sin(i.uv.y * 4. + i.pr.z))) * step(i.uv.y, .35) * ss(-.4, .3, i.uv.y) * .6;  // oral arms
   let z = zone(i.wp);
   let c = (amb(i.wp, vec3f(0., 1., 0.), 1., z) * .9 + sunE(i.wp.y, z) * .12 + torch(i.wp, normalize(g.cam.xyz - i.wp)) * .7) * mix(vec3f(.75, .8, .95), vec3f(.95, .75, .85), i.pr.y);
-  return vec4f(min(max(c * m * i.pr.x * exp(-SIG.g * i.pr.w), vec3f(0.)), vec3f(4.)), 0.);
+  return vec4f(min(max(ok3(c * m * i.pr.x * exp(-SIG.g * i.pr.w)), vec3f(0.)), vec3f(4.)), 0.);
 }
 @fragment fn fsSnow(i: VO) -> @location(0) vec4f {
   let r = length(i.uv);
@@ -984,8 +986,8 @@ fn sat3(x: vec3f) -> vec3f { return clamp(x, vec3f(0.), vec3f(1.)); }
     let w = (bw + .02) / (.02 + abs(r.a - zf) / zf);
     acc += r.rgb * w; ws += w;
   }
-  var c = textureLoad(tS, px, 0).rgb + acc / ws;
-  let bl = textureSampleLevel(tB, sC, uv, 0.).rgb;
+  var c = ok3(textureLoad(tS, px, 0).rgb) + ok3(acc / ws);
+  let bl = ok3(textureSampleLevel(tB, sC, uv, 0.).rgb);
   c = mix(c, bl, .06) + bl * .03;
   c *= g.mis.x;
   let q = uv - .5;
