@@ -37,8 +37,8 @@
   const BG = (layout, o) => dev.createBindGroup({ layout, entries: Object.keys(o).map((k) => ({ binding: +k, resource: res(o[k]) })) });
 
   // ---------------- shared resources ----------------
-  const ubuf = buf(160, GU.UNIFORM | GU.COPY_DST);
-  const uf = new Float32Array(40);
+  const ubuf = buf(176, GU.UNIFORM | GU.COPY_DST);
+  const uf = new Float32Array(44);
   const smp = dev.createSampler({ addressModeU: 'repeat', addressModeV: 'repeat', addressModeW: 'repeat', magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' });
   const smpC = dev.createSampler({ magFilter: 'linear', minFilter: 'linear' });
   const noiseT = tex({ size: [128, 128, 128], dimension: '3d', format: 'rgba8unorm', mipLevelCount: 8, usage: TU.STORAGE_BINDING | TU.TEXTURE_BINDING });
@@ -46,7 +46,12 @@
   const sdfT = tex({ size: SD, dimension: '3d', format: 'r16float', usage: TU.COPY_DST | TU.TEXTURE_BINDING });
   const shadowT = tex({ size: [1024, 1024], format: 'rgba16float', usage: TU.STORAGE_BINDING | TU.TEXTURE_BINDING });
   const causT = tex({ size: [512, 512], format: 'rgba8unorm', mipLevelCount: 10, usage: TU.STORAGE_BINDING | TU.TEXTURE_BINDING });
+  const SHD = [512, 224, 144];
+  const shipT = tex({ size: SHD, dimension: '3d', format: 'r16float', usage: TU.COPY_DST | TU.TEXTURE_BINDING });
+  const shipA = tex({ size: [128, 56, 36], dimension: '3d', format: 'rgba8unorm', usage: TU.STORAGE_BINDING | TU.TEXTURE_BINDING });
+  const shadow2T = tex({ size: [2048, 2048], format: 'rgba16float', usage: TU.STORAGE_BINDING | TU.TEXTURE_BINDING });
   const nV = noiseT.createView(), sdfV = sdfT.createView(), shV = shadowT.createView(), cauV = causT.createView();
+  const spV = shipT.createView(), saV = shipA.createView(), sh2V = shadow2T.createView();
 
   const VFC = SS.VERTEX | SS.FRAGMENT | SS.COMPUTE;
   const G0L = dev.createBindGroupLayout({ entries: [
@@ -57,8 +62,11 @@
     { binding: 4, visibility: VFC, texture: {} },
     { binding: 5, visibility: VFC, texture: {} },
     { binding: 6, visibility: VFC, sampler: {} },
+    { binding: 7, visibility: VFC, texture: { viewDimension: '3d' } },
+    { binding: 8, visibility: VFC, texture: { viewDimension: '3d' } },
+    { binding: 9, visibility: VFC, texture: {} },
   ] });
-  const g0 = BG(G0L, { 0: ubuf, 1: smp, 2: nV, 3: sdfV, 4: shV, 5: cauV, 6: smpC });
+  const g0 = BG(G0L, { 0: ubuf, 1: smp, 2: nV, 3: sdfV, 4: shV, 5: cauV, 6: smpC, 7: spV, 8: saV, 9: sh2V });
   const ent = (b, vis, o) => Object.assign({ binding: b, visibility: vis }, o);
   const ro = { buffer: { type: 'read-only-storage' } }, rw = { buffer: { type: 'storage' } };
   const L_PV = dev.createBindGroupLayout({ entries: [ent(0, SS.VERTEX, ro), ent(1, SS.VERTEX, ro)] });
@@ -70,7 +78,7 @@
   const L_T = dev.createBindGroupLayout({ entries: [ent(0, SS.FRAGMENT, { texture: { sampleType: 'unfilterable-float' } })] });
   const L_DMS = dev.createBindGroupLayout({ entries: [ent(0, SS.FRAGMENT, { texture: { sampleType: 'depth', multisampled: true } })] });
   const L_F = dev.createBindGroupLayout({ entries: [ent(0, SS.FRAGMENT, { texture: {} })] });
-  const L_CMP = dev.createBindGroupLayout({ entries: [ent(0, SS.FRAGMENT, { texture: { sampleType: 'unfilterable-float' } }), ent(1, SS.FRAGMENT, { texture: {} }), ent(2, SS.FRAGMENT, { texture: {} })] });
+  const L_CMP = dev.createBindGroupLayout({ entries: [ent(0, SS.FRAGMENT, { texture: {} }), ent(1, SS.FRAGMENT, { texture: {} }), ent(2, SS.FRAGMENT, { texture: {} })] });
   const PL = (...g) => dev.createPipelineLayout({ bindGroupLayouts: [G0L, ...g] });
   const CP = (layout, entryPoint) => dev.createComputePipeline({ layout, compute: { module: mBake, entryPoint } });
   const CPA = (layout, entryPoint) => dev.createComputePipelineAsync({ layout, compute: { module: mBake, entryPoint } });
@@ -99,13 +107,27 @@
     pass(e, pNorm, [g0, gRaw], 40, 32, 160);
     e.copyBufferToTexture({ buffer: normB, bytesPerRow: SD[0] * 2, rowsPerImage: SD[1] }, { texture: sdfT }, SD);
   });
+  const shipB = buf(SHD[0] * SHD[1] * SHD[2] * 2, GU.STORAGE | GU.COPY_SRC);
+  const pShip = CP(PL(L_MAP), 'bakeShip'), pShipA = CP('auto', 'bakeShipA'), pCol = CP(PL(L_MAP), 'bakeCol');
+  const colN = 256 * 112 * 72;
+  const colB = buf(colN * 4, GU.STORAGE | GU.COPY_SRC), colR = buf(colN * 4, GU.MAP_READ | GU.COPY_DST);
+  submit((e) => {
+    pass(e, pShip, [g0, BG(L_MAP, { 0: shipB })], 64, 56, 36);
+    e.copyBufferToTexture({ buffer: shipB, bytesPerRow: SHD[0] * 2, rowsPerImage: SHD[1] }, { texture: shipT }, SHD);
+  });
+  submit((e) => {
+    pass(e, pShipA, [BG(pShipA.getBindGroupLayout(0), { 6: smpC, 7: spV }), BG(pShipA.getBindGroupLayout(1), { 0: saV })], 32, 14, 9);
+    pass(e, pCol, [g0, BG(L_MAP, { 0: colB })], 64, 28, 18);
+    e.copyBufferToBuffer(colB, 0, colR, 0, colN * 4);
+  });
   await dev.queue.onSubmittedWorkDone();
-  rawB.destroy(); normB.destroy();
+  rawB.destroy(); normB.destroy(); shipB.destroy();
 
   await chk('sdf');
-  const pShadow = CP('auto', 'bakeShadow'), pCaus = CP('auto', 'bakeCaustic');
+  const pShadow = CP('auto', 'bakeShadow'), pShadow2 = CP('auto', 'bakeShadow2'), pCaus = CP('auto', 'bakeCaustic');
   submit((e) => {
-    pass(e, pShadow, [BG(pShadow.getBindGroupLayout(0), { 1: smp, 2: nV, 3: sdfV, 6: smpC }), BG(pShadow.getBindGroupLayout(1), { 0: shV })], 128, 128);
+    pass(e, pShadow, [BG(pShadow.getBindGroupLayout(0), { 1: smp, 2: nV, 3: sdfV, 6: smpC, 7: spV }), BG(pShadow.getBindGroupLayout(1), { 0: shV })], 128, 128);
+    pass(e, pShadow2, [BG(pShadow2.getBindGroupLayout(0), { 1: smp, 2: nV, 3: sdfV, 6: smpC, 7: spV }), BG(pShadow2.getBindGroupLayout(1), { 0: sh2V })], 256, 256);
     pass(e, pCaus, [BG(pCaus.getBindGroupLayout(0), { 1: smp, 2: nV }), BG(pCaus.getBindGroupLayout(1), { 0: causT.createView({ mipLevelCount: 1 }) })], 64, 64);
     for (let l = 1, s = 256; l < 10; l++, s >>= 1) {
       pass(e, pMip2, [BG(pMip2.getBindGroupLayout(0), {}), BG(pMip2.getBindGroupLayout(1), { 0: causT.createView({ baseMipLevel: l - 1, mipLevelCount: 1 }), 1: causT.createView({ baseMipLevel: l, mipLevelCount: 1 }) })], Math.ceil(s / 8), Math.ceil(s / 8));
@@ -159,11 +181,14 @@
   await mapR.mapAsync(GPUMapMode.READ);
   const HMAP = new Float32Array(mapR.getMappedRange().slice(0));
   mapR.unmap();
+  await colR.mapAsync(GPUMapMode.READ);
+  const COL = new Float32Array(colR.getMappedRange().slice(0));
+  colR.unmap(); colR.destroy(); colB.destroy();
 
   await chk('map');
   // ---------------- render targets ----------------
   const MS = 4, HDR = 'rgba16float';
-  let W = 0, H = 0, T = null, capT = null, capV = null, capB = null;
+  let W = 0, H = 0, OW = 0, OH = 0, RS = Math.max(0.5, Math.min(1, +Q.get('scale') || 1)), T = null, capT = null, capV = null, capB = null;
   const blend = (s, d) => ({ color: { srcFactor: s, dstFactor: d, operation: 'add' }, alpha: { srcFactor: s, dstFactor: d, operation: 'add' } });
   const RP = (o) => dev.createRenderPipelineAsync(o);
   const opaque = (vs, fs, layout) => RP({
@@ -216,8 +241,13 @@
   function resize() {
     const dpr = window.devicePixelRatio || 1, FX = CAPTURE || OFF;
     const w = Math.max(8, Math.round((FX ? +Q.get('w') || 2560 : cv.clientWidth * dpr))), h = Math.max(8, Math.round((FX ? +Q.get('h') || 1440 : cv.clientHeight * dpr)));
-    if (w === W && h === H) return;
-    W = w; H = h; cv.width = w; cv.height = h;
+    const iw = Math.max(8, Math.round(w * RS)), ih = Math.max(8, Math.round(h * RS));
+    if (w === OW && h === OH && iw === W && ih === H) return;
+    OW = w; OH = h; cv.width = w; cv.height = h;
+    resizeInner(iw, ih);
+  }
+  function resizeInner(w, h) {
+    W = w; H = h;
     if (T) for (const k in T) (Array.isArray(T[k]) ? T[k] : [T[k]]).forEach((t) => t.destroy());
     const RA = TU.RENDER_ATTACHMENT, TB = TU.TEXTURE_BINDING;
     T = {
@@ -246,7 +276,7 @@
       dUp.push({ colorAttachments: [{ view: blV[i], loadOp: 'load', storeOp: 'store' }] });
       gUp.push(BG(L_F, { 0: blV[i + 1] }));
     }
-    if (CAPTURE || OFF) { capT = tex({ size: [w, h], format: 'rgba8unorm', usage: RA | TU.COPY_SRC }); capV = capT.createView(); capB = buf(w * h * 4, GU.COPY_DST | GU.MAP_READ); }
+    if (CAPTURE || OFF) { capT = tex({ size: [OW, OH], format: 'rgba8unorm', usage: RA | TU.COPY_SRC }); capV = capT.createView(); capB = buf(OW * OH * 4, GU.COPY_DST | GU.MAP_READ); }
     gComp = BG(L_CMP, { 0: T.hdr.createView(), 1: T.rays.createView(), 2: blV[0] });
   }
 
@@ -254,6 +284,7 @@
   // ---------------- camera & input ----------------
   const cam = new Float64Array([-10, -26, 45, 0.25, 0.05, 0, 0, 0]); // x y z yaw pitch vx vy vz
   const keys = new Uint8Array(256);
+  const TORCH = new Float32Array([Q.has('notorch') ? 0 : 1]);
   const KC = { KeyW: 1, KeyA: 2, KeyS: 3, KeyD: 4, KeyQ: 5, KeyE: 6, ShiftLeft: 7, ShiftRight: 7 };
   addEventListener('keydown', (e) => { const k = KC[e.code]; if (k) { keys[k] = 1; e.preventDefault(); } onKey(e); });
   addEventListener('keyup', (e) => { const k = KC[e.code]; if (k) keys[k] = 0; });
@@ -263,6 +294,48 @@
     if (document.pointerLockElement !== cv) return;
     cam[3] += e.movementX * 0.0022; cam[4] = Math.max(-1.5, Math.min(1.5, cam[4] - e.movementY * 0.0022));
   });
+  // ship-local <-> world (must match shipLocal() in WGSL)
+  const SC = [-80, -38.3, 66], c1 = Math.cos(0.6), s1 = Math.sin(0.6), cr = Math.cos(0.11), sr = Math.sin(0.11), cq = Math.cos(-0.03), sq = Math.sin(-0.03);
+  const V3 = new Float64Array(12); // scratch: 0-2 in/out, 3-5 gradient
+  const toLocal = () => {
+    const qx = V3[0] - SC[0], qy = V3[1] - SC[1], qz = V3[2] - SC[2];
+    const x1 = c1 * qx - s1 * qz, z1 = s1 * qx + c1 * qz, z2 = cr * z1 - sr * qy, y2 = sr * z1 + cr * qy;
+    V3[0] = cq * x1 - sq * y2; V3[1] = sq * x1 + cq * y2; V3[2] = z2;
+  };
+  const rotWorld = (o) => { // rotate local vector V3[o..o+2] into world axes
+    const x1 = cq * V3[o] + sq * V3[o + 1], y2 = -sq * V3[o] + cq * V3[o + 1], z1 = cr * V3[o + 2] + sr * y2, y = -sr * V3[o + 2] + cr * y2;
+    V3[o] = c1 * x1 + s1 * z1; V3[o + 1] = y; V3[o + 2] = -s1 * x1 + c1 * z1;
+  };
+  const toWorld = () => { rotWorld(0); V3[0] += SC[0]; V3[1] += SC[1]; V3[2] += SC[2]; };
+  // trilinear sample of the 0.25 m ship distance field at local V3[6..8] -> ST[10]
+  const colAt = () => {
+    const fx = (V3[6] + 34) * (256 / 68) - 0.5, fy = (V3[7] + 8.5) * 4 - 0.5, fz = (V3[8] + 9) * 4 - 0.5;
+    if (fx < 0 || fy < 0 || fz < 0 || fx >= 255 || fy >= 111 || fz >= 71) { ST[10] = 9; return; }
+    const ix = fx | 0, iy = fy | 0, iz = fz | 0, tx = fx - ix, ty = fy - iy, tz = fz - iz, i = ix + iy * 256 + iz * 28672;
+    const a = (COL[i] * (1 - tx) + COL[i + 1] * tx) * (1 - ty) + (COL[i + 256] * (1 - tx) + COL[i + 257] * tx) * ty;
+    const b = (COL[i + 28672] * (1 - tx) + COL[i + 28673] * tx) * (1 - ty) + (COL[i + 28928] * (1 - tx) + COL[i + 28929] * tx) * ty;
+    ST[10] = a * (1 - tz) + b * tz;
+  };
+  // keep the camera 0.4 m off the ship's timbers; sets ST[11] = 1 when inside the ship's volume
+  const shipCollide = () => {
+    V3[0] = cam[0]; V3[1] = cam[1]; V3[2] = cam[2]; toLocal();
+    const lx = V3[0], ly = V3[1], lz = V3[2];
+    V3[6] = lx; V3[7] = ly; V3[8] = lz; colAt();
+    const d = ST[10];
+    ST[11] = d < 8 ? 1 : 0;
+    if (d >= 0.4) return;
+    const e = 0.2;
+    V3[6] = lx + e; colAt(); let gx = ST[10]; V3[6] = lx - e; colAt(); gx -= ST[10]; V3[6] = lx;
+    V3[7] = ly + e; colAt(); let gy = ST[10]; V3[7] = ly - e; colAt(); gy -= ST[10]; V3[7] = ly;
+    V3[8] = lz + e; colAt(); let gz = ST[10]; V3[8] = lz - e; colAt(); gz -= ST[10];
+    const gl = Math.hypot(gx, gy, gz);
+    if (gl < 1e-5) return;
+    const k = Math.min(0.4 - d, 0.5) / gl;
+    V3[3] = gx * k; V3[4] = gy * k; V3[5] = gz * k; rotWorld(3);
+    cam[0] += V3[3]; cam[1] += V3[4]; cam[2] += V3[5];
+    const vn = (cam[5] * V3[3] + cam[6] * V3[4] + cam[7] * V3[5]) / (V3[3] * V3[3] + V3[4] * V3[4] + V3[5] * V3[5] + 1e-9);
+    if (vn < 0) { cam[5] -= V3[3] * vn; cam[6] -= V3[4] * vn; cam[7] -= V3[5] * vn; }
+  };
   // coarse collision from the minimap heightfield (topmost surface) + hard world bounds
   const groundAt = (x, z) => {
     const fx = Math.max(0, Math.min(254.999, (x + 256) / 2 - 0.5)), fz = Math.max(0, Math.min(254.999, (z + 256) / 2 - 0.5));
@@ -272,9 +345,16 @@
 
   // POIs and saved spots
   const POI = [
-    ['Kelp Cathedral', -10, -26, 45, 0.25, 0.05], ['Sunken Galleon', -50, -38, 78, -0.84, -0.2], ['Stone Fluke', -12, -33, -76, -0.81, 0.22],
+    ['Kelp Cathedral', -10, -26, 45, 0.25, 0.05], ['Stone Fluke', -12, -33, -76, -0.81, 0.22],
     ['Drifting Stones', -28, -26, -6, -0.9, 0.05], ['Great Arch', 104, -40, 52, 0.06, 0.12], ['Mushroom Rock', -105, -34, 40, -0.81, 0.15], ['Lone Arch', -85, -40, -5, -0.93, 0.05],
   ];
+  // ship places are authored in ship-local space: [name, x, y, z, look x, y, z]
+  [['The Galleon', 34, 5, -30, -0.72, -0.1, 0.68], ['Galleon: Main Deck', 12.6, 1.8, 2.2, -1, 0.1, -0.12], ['Galleon: Gun Deck', 8.6, -1.6, 1.1, -1, 0, -0.03],
+    ["Galleon: Captain's Cabin", -20.8, 1.7, 0, -1, -0.05, 0], ['Galleon: Cargo Hold', 9, -4.6, 0.75, -1, 0, -0.02]].forEach((s, i) => {
+    V3[0] = s[1]; V3[1] = s[2]; V3[2] = s[3]; toWorld(); const px = V3[0], py = V3[1], pz = V3[2];
+    V3[0] = s[4]; V3[1] = s[5]; V3[2] = s[6]; rotWorld(0);
+    POI.splice(1 + i, 0, [s[0], px, py, pz, Math.atan2(V3[0], -V3[2]), Math.atan2(V3[1], Math.hypot(V3[0], V3[2]))]);
+  });
   let saves = [];
   try { saves = JSON.parse(localStorage.getItem('oa.saves') || '[]'); } catch (e) { saves = []; }
   const goTo = (p) => { cam[0] = p[1]; cam[1] = p[2]; cam[2] = p[3]; cam[3] = p[4]; cam[4] = p[5]; cam[5] = cam[6] = cam[7] = 0; };
@@ -309,9 +389,11 @@
     else if (e.code === 'KeyP') { saves.push(['Spot ' + (saves.length + 1), +cam[0].toFixed(1), +cam[1].toFixed(1), +cam[2].toFixed(1), +cam[3].toFixed(3), +cam[4].toFixed(3)]); persist(); flash('Location saved'); }
     else if (e.code === 'KeyH') { hud.style.display = hud.style.display === 'none' ? 'block' : 'none'; }
     else if (e.code === 'KeyB') { startBench(); }
-    else if (/^Digit[1-7]$/.test(e.code)) goTo(POI[+e.code[5] - 1]);
+    else if (e.code === 'BracketLeft' || e.code === 'BracketRight') { RS = Math.max(0.5, Math.min(1, RS + (e.code === 'BracketLeft' ? -0.05 : 0.05))); flash('Render scale ' + Math.round(RS * 100) + '%'); }
+    else if (e.code === 'KeyF') { TORCH[0] = 1 - TORCH[0]; flash(TORCH[0] ? 'Torch on' : 'Torch off'); }
+    else if (/^Digit[1-9]$/.test(e.code)) goTo(POI[+e.code[5] - 1]);
   }
-  const ST = new Float64Array(12); // mutable doubles kept unboxed: 0 last,1 simT,2 hudT,3 flashT,4 bench t0,5 bench start
+  const ST = new Float64Array(16); // mutable doubles kept unboxed: 0 last,1 simT,2 hudT,3 flashT,4 bench t0,5 bench start
   const flash = (s) => { msg.textContent = s; msg.style.display = 'block'; ST[3] = 1.5; };
   function drawMap() {
     const s = mapEl.width / 256;
@@ -331,10 +413,19 @@
   }
 
   // scripted fly-through (Catmull-Rom through waypoints, 60 s)
-  const WP = new Float32Array([
-    -10, -26, 48, -14, -29, 18, -24, -32, -14, -25, -31, -50, -17, -30, -79, -6, -30, -60, 30, -10, -20, 104, -20, -12,
-    107, -36, 14, 112, -36, 42, 116, -15, 70, 60, -4, 82, -20, -22, 74, -50, -31, 86, -26, -27, 52, -10, -26, 48,
-  ]);
+  const WPL = [
+    -10, -26, 48, -14, -29, 18, -24, -32, -14, -25, -31, -50, -17, -30, -79, -10, -28, -58, 4, -12, -42, 32, -9, -20, 104, -20, -12,
+    107, -36, 14, 112, -36, 42, 116, -15, 70, 60, -6, 84, -18, -24, 62,
+    // galleon leg, ship-local (flag 1e9): over the bow, down the main hatch, aft along the gun deck, up the companionway, out over the stern
+    1e9, 38, 9, -4, 1e9, 21, 7.2, 1.7, 1e9, 9, 3.0, 1.3, 1e9, 5, -1.3, 0.9, 1e9, 1.5, -1.7, 1.2, 1e9, -6, -1.7, 0.9, 1e9, -9.4, -1.2, 0.5, 1e9, -9.6, 2.4, 0.2, 1e9, -15, 6.8, -2.5, 1e9, -30, 12, -9,
+    -66, -24, 70, -30, -27, 56, -10, -26, 48,
+  ];
+  const WPA = [];
+  for (let i = 0; i < WPL.length;) {
+    if (WPL[i] === 1e9) { V3[0] = WPL[i + 1]; V3[1] = WPL[i + 2]; V3[2] = WPL[i + 3]; toWorld(); WPA.push(V3[0], V3[1], V3[2]); i += 4; }
+    else { WPA.push(WPL[i], WPL[i + 1], WPL[i + 2]); i += 3; }
+  }
+  const WP = new Float32Array(WPA);
   const NWP = WP.length / 3, FLY = 60;
   const fp = new Float32Array(6);
   function pathAt(o) {
@@ -346,7 +437,7 @@
   }
   const la = new Float32Array(3), lb = new Float32Array(3);
   function flyCam() {
-    ST[9] = ST[8]; pathAt(la); ST[9] = ST[8] + 1.6; pathAt(lb);
+    ST[9] = ST[8]; pathAt(la); ST[9] = ST[8] + 1.1; pathAt(lb);
     cam[0] = la[0]; cam[1] = la[1]; cam[2] = la[2];
     const dx = lb[0] - la[0], dy = lb[1] - la[1], dz = lb[2] - la[2];
     cam[3] = Math.atan2(dx, -dz); cam[4] = Math.atan2(dy, Math.hypot(dx, dz)) * 0.7;
@@ -372,7 +463,8 @@
     uf[24] = ux; uf[25] = uy; uf[26] = uz; uf[27] = ty;
     uf[28] = fx; uf[29] = fy; uf[30] = fz; uf[31] = n;
     uf[32] = W; uf[33] = H; uf[34] = 1 / W; uf[35] = 1 / H;
-    uf[36] = dt; uf[37] = frame; uf[38] = 2 * ty / H; uf[39] = DBGNAN;
+    uf[36] = dt; uf[37] = DBGNAN; uf[38] = 2 * ty / H; uf[39] = TORCH[0];
+    uf[40] = 1 / OW; uf[41] = 1 / OH; uf[42] = OW; uf[43] = OH;
     dev.queue.writeBuffer(ubuf, 0, uf);
   }
   const subArr = [null];
@@ -498,7 +590,8 @@
       cam[0] += cam[5] * rdt; cam[1] += cam[6] * rdt; cam[2] += cam[7] * rdt;
       const r = Math.max(Math.abs(cam[0]), Math.abs(cam[2]));
       if (r > 172) { const s2 = 172 / r; cam[0] *= s2; cam[2] *= s2; }
-      groundAt(cam[0], cam[2]); const g = ST[6] + 1.6;
+      shipCollide();
+      groundAt(cam[0], cam[2]); const g = ST[6] + (ST[11] ? 0.25 : 1.6);
       if (cam[1] < g) { cam[1] += (g - cam[1]) * Math.min(1, rdt * 10); if (cam[6] < 0) cam[6] = 0; }
       if (cam[1] > -1.5) cam[1] = -1.5;
     }
@@ -521,7 +614,7 @@
       return readCap();
     };
     const readCap = async () => {
-      submit((e) => e.copyTextureToBuffer({ texture: capT }, { buffer: capB, bytesPerRow: W * 4 }, [W, H]));
+      submit((e) => e.copyTextureToBuffer({ texture: capT }, { buffer: capB, bytesPerRow: OW * 4 }, [OW, OH]));
       await capB.mapAsync(GPUMapMode.READ);
       const u8 = new Uint8Array(capB.getMappedRange());
       let s = ''; for (let i = 0; i < u8.length; i += 32768) s += String.fromCharCode.apply(null, u8.subarray(i, i + 32768));
@@ -529,6 +622,8 @@
       return btoa(s);
     };
     window.__fly = async (t, dt, sim) => { ST[8] = t; flyCam(); ST[1] = t; ST[7] = dt; writeUniforms(0); if (sim) { simStep(); await dev.queue.onSubmittedWorkDone(); return null; } encode(); return readCap(); };
+    window.__poi = (i, time, warm) => { const p = POI[i]; return window.__shot(p[1], p[2], p[3], p[4], p[5], time, warm); };
+    window.__pois = () => POI;
     window.__ground = (x, z) => (groundAt(x, z), ST[6]);
     window.__dbg = { dev, ctx, encode, writeUniforms, indTpl, indB, ind2B };
     window.__ready = true;

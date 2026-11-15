@@ -6,7 +6,8 @@ struct U {
   up: vec4f,     // w tanY
   fwd: vec4f,    // w near
   res: vec4f,    // w h 1/w 1/h
-  misc: vec4f,   // dt, frame, pixAngle, 0
+  misc: vec4f,   // dt, nan-debug, pixAngle, torch
+  outr: vec4f,   // 1/outW, 1/outH, outW, outH
 };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var smp: sampler;   // linear repeat, mips
@@ -15,6 +16,9 @@ struct U {
 @group(0) @binding(4) var shadowT: texture_2d<f32>;
 @group(0) @binding(5) var causT: texture_2d<f32>;
 @group(0) @binding(6) var smpC: sampler;  // linear clamp
+@group(0) @binding(7) var shipT: texture_3d<f32>;
+@group(0) @binding(8) var shipA: texture_3d<f32>;
+@group(0) @binding(9) var shadow2T: texture_2d<f32>;
 
 const PI = 3.14159265;
 const WMIN = vec3f(-256.0, -84.0, -256.0);
@@ -23,7 +27,11 @@ const LDIR = vec3f(0.2873, 0.9387, 0.1915);          // toward sun (refracted)
 const KABS = vec3f(0.05, 0.024, 0.017);               // sunlight absorption per metre
 const SIG = vec3f(0.04, 0.019, 0.0155);              // view extinction per metre
 const SUNC = vec3f(1.0, 0.93, 0.80) * 7.0;
-const SHIP_C = vec3f(-70.0, -45.0, 58.0);
+const SHIP_C = vec3f(-80.0, -38.3, 66.0);
+const SHIP_YAW = 0.6; const SHIP_ROLL = 0.11; const SHIP_PITCH = -0.03;
+const SMIN = vec3f(-34.0, -8.5, -9.0);
+const SSZ = vec3f(68.0, 28.0, 18.0);
+const SH2 = 84.0;   // extent (m) of the high-resolution ship shadow cascade
 const FLUKE_C = vec3f(-30.0, -41.0, -95.0);
 const FAR = 230.0;
 
@@ -50,48 +58,21 @@ fn smax(a: f32, b: f32, k: f32) -> f32 { return -smin(-a, -b, k); }
 // ---------- set pieces (analytic, evaluated only inside their bounds) ----------
 fn shipLocal(p: vec3f) -> vec3f {
   var q = p - SHIP_C;
-  let a = rot2(0.6) * q.xz; q = vec3f(a.x, q.y, a.y);     // heading
-  let b = rot2(0.55) * q.zy; q = vec3f(q.x, b.y, b.x);    // list to one side
-  let c = rot2(-0.14) * q.xy; return vec3f(c.x, c.y, q.z) * (1.0 / 1.4);// slight pitch, scale
+  let a = rot2(SHIP_YAW) * q.xz; q = vec3f(a.x, q.y, a.y);     // heading
+  let b = rot2(SHIP_ROLL) * q.zy; q = vec3f(q.x, b.y, b.x);    // list
+  let c = rot2(SHIP_PITCH) * q.xy; return vec3f(c.x, c.y, q.z);
 }
-fn sdShip(p: vec3f) -> vec2f {
-  let q = shipLocal(p);
-  // hull: tapered ellipsoid, flat-ish deck cut
-  let taper = 1.0 - 0.35 * sat(q.x / 15.0);
-  var hq = q; hq.z /= taper; hq.y += 0.0;
-  let outer = sdEll(hq - vec3f(0.0, 0.5, 0.0), vec3f(15.5, 5.2, 4.6)) * taper;
-  let deckCut = q.y - 2.2 - 0.6 * smoothstep(8.0, 14.0, abs(q.x));
-  var shell = max(abs(outer) - 0.22, deckCut);
-  // keel
-  shell = min(shell, sdBox(q - vec3f(0.0, -4.4, 0.0), vec3f(13.0, 0.5, 0.25)));
-  // breach hole with ribs left standing
-  let hole = sdEll(q - vec3f(-2.0, -1.2, 4.6), vec3f(4.2, 2.4, 2.4)) + (nz(q * 0.9).g - 0.5) * 1.6;
-  let ribs = abs(fract(q.x / 1.35) - 0.5) * 1.35 - 0.16;
-  let ribShell = max(max(abs(outer + 0.1) - 0.32, deckCut), ribs);
-  shell = max(shell, -hole);
-  shell = min(shell, max(ribShell, hole - 0.4));
-  // deck planks (broken)
-  let deck = max(sdBox(q - vec3f(0.5, 1.75, 0.0), vec3f(12.0, 0.12, 3.6)), outer + 0.15);
-  let deckBroken = max(deck, -(sdEll(q - vec3f(-1.0, 1.8, 1.8), vec3f(2.8, 1.0, 1.6)) + (nz(q * vec3f(1.4, 0.5, 1.4)).r - 0.5) * 1.8));
-  shell = min(shell, deckBroken);
-  // stern castle
-  var castle = max(sdBox(q - vec3f(-11.0, 3.4, 0.0), vec3f(3.2, 1.6, 3.0)), -sdBox(q - vec3f(-11.0, 3.4, 0.0), vec3f(2.9, 1.4, 2.7)));
-  castle = min(castle, max(sdBox(q - vec3f(-11.0, 5.2, 0.0), vec3f(3.5, 0.6, 3.3)), dot(vec2f(abs(q.z), q.y - 5.6), vec2f(0.32, 0.95)) - 0.05)); // pitched roof
-  let win = sdBox(vec3f(abs(abs(q.x + 11.0) - 1.6) - 0.0, q.y - 3.6, q.z), vec3f(0.45, 0.55, 3.4));         // stern windows
-  castle = max(castle, -win);
-  castle = max(castle, -(sdEll(q - vec3f(-12.5, 5.5, 1.5), vec3f(1.8, 1.2, 1.6)) + (nz(q * 1.7).r - 0.5) * 0.8)); // collapsed roof corner
-  shell = min(shell, castle);
-  // rail posts along the gunwale
-  let rq = vec3f(q.x - clamp(round(q.x / 1.3) * 1.3, -9.0, 10.0), q.y - 2.6, abs(q.z) - 3.9 * (1.0 - 0.35 * sat(q.x / 15.0)));
-  shell = min(shell, sdBox(rq, vec3f(0.07, 0.45, 0.07)));
-  // broken masts
-  shell = min(shell, sdCapsule(q, vec3f(3.0, 1.5, 0.0), vec3f(3.6, 10.5, 0.4), 0.38));
-  shell = min(shell, sdCapsule(q, vec3f(-5.0, 1.5, 0.0), vec3f(-5.3, 6.0, 0.2), 0.34));
-  shell = min(shell, sdCapsule(q, vec3f(3.4, 8.0, 0.2), vec3f(-1.0, 8.6, 0.5), 0.16)); // yard
-  // bowsprit
-  shell = min(shell, sdCapsule(q, vec3f(13.5, 1.6, 0.0), vec3f(19.0, 3.6, 0.0), 0.22));
-  shell += (nz(q * 1.3).r - 0.5) * 0.12;
-  return vec2f(shell * 1.4, 2.0);
+// galleon: baked 0.125 m distance volume in ship-local space (see bake.wgsl: shipSDF)
+fn sdShipL(q: vec3f) -> f32 {
+  let uvw = (q - SMIN) / SSZ;
+  let o = max(abs(uvw - 0.5) - 0.5, vec3f(0.0)) * SSZ;
+  return textureSampleLevel(shipT, smpC, uvw, 0.0).r + length(o);
+}
+// sky visibility inside/around the ship (1 = open water)
+fn shipVis(p: vec3f) -> f32 {
+  let uvw = (shipLocal(p) - SMIN) / SSZ;
+  if (any(uvw < vec3f(0.0)) || any(uvw > vec3f(1.0))) { return 1.0; }
+  return textureSampleLevel(shipA, smpC, uvw, 0.0).r;
 }
 fn flukeLocal(p: vec3f) -> vec3f { var q = p - FLUKE_C; let a = rot2(0.81) * q.xz; return vec3f(a.x, q.y, a.y) * (1.0 / 1.4); }
 fn sdFluke(p: vec3f) -> vec2f {
@@ -142,8 +123,8 @@ fn mapT(p: vec3f) -> f32 {
 // full scene map: x = distance, y = material (1 rock, 2 ship, 3 fluke)
 fn mapS(p: vec3f) -> vec2f {
   var r = vec2f(mapT(p), 1.0);
-  let qs = p - SHIP_C;
-  if (dot(qs, qs) < 34.0 * 34.0) { let s = sdShip(p); if (s.x < r.x) { r = s; } }
+  let qs = p - SHIP_C - vec3f(0.0, 5.5, 0.0);
+  if (dot(qs, qs) < 40.0 * 40.0) { let s = sdShipL(shipLocal(p)); if (s < r.x) { r = vec2f(s, 2.0); } }
   let qf = p - FLUKE_C - vec3f(0.0, 11.0, 0.0);
   if (dot(qf, qf) < 24.0 * 24.0) { let s = sdFluke(p); if (s.x < r.x) { r = s; } }
   return r;
@@ -161,17 +142,38 @@ fn shadowAt(p: vec3f) -> f32 {
   let w = textureSampleLevel(shadowT, smpC, l.xy, 0.0).r;
   return smoothstep(-2.2, 0.2, l.z - w);
 }
-// normal-offset, 4-tap PCF version for lit surfaces (avoids texel blocks on faces parallel to the light)
+// normal-offset 4-tap PCF for lit surfaces; high-res cascade around the ship
 fn shadowN(p: vec3f, n: vec3f) -> f32 {
+  let lc = lightUV(SHIP_C + vec3f(0.0, 4.0, 0.0));
+  let l0 = lightUV(p + n * 0.1 + LDIR * 0.08);
+  let u2 = (l0.xy - lc.xy) * (620.0 / SH2) + 0.5;
+  let e2 = max(abs(u2.x - 0.5), abs(u2.y - 0.5));
+  var s2 = 1.0;
+  if (e2 < 0.5) {
+    let o = 0.6 / 2048.0; var s = 0.0;
+    for (var k = 0; k < 4; k++) {
+      let d = vec2f(select(-o, o, (k & 1) == 1), select(-o, o, k > 1));
+      s += smoothstep(-0.35, 0.02, l0.z - textureSampleLevel(shadow2T, smpC, u2 + d, 0.0).r);
+    }
+    s2 = s * 0.25;
+    if (e2 < 0.44) { return s2; }
+  }
   let l = lightUV(p + n * 0.7 + LDIR * 0.4);
   let o = 0.9 / 1024.0;
   var s = 0.0;
   for (var k = 0; k < 4; k++) {
-    let d = vec2f(select(-o, o, (k & 1) == 1), select(-o, o, k > 1)) * vec2f(1.0, 0.6) + vec2f(select(0.0, 0.4 * o, (k & 1) == 0), 0.0);
-    let w = textureSampleLevel(shadowT, smpC, l.xy + d, 0.0).r;
-    s += smoothstep(-3.0, 0.4, l.z - w);
+    let d = vec2f(select(-o, o, (k & 1) == 1), select(-o, o, k > 1));
+    s += smoothstep(-3.0, 0.4, l.z - textureSampleLevel(shadowT, smpC, l.xy + d, 0.0).r);
   }
-  return s * 0.25;
+  return mix(s2, s * 0.25, smoothstep(0.44, 0.5, e2));
+}
+// single tap, both cascades (volumetrics)
+fn shadowV(p: vec3f) -> f32 {
+  let l = lightUV(p);
+  let lc = lightUV(SHIP_C + vec3f(0.0, 4.0, 0.0));
+  let u2 = (l.xy - lc.xy) * (620.0 / SH2) + 0.5;
+  if (max(abs(u2.x - 0.5), abs(u2.y - 0.5)) < 0.5) { return smoothstep(-0.5, 0.0, l.z - textureSampleLevel(shadow2T, smpC, u2, 0.0).r); }
+  return smoothstep(-2.2, 0.2, l.z - textureSampleLevel(shadowT, smpC, l.xy, 0.0).r);
 }
 
 // ---------- caustics ----------
@@ -212,7 +214,9 @@ fn fogCol(y: f32, rd: vec3f) -> vec3f {
 fn applyFog(col: vec3f, ro: vec3f, rd: vec3f, t: f32) -> vec3f {
   let ym = min(ro.y + rd.y * min(t, 50.0) * 0.5, -1.0);
   let T = exp(-SIG * t * (1.0 + max(-ym - 30.0, 0.0) * 0.012));
-  return col * T + fogCol(ym, rd) * (1.0 - T);
+  // inside the wreck the water column is unlit: suppress near-field inscatter
+  let fm = mix(max(shipVis(ro), 0.04), 1.0, sat(t / 30.0));
+  return col * T + fogCol(ym, rd) * (1.0 - T) * fm;
 }
 
 // generic lit surface; returns radiance before fog
@@ -223,7 +227,19 @@ fn lightSurf(p: vec3f, n: vec3f, alb: vec3f, ao: f32, foot: f32, trans: f32) -> 
   let cau = caustic(p, foot);
   let diff = max(ndl, 0.0) * (0.25 + cau) + trans * max(-ndl, 0.0) * 0.35 * (0.6 + min(cau, vec3f(1.0)) * 0.4);
   let amb = ambAt(p.y, n.y) * ao;
-  return alb * (sun * diff * 0.6 + amb);
+  return alb * (sun * diff * 0.6 + amb + torch(p, n));
+}
+// diver's torch: camera-mounted spot, inverse-square, two-way water absorption
+fn torchAt(p: vec3f) -> vec3f {
+  let tv = p - u.cam.xyz; let d2 = dot(tv, tv); let d = sqrt(d2);
+  let ca = dot(tv / max(d, 1e-3), u.fwd.xyz);
+  let cone = smoothstep(0.55, 0.97, ca) * smoothstep(0.55, 0.97, ca) + 0.04 * smoothstep(0.0, 0.6, ca);
+  return vec3f(1.0, 0.94, 0.82) * (u.misc.w * 8.0 * cone / (1.5 + d2 * 0.22)) * exp(-SIG * 2.0 * d);
+}
+fn torch(p: vec3f, n: vec3f) -> vec3f {
+  if (u.misc.w <= 0.0) { return vec3f(0.0); }
+  let tv = normalize(u.cam.xyz - p);
+  return torchAt(p) * max(dot(n, tv), 0.0);
 }
 
 // thin-film-ish iridescence palette
@@ -232,7 +248,7 @@ fn irid(x: f32) -> vec3f { return 0.5 + 0.5 * cos(6.2832 * (x + vec3f(0.0, 0.33,
 fn mossMask(p: vec3f) -> f32 {
   let a = nz(vec3f(p.xz * 0.028, 2.0)).r;
   let b = nz(vec3f(p.xz * 0.11, 5.0)).g;
-  return smoothstep(0.5, 0.6, a + (b - 0.5) * 0.25);
+  return smoothstep(0.56, 0.66, a + (b - 0.5) * 0.25);
 }
 fn kelpZone(p: vec3f) -> f32 {
   let a = 1.0 - smoothstep(60.0, 95.0, length(p.xz - vec2f(-12.0, 8.0)));

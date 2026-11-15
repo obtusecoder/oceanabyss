@@ -21,7 +21,8 @@ const fs = require('fs');
     if (ps.fly !== undefined) {
       for (let k = ps.pre ?? 90; k > 0; k--) await p.evaluate((a) => window.__fly(a[0], a[1], 1), [ps.fly - k * (ps.dt || 1 / 30), ps.dt || 1 / 30]);
       b64 = await p.evaluate((a) => window.__fly(a[0], a[1], 0), [ps.fly, ps.dt || 1 / 30]);
-    } else b64 = await p.evaluate((a) => window.__shot(...a), [ps.x, ps.y, ps.z, ps.yaw, ps.pitch, ps.t || 20, ps.warm ?? 60]);
+    } else if (ps.poi !== undefined) b64 = await p.evaluate((a) => window.__poi(...a), [ps.poi, ps.t || 20, ps.warm ?? 60]);
+    else b64 = await p.evaluate((a) => window.__shot(...a), [ps.x, ps.y, ps.z, ps.yaw, ps.pitch, ps.t || 20, ps.warm ?? 60]);
     const raw = `${out}/${ps.name}.rgba`;
     fs.writeFileSync(raw, Buffer.from(b64, 'base64'));
     require('child_process').execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${w}x${h}`, '-i', raw, '-frames:v', '1', `${out}/${ps.name}.png`]);

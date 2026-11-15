@@ -24,7 +24,7 @@ fn finish(wp: vec3f, nIn: vec3f, alb: vec3f, ao: f32, trans: f32, emis: vec3f, s
   var c = lightSurf(wp, n, alb, ao, foot, trans) + emis;
   if (spec > 0.0) {
     let h = normalize(LDIR - rd);
-    c += sunAt(wp.y) * shadowAt(wp) * pow(max(dot(n, h), 0.0), 60.0) * spec;
+    c += sunAt(wp.y) * shadowV(wp) * pow(max(dot(n, h), 0.0), 60.0) * spec;
   }
   return vec4f(applyFog(c, u.cam.xyz, rd, dist), 1.0);
 }
@@ -99,7 +99,7 @@ fn kelpPt(base: vec3f, h: f32, H: f32, seed: f32) -> vec3f {
   let blade = i.k.w > 0.5;
   let dist = vdist(i.wp); let foot = dist * u.misc.z;
   let hv = hash11(i.k.x * 3.3 + i.k.y);
-  var alb = mix(vec3f(0.46, 0.34, 0.07), vec3f(0.26, 0.33, 0.06), hv);
+  var alb = mix(vec3f(0.36, 0.25, 0.05), vec3f(0.24, 0.24, 0.045), hv);
   var emis = vec3f(0.0);
   var trans = 0.35;
   if (blade) {
@@ -124,14 +124,14 @@ fn kelpPt(base: vec3f, h: f32, H: f32, seed: f32) -> vec3f {
       let cov = (sat(1.0 - d / px) + exp(-d / (px * 3.0)) * 0.12) * (rad * rad) / (px * px);
       emis += mix(gold, grn, step(0.92, hh)) * (0.25 + tw) * 60.0 * cov * sparkF * exp(i.wp.y * 0.015);
     }
-    emis += mix(gold, grn, 0.3) * 0.06 * (1.0 - sparkF) * exp(i.wp.y * 0.015);
+    emis += mix(gold, grn, 0.3) * 0.02 * (1.0 - sparkF) * exp(i.wp.y * 0.015);
   } else {
     alb *= 0.7;
   }
   let ao = mix(0.35, 1.0, sat((i.wp.y + 46.0) / 26.0));
   if (blade) {
     let rd = (i.wp - u.cam.xyz) / dist;
-    emis += vec3f(0.9, 0.75, 0.2) * sunAt(i.wp.y) * shadowAt(i.wp) * pow(max(dot(rd, LDIR), 0.0), 3.0) * 0.12;
+    emis += vec3f(0.9, 0.75, 0.2) * sunAt(i.wp.y) * shadowV(i.wp) * pow(max(dot(rd, LDIR), 0.0), 3.0) * 0.12;
   }
   return finish(i.wp, i.n, alb, ao, trans, emis, select(0.0, 0.25, blade));
 }
@@ -172,17 +172,17 @@ fn clump(vi: u32, ii: u32, nseg: u32, kind: u32) -> VO {
   if (i.k.z < 0.5) {
     let vd = normalize(u.cam.xyz - i.wp);
     let cv = abs(dot(normalize(i.n), vd));
-    let base = mix(vec3f(0.75, 0.08, 0.85), vec3f(1.0, 0.16, 0.55), hash11(i.k.x * 5.1));
+    let base = mix(vec3f(0.42, 0.1, 0.5), vec3f(0.75, 0.16, 0.4), hash11(i.k.x * 5.1));
     let film = irid(cv * 1.3 + i.k.y * 0.5 + s * 0.35 + 0.55);
-    alb = mix(base, film * vec3f(0.9, 0.6, 1.0), 0.4 * (1.0 - cv * 0.5));
+    alb = mix(base, film * vec3f(0.9, 0.6, 1.0), 0.22 * (1.0 - cv * 0.5));
     alb *= mix(0.6, 1.0, smoothstep(0.0, 0.5, abs(e)));     // dark midrib
-    emis = alb * 0.14 + film * vec3f(1.0, 0.4, 0.9) * pow(1.0 - cv, 3.0) * 0.25 * exp(i.wp.y * 0.015) + vec3f(0.9, 0.2, 0.6) * smoothstep(0.82, 1.0, s) * 0.08;
+    emis = film * vec3f(1.0, 0.4, 0.9) * pow(1.0 - cv, 3.0) * 0.05 * exp(i.wp.y * 0.015);
     spec = 0.5;
   } else {
     let fv = irid(abs(dot(normalize(i.n), normalize(u.cam.xyz - i.wp))) * 0.6 + i.k.y * 0.3 + 0.9);
-    alb = mix(vec3f(0.6, 0.02, 0.2), vec3f(1.0, 0.1, 0.45), s) * mix(0.8, 1.15, i.k.y);
-    alb = mix(alb, alb * fv * 1.6, 0.25);
-    emis = alb * 0.16 + vec3f(1.0, 0.2, 0.55) * smoothstep(0.65, 1.0, s) * 0.2;
+    alb = mix(vec3f(0.4, 0.03, 0.12), vec3f(0.8, 0.12, 0.3), s) * mix(0.8, 1.15, i.k.y);
+    alb = mix(alb, alb * fv * 1.6, 0.12);
+    emis = vec3f(0.0);
   }
   let ao = mix(0.45, 1.0, s);
   return finish(i.wp, i.n, alb, ao, select(0.25, 0.8, i.k.z < 0.5), emis, spec);
@@ -280,7 +280,7 @@ fn tubeOf(base: vec3f, up: vec3f, S: f32, sd: u32, idx: u32) -> Tube {
   if (hv > 0.8) { base = vec3f(0.5, 0.2, 0.85); }
   let tip = i.uv.y * smoothstep(0.55, 1.0, i.uv.x);
   let alb = mix(base * 0.65, mix(base, vec3f(1.0, 0.95, 0.8), 0.5), tip);
-  let emis = mix(base, vec3f(1.0), 0.3) * tip * 0.35 + base * 0.04;
+  let emis = vec3f(0.0);
   return finish(i.wp, i.n, alb, mix(0.5, 1.0, i.uv.x * 0.5 + i.uv.y * 0.5), 0.15, emis, 0.2);
 }
 
@@ -422,8 +422,8 @@ fn rayDir(fc: vec2f) -> vec3f {
   let ndc = vec2f(fc.x * u.res.z * 2.0 - 1.0, 1.0 - fc.y * u.res.w * 2.0);
   return normalize(u.fwd.xyz + u.right.xyz * (ndc.x * u.right.w) + u.up.xyz * (ndc.y * u.up.w));
 }
-fn calcN(p: vec3f, t: f32) -> vec3f {
-  let e = clamp(0.0015 * t, 0.01, 0.12);
+fn calcN(p: vec3f, t: f32, m: f32) -> vec3f {
+  let e = clamp(0.0015 * t, select(0.01, 0.045, m > 1.5 && m < 2.5), 0.12);
   let k = vec2f(1.0, -1.0);
   return normalize(k.xyy * mapD(p + k.xyy * e) + k.yyx * mapD(p + k.yyx * e) + k.yxy * mapD(p + k.yxy * e) + k.xxx * mapD(p + k.xxx * e));
 }
@@ -477,28 +477,41 @@ fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
     rock *= mix(0.62, 1.0, smoothstep(0.0, 0.22 + foot * 2.0, w.a));
     let flatv = smoothstep(0.65, 0.92, n.y);
     let low = smoothstep(-33.0, -42.0, p.y) * (1.0 - smoothstep(0.35, 0.55, a.g) * 0.6);
-    var sand = vec3f(0.52, 0.47, 0.38) * (0.8 + 0.35 * b.r);
+    var sand = vec3f(0.6, 0.55, 0.45) * (0.8 + 0.35 * b.r);
     sand *= 0.9 + 0.1 * sin(dot(p.xz, vec2f(1.1, 0.6)) + b.g * 4.0) * (1.0 - smoothstep(0.01, 0.06, foot));
     alb = mix(rock, sand, flatv * low);
     let cor = smoothstep(0.55, 0.68, nzl(p * 0.07 + 3.0, l1).g) * (1.0 - flatv * low);
-    alb = mix(alb, vec3f(0.36, 0.11, 0.42) * (0.8 + 0.4 * b.g), cor * 0.85);
+    alb = mix(alb, vec3f(0.42, 0.2, 0.3) * (0.8 + 0.4 * b.g), cor * 0.6);
     let alg = smoothstep(0.35, 0.8, n.y) * smoothstep(0.48, 0.62, nzl(p * 0.09 + 9.0, l1).r) * (1.0 - low * flatv);
     alb = mix(alb, vec3f(0.11, 0.22, 0.07) * (0.8 + 0.4 * b.r), alg * 0.75);
     let mo = mossMask(p) * smoothstep(0.45, 0.8, n.y);
-    alb = mix(alb, vec3f(0.95, 0.05, 0.32) * (0.6 + 0.7 * b.g * b.r), mo);
+    alb = mix(alb, vec3f(0.5, 0.07, 0.2) * (0.6 + 0.7 * b.g * b.r), mo * 0.85);
   } else if (m < 2.5) {
-    let q = shipLocal(p) * 1.4;
-    // plank grooves as a normal perturbation along hull-local y
-    let pf = fract(q.y * 3.2 + 0.1 * sin(q.x * 0.3));
-    let gfade = 1.0 - smoothstep(0.02, 0.08, foot);
-    nn = normalize(nn + normalize(vec3f(0.0, 1.0, 0.0) - n * n.y + 1e-4) * (smoothstep(0.42, 0.5, pf) - smoothstep(0.5, 0.58, pf)) * 0.6 * gfade);
-    let plank = smoothstep(0.0, 0.06 + foot * 3.0, abs(fract(q.y * 3.2 + 0.1 * sin(q.x * 0.3)) - 0.5) - 0.06);
-    alb = vec3f(0.34, 0.21, 0.12) * (0.7 + 0.5 * a.r) * mix(0.45, 1.0, plank);
-    let enc = smoothstep(0.45, 0.65, b.r + n.y * 0.2);
-    alb = mix(alb, vec3f(0.16, 0.3, 0.22), enc * 0.55);
-    alb = mix(alb, vec3f(0.75, 0.38, 0.14), smoothstep(0.55, 0.8, nzl(p * 0.35 + 5.0, l1).r) * 0.45);
-    alb = mix(alb, vec3f(0.45, 0.2, 0.1), smoothstep(0.62, 0.75, w.r) * 0.6);
-    alb = mix(alb, vec3f(0.5, 0.06, 0.3), mossMask(p * 3.0) * smoothstep(0.6, 0.9, n.y) * 0.8);
+    let q = shipLocal(p);
+    let nl = shipLocal(p + n) - q;
+    let vis = shipVis(p + n * 0.4);
+    let deckF = smoothstep(0.55, 0.75, abs(nl.y));
+    // plank layout: decks run fore-aft split across z; walls/hull split across y
+    let pc = mix(q.y / 0.28, q.z / 0.3, deckF);
+    let row = floor(pc);
+    let pf = fract(pc);
+    let jx = fract(q.x / 5.5 + hash11(row * 0.37));
+    let gfade = 1.0 - smoothstep(0.015, 0.07, foot);
+    let groove = (1.0 - smoothstep(0.0, 0.07, min(pf, 1.0 - pf))) * gfade;
+    let butt = (1.0 - smoothstep(0.0, 0.004, min(jx, 1.0 - jx))) * gfade;
+    let grain = nzl(vec3f(q.x * 0.6, pc * 7.0, row * 3.1), max(log2(foot * 28.0), 0.0)).r;
+    let tone = 0.75 + 0.5 * hash11(row * 1.7 + floor(q.x / 5.5 + hash11(row * 0.37)) * 0.61);
+    let outer = smoothstep(0.45, 0.85, vis) * (1.0 - deckF) * smoothstep(0.35, 0.75, abs(nl.z));
+    alb = mix(vec3f(0.15, 0.115, 0.085), vec3f(0.075, 0.062, 0.052), outer) * tone * (0.75 + 0.5 * grain);
+    alb *= 1.0 - 0.75 * max(groove, butt);
+    let gdir = mix(normalize(vec3f(0.0, 1.0, 0.0) - n * n.y + 1e-4), normalize(cross(n, vec3f(1.0, 0.0, 0.0)) + 1e-4), deckF);
+    nn = normalize(nn + gdir * (smoothstep(0.0, 0.07, pf) - smoothstep(0.93, 1.0, pf)) * 0.0 + gdir * (step(pf, 0.07) - step(0.93, pf)) * 0.45 * gfade);
+    // marine growth where light reaches; silt settles on up-facing wood
+    let grow = smoothstep(0.15, 0.7, vis);
+    alb = mix(alb, vec3f(0.07, 0.13, 0.07) * (0.7 + 0.6 * b.r), smoothstep(0.42, 0.7, a.g + n.y * 0.15) * grow * 0.75);
+    alb = mix(alb, vec3f(0.5, 0.46, 0.4), smoothstep(0.1, 0.03 + foot * 2.0, w.b) * grow * 0.55);                // barnacle clusters
+    alb = mix(alb, vec3f(0.5, 0.22, 0.3), smoothstep(0.6, 0.72, nzl(p * 0.5 + 21.0, l2).r) * grow * 0.45);       // coralline crust
+    alb = mix(alb, vec3f(0.3, 0.29, 0.25) * (0.8 + 0.4 * b.g), smoothstep(0.55, 0.95, n.y) * smoothstep(0.3, 0.6, a.r + 0.25) * 0.7); // silt
   } else {
     let fine = nzl(p * 2.2, max(log2(foot * 4.0 * 2.2), 0.0)).r;
     alb = vec3f(0.62, 0.58, 0.5) * (0.82 + 0.22 * a.r + 0.12 * (fine - 0.5));
@@ -521,11 +534,11 @@ fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
   occ += (0.6 - mapD(p + n * 0.6)) * 0.5;
   occ += (1.8 - mapD(p + n * 1.8)) * 0.22;
   occ += (4.5 - sdfTex(p + n * 4.5)) * 0.08;
-  let ao = sat(1.0 - occ);
+  let ao = sat(1.0 - occ) * max(shipVis(p + n * 0.35), 0.03);
   var c = lightSurf(p, nn, alb, ao * ao, foot, 0.0);
   // soft wet sheen
   let h = normalize(LDIR - rd);
-  c += sunAt(p.y) * shadowAt(p) * pow(max(dot(nn, h), 0.0), 24.0) * 0.04 * ao;
+  c += sunAt(p.y) * shadowN(p, n) * pow(max(dot(nn, h), 0.0), 24.0) * 0.04 * ao;
   return c;
 }
 @fragment fn fsTerrain(@builtin(position) fc: vec4f) -> FO {
@@ -538,11 +551,11 @@ fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
   let ts = select(1e9, -ro.y / rd.y, rd.y > 0.0);
   tEnd = min(tEnd, ts);
   var t = 0.02; var hit = false; var m = 1.0;
-  for (var i = 0; i < 200; i++) {
+  for (var i = 0; i < 140; i++) {
     let p = ro + rd * t;
     let r = mapS(p);
-    if (r.x < 0.0006 * t + 0.003) { hit = true; m = r.y; break; }
-    t += select(r.x * 0.78, r.x * 0.95, r.x > 3.0);
+    if (r.x < 0.0009 * t + 0.003) { hit = true; m = r.y; break; }
+    t += select(r.x * 0.82, r.x * 0.97, r.x > 3.0);
     if (t > tEnd) { break; }
   }
   var o: FO;
@@ -551,7 +564,7 @@ fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
     // refine
     for (var k = 0; k < 2; k++) { t += mapD(ro + rd * t) * 0.9; }
     let p = ro + rd * t;
-    let n = calcN(p, t);
+    let n = calcN(p, t, m);
     let c = terrainCol(p, n, t, m, rd);
     o.c = vec4f(applyFog(c, ro, rd, t), 1.0);
     o.d = u.fwd.w / max(t * cz, 1e-4);
@@ -596,7 +609,7 @@ struct PO { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) 
     let z = kelpZone(wp) * smoothstep(-48.0, -30.0, wp.y);
     col = mix(vec3f(1.0, 0.72, 0.22), vec3f(0.5, 1.0, 0.35), step(0.5, rnd(h + 7u))) * tw * z * 9.0;
   } else {
-    col = vec3f(0.55, 0.8, 0.85) * (ambAt(wp.y, 1.0) * 0.9 + sunAt(wp.y) * 0.025);
+    col = vec3f(0.55, 0.8, 0.85) * (ambAt(wp.y, 1.0) * 0.9 * shipVis(wp) + sunAt(wp.y) * 0.025 * shadowV(wp)) + torchAt(wp) * 0.5;
   }
   var o: PO;
   o.pos = clip(pos); o.uv = cc; o.col = col * energy * fade * T;

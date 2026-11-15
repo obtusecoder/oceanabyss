@@ -45,6 +45,230 @@ fn worley(p: vec3f) -> vec2f {
   textureStore(noiseOut, id, vec4f(sat(a), sat(b), sat(w.x), sat(w.y * 1.5)));
 }
 
+// ===== galleon =====
+const SDIM = vec3u(512u, 224u, 144u);
+fn shipFoot(xz: vec2f) -> f32 { // horizontal distance to the keel line
+  let q = shipLocal(vec3f(xz.x, SHIP_C.y, xz.y));
+  return length(vec2f(max(abs(q.x) - 26.0, 0.0), q.z));
+}
+fn hb(x: f32, y: f32) -> f32 { // half beam of the hull at station x, height y
+  let t = x / 28.0;
+  var plan = 6.4 * (1.0 - pow(sat(t), 1.8));
+  plan *= 1.0 - 0.28 * pow(sat(-t), 2.0);
+  let sec = pow(sat((y + 7.6) / 5.2), 0.5);
+  return plan * sec * (1.0 - 0.035 * max(y + 1.5, 0.0));
+}
+fn topY(x: f32) -> f32 { let t = x / 28.0; return select(select(select(1.15, 3.95, x > 14.0), 4.35, x < -12.0), 7.25, x < -20.0) + 1.5 * t * t * t * t + 0.5 * t * t; }
+fn hullOuter(q: vec3f) -> f32 {
+  // wales: raised strakes along the hull
+  let wale = 0.12 * max(max(1.0 - abs(q.y + 0.9) * 6.0, 1.0 - abs(q.y + 3.1) * 6.0), 1.0 - abs(q.y - 1.0) * 7.0);
+  return max(max((abs(q.z) - hb(q.x, q.y) - max(wale, 0.0)) * 0.75, max(q.x - 28.0, -28.0 - q.x)), max(-7.4 - q.y, q.y - topY(q.x)));
+}
+fn hullInner(q: vec3f) -> f32 {
+  return max(max((abs(q.z) - hb(q.x, q.y) + 0.38) * 0.75, max(q.x - 27.4, -27.62 - q.x)), -6.95 - q.y);
+}
+fn bx(q: vec3f, lo: vec3f, hi: vec3f) -> f32 { return sdBox(q - (lo + hi) * 0.5, (hi - lo) * 0.5); }
+fn cylY(q: vec3f, c: vec3f, r: f32, h: f32) -> f32 { let d = vec2f(length(q.xz - c.xz) - r, abs(q.y - c.y) - h); return min(max(d.x, d.y), 0.0) + length(max(d, vec2f(0.0))); }
+// transverse bulkhead at x=xc spanning y0..y1 with a doorway |z-dz|<dw, 2.3 m high
+fn bulk(q: vec3f, xc: f32, y0: f32, y1: f32, dz: f32, dw: f32) -> f32 {
+  let w = bx(q, vec3f(xc - 0.11, y0, -8.0), vec3f(xc + 0.11, y1, 8.0));
+  return max(w, -bx(q, vec3f(xc - 0.5, y0 - 0.2, dz - dw), vec3f(xc + 0.5, y0 + 2.3, dz + dw)));
+}
+fn rep(x: f32, s: f32, lo: f32, hi: f32) -> f32 { return x - clamp(round(x / s), lo, hi) * s; }
+fn shipSDF(q: vec3f) -> f32 {
+  let ho = hullOuter(q);
+  if (ho > 2.6 && q.y < 0.5) { return 2.5; }
+  let hi = hullInner(q);
+  let az = abs(q.z);
+  let n1 = nz(q * 0.9).r - 0.5; let n2 = nz(q * 0.33 + 4.0).g - 0.5;
+  // ---- shell with openings
+  var cut = 1e3;
+  cut = min(cut, sdBox(vec3f(rep(q.x + 9.5, 3.5, 0.0, 6.0), q.y + 1.9, az - 6.0), vec3f(0.45, 0.4, 3.0)));        // gun ports
+  cut = min(cut, sdBox(vec3f(rep(q.x + 23.5, 6.0, 0.0, 1.0), q.y + 1.9, az - 6.0), vec3f(0.4, 0.35, 3.0)));       // aft cabin ports
+  cut = min(cut, sdBox(vec3f(q.x + 28.0, q.y - 1.65, rep(q.z, 1.6, -2.0, 2.0)), vec3f(1.2, 0.75, 0.5)));          // great cabin stern windows
+  cut = min(cut, sdBox(vec3f(q.x + 28.0, q.y - 4.75, rep(q.z, 1.7, -1.0, 1.0)), vec3f(1.2, 0.6, 0.5)));           // poop cabin windows
+  cut = min(cut, sdBox(vec3f(q.x + 28.0, q.y + 1.9, az - 1.6), vec3f(1.2, 0.4, 0.45)));                           // stern chasers
+  cut = min(cut, sdBox(vec3f(rep(q.x + 24.5, 2.2, 0.0, 1.0), q.y - 1.7, az - 5.0), vec3f(0.6, 0.6, 3.0)));        // quarter gallery windows
+  cut = min(cut, sdEll(q - vec3f(5.0, -4.7, -5.8), vec3f(3.2, 2.5, 3.0)) + n2 * 2.4 + n1 * 0.5);                  // port-side breach into the hold
+  cut = min(cut, sdEll(q - vec3f(20.5, -1.4, 3.6), vec3f(2.4, 1.9, 2.6)) + n2 * 1.8);                             // starboard bow breach
+  var d = max(max(ho, -hi), -cut);
+  // ribs (frames) survive in the breaches
+  let rx = rep(q.x, 1.4, -19.0, 19.0);
+  let ribs = max(max(ho, -(hi + 0.26)), abs(rx) - 0.11);
+  d = min(d, max(ribs, -(sdEll(q - vec3f(4.2, -4.9, -6.0), vec3f(1.5, 1.5, 3.0)) + n1 * 0.8)));
+  // open gun-port lids, stern gallery with rail, quarter-gallery roofs
+  {
+    let lx = rep(q.x + 9.5, 3.5, 0.0, 6.0);
+    let hbx = hb(q.x - lx, -1.4);
+    var lq = vec3f(lx, q.y + 1.42, az - hbx - 0.1);
+    let r2 = rot2(0.5) * lq.zy; lq = vec3f(lq.x, r2.y, r2.x);
+    d = min(d, sdBox(lq - vec3f(0.0, 0.0, 0.42), vec3f(0.5, 0.05, 0.42)));
+    d = min(d, bx(q, vec3f(-29.3, 0.35, -4.3), vec3f(-27.8, 0.6, 4.3)));
+    d = min(d, sdBox(vec3f(q.x + 29.2, q.y - 1.05, rep(q.z, 0.6, -7.0, 7.0)), vec3f(0.08, 0.5, 0.08)));
+    d = min(d, bx(q, vec3f(-29.32, 1.5, -4.3), vec3f(-29.08, 1.68, 4.3)));
+    d = min(d, bx(q, vec3f(-29.0, 2.9, -4.5), vec3f(-27.8, 3.15, 4.5)));
+    d = min(d, bx(q, vec3f(-29.2, 5.75, -3.6), vec3f(-27.8, 6.0, 3.6)));
+    d = min(d, bx(vec3f(q.x, q.y, az), vec3f(-26.2, 2.75, 4.3), vec3f(-21.2, 3.0, 5.6)));
+    d = min(d, bx(vec3f(q.x, q.y, az), vec3f(-26.2, 0.3, 4.3), vec3f(-21.2, 0.55, 5.6)));
+  }
+  // keel, stem, rudder
+  d = min(d, bx(q, vec3f(-27.5, -8.0, -0.22), vec3f(25.0, -7.2, 0.22)));
+  d = min(d, bx(q, vec3f(-29.9, -7.4, -0.17), vec3f(-28.0, -0.8, 0.17)));
+  // ---- decks (clipped to hull) with hatches, beams beneath
+  var hatch = 1e3;
+  hatch = min(hatch, bx(q, vec3f(2.5, -0.6, -1.7), vec3f(6.5, 0.6, 1.7)));            // main hatch (weather deck)
+  hatch = min(hatch, bx(q, vec3f(9.4, -3.9, -1.3), vec3f(12.0, 0.6, 1.3)));           // fore hatch: weather + gun deck
+  hatch = min(hatch, bx(q, vec3f(-10.6, -3.9, -1.2), vec3f(-8.2, 0.6, 1.2)));         // aft companion: weather + gun deck
+  hatch = min(hatch, bx(q, vec3f(2.8, -3.9, -1.5), vec3f(6.2, -2.7, 1.5)));           // gun deck -> hold
+  hatch = min(hatch, bx(q, vec3f(-24.6, 2.6, -1.0), vec3f(-22.4, 3.8, 1.0)));         // skylight over great cabin
+  hatch = min(hatch, sdEll(q - vec3f(20.0, 2.8, 2.2), vec3f(2.4, 1.2, 2.0)) + n2 * 1.6); // collapsed forecastle deck
+  hatch = min(hatch, sdEll(q - vec3f(-4.0, 0.0, -3.4), vec3f(2.2, 0.8, 1.6)) + n2 * 1.5); // rotted weather deck
+  // missing planks
+  let pid = floor(q.z / 0.3); let pseg = floor(q.x / 5.0);
+  if (hash12(vec2f(pid, pseg)) > 0.93) { hatch = min(hatch, sdBox(vec3f(q.x - (pseg + 0.5) * 5.0, q.y, q.z - (pid + 0.5) * 0.3), vec3f(2.0, 0.6, 0.13))); }
+  var decks = 1e3;
+  decks = min(decks, abs(q.y + 6.3) - 0.12);
+  decks = min(decks, abs(q.y + 3.3) - 0.12);
+  decks = min(decks, abs(q.y) - 0.12);
+  decks = min(decks, max(abs(q.y - 2.8) - 0.12, 14.0 - q.x));
+  decks = min(decks, max(abs(q.y - 3.2) - 0.12, q.x + 12.0));
+  decks = min(decks, max(abs(q.y - 6.1) - 0.12, q.x + 20.0));
+  var beams = 1e3;
+  let bxr = abs(rep(q.x, 1.4, -19.0, 19.0) - 0.7) - 0.1;
+  beams = min(beams, max(bxr, abs(q.y + 3.56) - 0.15));
+  beams = min(beams, max(bxr, abs(q.y + 0.26) - 0.15));
+  beams = min(beams, max(max(bxr, abs(q.y - 2.94) - 0.15), q.x + 12.0));
+  d = min(d, max(max(min(decks, beams), ho), -hatch));
+  // ---- bulkheads / rooms
+  var walls = 1e3;
+  walls = min(walls, bulk(q, 14.0, 0.0, 2.8, 0.0, 0.8));          // forecastle
+  walls = min(walls, bulk(q, -12.0, 0.0, 3.2, 0.0, 0.8));         // wardroom front
+  walls = max(walls, -sdBox(vec3f(q.x + 12.0, q.y - 1.8, az - 3.0), vec3f(0.5, 0.5, 0.55)));
+  walls = min(walls, bulk(q, -20.0, 0.0, 3.2, 0.0, 0.9));         // great cabin
+  walls = min(walls, bulk(q, -20.0, 3.2, 6.1, 0.0, 0.7));         // poop cabin
+  walls = min(walls, bulk(q, -14.0, -3.3, 0.0, 0.0, 0.9));        // gun deck aft
+  walls = min(walls, bulk(q, 13.0, -3.3, 0.0, 0.0, 0.9));         // gun deck fore
+  walls = min(walls, bulk(q, -12.0, -6.3, -3.3, 0.0, 0.9));       // hold aft
+  walls = min(walls, bulk(q, 12.0, -6.3, -3.3, 0.0, 0.9));        // hold fore
+  // aft gun-deck corridor with four cabins
+  var corr = max(abs(az - 1.4) - 0.1, max(q.x + 14.0, max(-27.5 - q.x, max(abs(q.y + 1.65) - 1.65, 0.0))));
+  corr = max(corr, -sdBox(vec3f(rep(q.x + 17.5, 6.0, -1.0, 0.0), q.y + 2.15, az - 1.4), vec3f(0.65, 1.15, 0.5)));
+  walls = min(walls, corr);
+  walls = min(walls, max(bx(q, vec3f(-20.8, -3.3, -8.0), vec3f(-20.6, 0.0, 8.0)), 1.4 - az));
+  d = min(d, max(walls, ho));
+  // ---- stairs to quarterdeck and forecastle (both sides)
+  {
+    let sx = clamp((-8.6 - q.x) / 3.4, 0.0, 1.0);
+    let st = max(bx(vec3f(q.x, q.y, az), vec3f(-12.0, 0.0, 3.3), vec3f(-8.6, 3.2, 5.0)), q.y - (floor(sx * 8.0) + 1.0) * 0.4);
+    let fx = clamp((q.x - 10.8) / 3.2, 0.0, 1.0);
+    let ft = max(bx(vec3f(q.x, q.y, az), vec3f(10.8, 0.0, 3.3), vec3f(14.0, 2.8, 4.8)), q.y - (floor(fx * 7.0) + 1.0) * 0.4);
+    d = min(d, max(min(st, ft), ho));
+  }
+  // balustrades at castle breaks, taffrail lanterns
+  d = min(d, max(min(sdBox(vec3f(q.x + 12.0, q.y - 3.8, rep(q.z, 0.7, -4.0, 4.0)), vec3f(0.1, 0.55, 0.1)), sdBox(q - vec3f(-12.0, 4.35, 0.0), vec3f(0.14, 0.1, 3.2))), az - 3.2));
+  d = min(d, max(min(sdBox(vec3f(q.x - 14.0, q.y - 3.35, rep(q.z, 0.7, -4.0, 4.0)), vec3f(0.1, 0.5, 0.1)), sdBox(q - vec3f(14.0, 3.9, 0.0), vec3f(0.14, 0.1, 3.2))), az - 3.2));
+  {
+    let lq = vec3f(q.x + 27.6, q.y - 7.25, rep(q.z, 2.3, -1.0, 1.0));
+    d = min(d, min(sdBox(lq - vec3f(0.0, 0.45, 0.0), vec3f(0.07, 0.45, 0.07)), sdBox(lq - vec3f(0.0, 1.25, 0.0), vec3f(0.3, 0.38, 0.3)) - 0.05));
+  }
+  // ---- masts, tops, yards, bowsprit
+  d = min(d, sdCapsule(q, vec3f(0.0, -7.0, 0.0), vec3f(0.0, 19.9, 0.0), 0.52 - 0.012 * (q.y + 7.0)));
+  d = min(d, max(sdCapsule(q, vec3f(16.0, -6.5, 0.0), vec3f(16.7, 16.0, 0.0), 0.44 - 0.01 * (q.y + 6.5)), q.y - 15.2 - n1 * 2.5));
+  d = min(d, max(sdCapsule(q, vec3f(-16.0, -3.3, 0.0), vec3f(-16.0, 9.5, 0.0), 0.36), q.y - 8.6 - n1 * 2.0));
+  d = min(d, sdCapsule(q, vec3f(-15.6, 8.4, 0.3), vec3f(-5.0, 1.5, 5.6), 0.3));                 // fallen mizzen top
+  d = min(d, cylY(q, vec3f(0.0, 13.6, 0.0), 1.6, 0.14));
+  d = min(d, cylY(q, vec3f(16.45, 11.4, 0.0), 1.3, 0.13));
+  d = min(d, sdCapsule(q, vec3f(0.0, 11.0, -7.9), vec3f(0.6, 12.6, 7.9), 0.25));
+  d = min(d, sdCapsule(q, vec3f(16.4, 9.9, -6.6), vec3f(16.2, 8.4, 6.6), 0.21));
+  d = min(d, sdCapsule(q, vec3f(4.0, 0.4, -4.2), vec3f(12.5, 0.36, 3.2), 0.2));                 // yard fallen on deck
+  d = min(d, sdCapsule(q, vec3f(24.5, 1.5, 0.0), vec3f(33.4, 5.0, 0.0), 0.42 - 0.02 * (q.x - 24.5)));
+  d = min(d, max(max(az - 1.7 * (1.0 - sat((q.x - 26.0) / 6.0)), abs(q.y - 0.9 - (q.x - 26.0) * 0.25) - 0.3), max(26.0 - q.x, q.x - 31.5)));
+  // ---- deck furniture
+  d = min(d, min(cylY(q, vec3f(8.0, 0.6, 0.0), 0.5, 0.6), cylY(q, vec3f(8.0, 1.25, 0.0), 0.75, 0.12)));     // capstan
+  {
+    let wq = q - vec3f(-14.2, 4.45, 0.0);
+    let ring = length(vec2f(length(wq.yz) - 0.75, wq.x)) - 0.1;
+    let sp = min(sdBox(wq, vec3f(0.07, 0.75, 0.07)), sdBox(wq, vec3f(0.07, 0.07, 0.75)));
+    d = min(d, min(min(ring, sp), bx(q, vec3f(-14.5, 3.2, -0.14), vec3f(-14.3, 4.4, 0.14))));               // wheel
+  }
+  // cannons on carriages at each gun port
+  {
+    let cx = rep(q.x + 9.5, 3.5, 0.0, 6.0);
+    let hbx = hb(q.x - cx, -2.0);
+    let cq = vec3f(cx, q.y, az);
+    let barrel = sdCapsule(cq, vec3f(0.0, -2.05, hbx - 2.3), vec3f(0.0, -1.95, hbx + 0.25), 0.2 + 0.05 * sat((hbx - 1.0 - az) / 1.5));
+    let carr = bx(cq, vec3f(-0.38, -3.2, hbx - 2.3), vec3f(0.38, -2.3, hbx - 0.9));
+    d = min(d, min(barrel, carr));
+  }
+  // great cabin: table, benches, chest, shelves; wardroom table
+  d = min(d, bx(q, vec3f(-25.4, 0.95, -0.9), vec3f(-22.0, 1.08, 0.9)));
+  d = min(d, sdBox(vec3f(abs(q.x + 23.7) - 1.45, q.y - 0.5, az - 0.7), vec3f(0.09, 0.5, 0.09)));
+  d = min(d, sdBox(vec3f(q.x + 23.7, q.y - 0.3, az - 1.5), vec3f(1.3, 0.3, 0.2)));
+  d = min(d, bx(q, vec3f(-27.0, 0.1, -3.4), vec3f(-25.9, 0.9, -2.6)) - 0.04);
+  d = min(d, max(bx(q, vec3f(-20.6, 0.1, 1.6), vec3f(-20.1, 2.9, 3.8)), -sdBox(vec3f(q.x + 20.5, rep(q.y - 0.5, 0.7, 0.0, 3.0), q.z - 2.7), vec3f(0.3, 0.26, 0.95))));
+  d = min(d, bx(q, vec3f(-17.6, 0.9, -1.0), vec3f(-14.4, 1.02, 1.0)));
+  d = min(d, sdBox(vec3f(abs(q.x + 16.0) - 1.4, q.y - 0.5, az - 0.8), vec3f(0.08, 0.5, 0.08)));
+  // hold cargo: barrels and crates on a jittered grid, aisle down the middle
+  if (q.y < -3.5 && abs(q.x) < 11.5) {
+    let cs = 1.45;
+    let ci = vec2f(round(q.x / cs), round(q.z / cs));
+    let hh = hash12(ci + 7.3);
+    let lp = vec3f(q.x - ci.x * cs + (hash12(ci + 1.1) - 0.5) * 0.3, q.y + 6.18, q.z - ci.y * cs + (hash12(ci + 2.2) - 0.5) * 0.3);
+    if (abs(ci.y) > 0.5 && hh > 0.35) {
+      var o = 1e3;
+      if (hh > 0.7) { o = cylY(lp, vec3f(0.0, 0.6, 0.0), 0.46 + 0.05 * cos(lp.y * 2.6 - 1.56), 0.6); if (hh > 0.88) { o = min(o, cylY(lp, vec3f(0.0, 1.8, 0.0), 0.44, 0.58)); } }
+      else { o = sdBox(lp - vec3f(0.0, 0.5, 0.0), vec3f(0.5, 0.5, 0.5)) - 0.02; }
+      d = min(d, max(o, hi + 0.1));
+    }
+  }
+  // stanchions down the centreline of gun deck and hold
+  d = min(d, max(sdBox(vec3f(rep(q.x - 3.5, 7.0, -3.0, 1.0), q.y + 3.3, q.z), vec3f(0.14, 3.0, 0.14)), ho));
+  // weathering
+  return d + n1 * 0.06 + n2 * 0.05;
+}
+@group(1) @binding(0) var<storage, read_write> shipB: array<u32>;
+@compute @workgroup_size(4, 4, 4) fn bakeShip(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= SDIM.x / 2u || id.y >= SDIM.y || id.z >= SDIM.z) { return; }
+  let vs = SSZ / vec3f(SDIM);
+  let p0 = SMIN + (vec3f(f32(id.x * 2u), f32(id.y), f32(id.z)) + 0.5) * vs;
+  let a = clamp(shipSDF(p0), -2.0, 2.5);
+  let b = clamp(shipSDF(p0 + vec3f(vs.x, 0.0, 0.0)), -2.0, 2.5);
+  shipB[id.x + id.y * (SDIM.x / 2u) + id.z * (SDIM.x / 2u) * SDIM.y] = pack2x16float(vec2f(a, b));
+}
+// sky visibility (cosine-weighted cone marches through the baked ship volume), quarter resolution
+@group(1) @binding(0) var shipAOut: texture_storage_3d<rgba8unorm, write>;
+@compute @workgroup_size(4, 4, 4) fn bakeShipA(@builtin(global_invocation_id) id: vec3u) {
+  let dim = SDIM / 4u;
+  if (any(id >= dim)) { return; }
+  let p = SMIN + (vec3f(id) + 0.5) / vec3f(dim) * SSZ;
+  var acc = 0.0; var ws = 0.0;
+  for (var k = 0u; k < 20u; k++) {
+    let h = hashu(k * 977u + 13u);
+    let z = 1.0 - 1.15 * (f32(k) + 0.5) / 20.0;             // slightly below the horizon too
+    let a = f32(k) * 2.39996; let r = sqrt(max(1.0 - z * z, 0.0));
+    let dl = vec3f(r * cos(a), z, r * sin(a));
+    var t = 0.25; var vis = 1.0;
+    for (var s = 0; s < 28; s++) {
+      let q = p + dl * t;
+      if (any(q < SMIN) || any(q > SMIN + SSZ)) { break; }
+      let dd = textureSampleLevel(shipT, smpC, (q - SMIN) / SSZ, 0.0).r;
+      if (dd < 0.03) { vis = 0.0; break; }
+      t += max(dd, 0.1);
+    }
+    let w = max(z, 0.0) + 0.25;
+    acc += vis * w; ws += w;
+    _ = h;
+  }
+  textureStore(shipAOut, id, vec4f(acc / ws, 0.0, 0.0, 1.0));
+}
+// coarse ship distance field for camera collision (0.25 m)
+@group(1) @binding(0) var<storage, read_write> colOut: array<f32>;
+@compute @workgroup_size(4, 4, 4) fn bakeCol(@builtin(global_invocation_id) id: vec3u) {
+  let dim = SDIM / 2u;
+  if (any(id >= dim)) { return; }
+  colOut[id.x + id.y * dim.x + id.z * dim.x * dim.y] = textureSampleLevel(shipT, smpC, (vec3f(id) + 0.5) / vec3f(dim), 0.0).r;
+}
+
 // ===== terrain field =====
 fn fbm3(p: vec3f, oct: i32) -> f32 {
   var s = 0.0; var a = 0.5; var q = p;
@@ -65,8 +289,8 @@ fn column(xz: vec2f) -> Col {
   let bx = max(abs(xz.x), abs(xz.y));
   let rim = smoothstep(176.0, 236.0, bx + 12.0 * fbm3(vec3f(xz * 0.02, 1.0), 2));
   h += rim * 85.0;
-  let fs = 1.0 - smoothstep(13.0, 30.0, length(xz - SHIP_C.xz));
-  h = mix(h, SHIP_C.y - 0.8, fs);
+  let fs = 1.0 - smoothstep(12.0, 30.0, shipFoot(xz));
+  h = mix(h, SHIP_C.y - 6.6, fs);
   let ff = 1.0 - smoothstep(10.0, 24.0, length(xz - FLUKE_C.xz));
   h = mix(h, FLUKE_C.y - 3.2, ff);
   var c: Col;
@@ -176,22 +400,30 @@ fn rawAt(x: i32, y: i32, z: i32) -> f32 {
 
 // ===== sun shadow map (light-space first-hit depth) =====
 @group(1) @binding(0) var shadowOut: texture_storage_2d<rgba16float, write>;
-@compute @workgroup_size(8, 8, 1) fn bakeShadow(@builtin(global_invocation_id) id: vec3u) {
-  if (id.x >= 1024u || id.y >= 1024u) { return; }
+fn shadowRay(uv: vec2f) -> f32 {
   let ly = normalize(cross(LDIR, vec3f(1.0, 0.0, 0.0)));
   let lx = cross(ly, LDIR);
-  let uv = (vec2f(id.xy) + 0.5) / 1024.0 - 0.5;
   var o = lx * uv.x * 620.0 + ly * uv.y * 620.0;
-  o += LDIR * ((18.0 - o.y) / LDIR.y);
-  var t = 0.0; var w = -1e4;
-  for (var i = 0; i < 300; i++) {
+  o += LDIR * ((19.0 - o.y) / LDIR.y);
+  var t = 0.0;
+  for (var i = 0; i < 320; i++) {
     let p = o - LDIR * t;
     if (p.y < -86.0) { break; }
     let d = mapD(p);
-    if (d < 0.05) { w = dot(p, LDIR); break; }
-    t += max(d * 0.8, 0.05);
+    if (d < 0.02) { return dot(p, LDIR); }
+    t += max(d * 0.8, 0.02);
   }
-  textureStore(shadowOut, id.xy, vec4f(w, 0.0, 0.0, 1.0));
+  return -1e4;
+}
+@compute @workgroup_size(8, 8, 1) fn bakeShadow(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= 1024u || id.y >= 1024u) { return; }
+  textureStore(shadowOut, id.xy, vec4f(shadowRay((vec2f(id.xy) + 0.5) / 1024.0 - 0.5), 0.0, 0.0, 1.0));
+}
+@compute @workgroup_size(8, 8, 1) fn bakeShadow2(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= 2048u || id.y >= 2048u) { return; }
+  let lc = lightUV(SHIP_C + vec3f(0.0, 4.0, 0.0));
+  let uv = ((vec2f(id.xy) + 0.5) / 2048.0 - 0.5) * (SH2 / 620.0) + lc.xy - 0.5;
+  textureStore(shadowOut, id.xy, vec4f(shadowRay(uv), 0.0, 0.0, 1.0));
 }
 
 // ===== caustic texture (tileable) + mips =====
@@ -294,10 +526,10 @@ fn groundBelow(x: f32, z: f32, y0: f32) -> vec4f {
       default: { xz = vec2f(cos(r1 * 6.2832), sin(r1 * 6.2832)) * sqrt(r2) * maxR + vec2f(-15.0, 0.0); }
     }
     // masks
-    let dShip = length(xz - SHIP_C.xz); let dFl = length(xz - FLUKE_C.xz);
-    if (pp.cls != 5u && (dShip < 24.0 || dFl < 11.0)) { continue; }
+    let dShip = shipFoot(xz) + 9.0; let dFl = length(xz - FLUKE_C.xz);
+    if (pp.cls != 5u && (dShip < 20.0 || dFl < 11.0)) { continue; }
     let pmask = nz(vec3f(xz * 0.03, 6.0)).r;
-    if (pp.cls == 0u && (pmask < 0.47 || dShip < 34.0 || dFl < 24.0)) { continue; }
+    if (pp.cls == 0u && (pmask < 0.47 || dShip < 26.0 || dFl < 24.0)) { continue; }
     if (pp.cls == 2u && mossMask(vec3f(xz.x, 0.0, xz.y)) < 0.5) { continue; }
     if (pp.cls == 1u && nz(vec3f(xz * 0.05, 13.0)).g < 0.5) { continue; }
     if (pp.cls == 3u && nz(vec3f(xz * 0.04, 17.0)).r < 0.47) { continue; }

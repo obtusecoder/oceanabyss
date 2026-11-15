@@ -24,7 +24,7 @@ fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.0671105
   for (var i = 0; i < N; i++) {
     let t = (f32(i) + j) * dt;
     let p = ro + rd * t;
-    let sh = shadowAt(p);
+    let sh = shadowV(p);
     let s2 = p.xz - LDIR.xz * (p.y / LDIR.y);
     let a = textureSampleLevel(causT, smp, s2 * (1.0 / 38.0) + vec2f(tm * 0.0035, tm * 0.0021), 1.5).g;
     let b = textureSampleLevel(causT, smp, s2 * (1.0 / 23.0) - vec2f(tm * 0.0026, -tm * 0.003), 1.5).g;
@@ -84,12 +84,11 @@ fn aces(x: vec3f) -> vec3f { return sat3((x * (2.51 * x + 0.03)) / (x * (2.43 * 
 fn sat3(x: vec3f) -> vec3f { return clamp(x, vec3f(0.0), vec3f(1.0)); }
 fn srgb(c: vec3f) -> vec3f { return select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c < vec3f(0.0031308)); }
 @fragment fn fsComposite(@builtin(position) fc: vec4f) -> @location(0) vec4f {
-  let ip = vec2i(fc.xy);
-  let c0 = textureLoad(hdrT, ip, 0).rgb;
-  if (u.misc.w > 0.5 && bad3(c0)) { return vec4f(1.0, 0.0, 1.0, 1.0); }
+  let ru = fc.xy * u.outr.xy;
+  let c0 = textureSampleLevel(hdrT, smpC, ru, 0.0).rgb;
+  if (u.misc.y > 0.5 && bad3(c0)) { return vec4f(1.0, 0.0, 1.0, 1.0); }
   var c = fin3(c0);
   let rs = 1.0 / vec2f(textureDimensions(raysT));
-  let ru = fc.xy * u.res.zw;
   var r = textureSampleLevel(raysT, smpC, ru + vec2f(-0.75, -0.75) * rs, 0.0).rgb;
   r += textureSampleLevel(raysT, smpC, ru + vec2f(0.75, -0.75) * rs, 0.0).rgb;
   r += textureSampleLevel(raysT, smpC, ru + vec2f(-0.75, 0.75) * rs, 0.0).rgb;
@@ -102,7 +101,7 @@ fn srgb(c: vec3f) -> vec3f { return select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.
   let l = dot(c, vec3f(0.2126, 0.7152, 0.0722));
   c = mix(vec3f(l), c, 1.08) + vec3f(0.0, 0.004, 0.008);
   var o = aces(c);
-  let q = fc.xy * u.res.zw - 0.5;
+  let q = ru - 0.5;
   o *= 1.0 - dot(q, q) * 0.55;
   o = srgb(o);
   let dz = (fract(sin(dot(fc.xy, vec2f(12.9898, 78.233))) * 43758.5453) + fract(sin(dot(fc.xy + 0.37, vec2f(39.346, 11.135))) * 24634.6345) - 1.0) / 255.0;
