@@ -735,6 +735,7 @@ if (CAP) {
     capB.unmap(); return btoa(s);
   };
   window.__poses = () => POSES.map((p) => p.slice());
+  window.__h = (x, z) => hAt(x, z);
   window.__ship = () => [SHIP.c, SHIP.q, meshes[11].nv, meshes[11].ib.length / 3];
   window.__ready = true;
 } else {

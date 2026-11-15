@@ -285,8 +285,8 @@ fn inG(p: vec3f) -> bool { return max(abs(p.x), abs(p.z)) < 191.; }
 // the garden has its own fixed shadow map; out in the open ocean a second one follows the camera (main.js)
 fn shUV2(p: vec3f) -> vec3f { let s = g.sm2 * vec4f(p, 1.); let u = vec2f(s.x * .5 + .5, .5 - s.y * .5); return vec3f(u, select(s.z - .0005, -1., any(abs(u - .5) > vec2f(.497)))); }
 fn shTap(p: vec3f, o: vec2f) -> f32 {
-  if (inG(p)) { let s = shUV(p); return textureSampleCompareLevel(tSh, sS, s.xy + o / ${SHADOW}., s.z); }
-  let s = shUV2(p); return textureSampleCompareLevel(tSh2, sS, s.xy + o / 2048., s.z);
+  if (inG(p)) { let s = shUV(p); return select(textureSampleCompareLevel(tSh, sS, s.xy + o / ${SHADOW}., s.z), 1., s.z < 0.); }
+  let s = shUV2(p); return select(textureSampleCompareLevel(tSh2, sS, s.xy + o / 2048., s.z), 1., s.z < 0.);
 }
 fn shadow1(p: vec3f) -> f32 { return shTap(p, vec2f(0.)); }
 fn shadow4(p: vec3f) -> f32 { let e = 1.8; return (shTap(p, vec2f(-e, -e)) + shTap(p, vec2f(e, -e)) + shTap(p, vec2f(-e, e)) + shTap(p, vec2f(e, e))) * .25; }
@@ -933,7 +933,7 @@ const W_RAYS = S_G + W_FS + /*wgsl*/`
     let p = ro + rd * t;
     let s = g.sm * vec4f(p, 1.);
     let su = vec2f(s.x * .5 + .5, .5 - s.y * .5);
-    let vis = textureSampleCompareLevel(tSh, sS, su, select(s.z - .0006, -1., any(abs(su - .5) > vec2f(.497))));
+    let vis = select(textureSampleCompareLevel(tSh, sS, su, s.z - .0006), 1., any(abs(su - .5) > vec2f(.497)));
     let q = p.xz - sx.xz * (p.y / sx.y);
     let pat = ss(.3, .7, textureSampleLevel(tW, sR, q / 27., 2.5).r) * ss(.15, .6, textureSampleLevel(tW, sR, q.yx / 11. + .3, 2.).r);
     let o = select(1., textureSampleLevel(tV, sC, (p - vec3f(-192., -56., -192.)) / vec3f(384., 60., 384.), 0.).r, max(abs(p.x), abs(p.z)) < 191.);
