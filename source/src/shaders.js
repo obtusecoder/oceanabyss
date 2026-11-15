@@ -362,11 +362,11 @@ fn hS(p: vec2f) -> vec2f {
   var o: VO;
   let x = a.x + f32(gv.x) * a.z; let z = a.y + f32(gv.y) * a.z;
   var hr = hS(vec2f(x, z)); var h = hr.x;
-  // level-0 border vertices between two level-1 vertices follow the level-1 edge (no cracks)
-  if (a.w < .5) {
-    let ix = i32(round((x - b.x) * .5)); let iz = i32(round((z - b.y) * .5));
-    if (abs(iz) == 64 && (ix & 1) != 0) { h = (hS(vec2f(x - 2., z)).x + hS(vec2f(x + 2., z)).x) * .5; }
-    if (abs(ix) == 64 && (iz & 1) != 0) { h = (hS(vec2f(x, z - 2.)).x + hS(vec2f(x, z + 2.)).x) * .5; }
+  // border vertices of levels 0 and 1 between two vertices of the next level follow its edge (no cracks)
+  if (a.w < 1.5) {
+    let c = a.z; let ix = i32(round((x - b.x) / c)); let iz = i32(round((z - b.y) / c));
+    if (abs(iz) == 64 && (ix & 1) != 0) { h = (hS(vec2f(x - c, z)).x + hS(vec2f(x + c, z)).x) * .5; }
+    if (abs(ix) == 64 && (iz & 1) != 0) { h = (hS(vec2f(x, z - c)).x + hS(vec2f(x, z + c)).x) * .5; }
   }
   let e = a.z;
   let nr = normalize(vec3f(hS(vec2f(x - e, z)).x - hS(vec2f(x + e, z)).x, 2. * e, hS(vec2f(x, z - e)).x - hS(vec2f(x, z + e)).x));

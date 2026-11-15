@@ -38,8 +38,8 @@ function hAt(x, z) {
 }
 const rockAt = (x, z) => { const i = clamp(round((x - W0) / WC - 0.5), 0, WN - 1), j = clamp(round((z - W0) / WC - 0.5), 0, WN - 1); return HM[(i + j * WN) * 2 + 1]; };
 
-// ---- camera-centred grid: 32x32-quad patches; level 0 (2 m cells) 4x4 patches, level 1 (4 m) the ring of 12 around it
-const PQ = 32, NPATCH = 28;
+// ---- camera-centred grid: 32x32-quad patches; level 0 (2 m cells) 4x4 patches, levels 1 and 2 (4 m, 8 m) rings of 12
+const PQ = 32, NPATCH = 40;
 function patchMesh() {
   const v = new Uint16Array((PQ + 1) * (PQ + 1) * 2), ix = new Uint16Array(PQ * PQ * 6);
   for (let j = 0, k = 0; j <= PQ; j++) for (let i = 0; i <= PQ; i++, k += 2) { v[k] = i; v[k + 1] = j; }
@@ -50,13 +50,13 @@ const PATCH = new Float32Array(NPATCH * 8);
 let patchC = [1e9, 1e9];
 // fills PATCH around (cx, cz); returns true if it changed. Per patch: origin x, z, cell, level, centre x, z, 0, 0
 function patches(cx, cz) {
-  const sx = floor(cx / 8) * 8, sz = floor(cz / 8) * 8;
+  const sx = floor(cx / 16) * 16, sz = floor(cz / 16) * 16;
   if (sx === patchC[0] && sz === patchC[1]) return false;
   patchC[0] = sx; patchC[1] = sz;
   let n = 0;
   const put = (ox, oz, cell, lv) => { const o = n++ * 8; PATCH[o] = ox; PATCH[o + 1] = oz; PATCH[o + 2] = cell; PATCH[o + 3] = lv; PATCH[o + 4] = sx; PATCH[o + 5] = sz; };
   for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) put(sx - 128 + i * 64, sz - 128 + j * 64, 2, 0);
-  for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) if (i === 0 || i === 3 || j === 0 || j === 3) put(sx - 256 + i * 128, sz - 256 + j * 128, 4, 1);
+  for (let L = 1; L < 3; L++) { const c = 2 << L, w = 32 * c, h = 2 * w; for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) if (i === 0 || i === 3 || j === 0 || j === 3) put(sx - h + i * w, sz - h + j * w, c, L); }
   return true;
 }
 
