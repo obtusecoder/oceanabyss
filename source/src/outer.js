@@ -5,8 +5,10 @@
 // ============================================================================
 const W_HMAP = W_NOISE + /*wgsl*/`
 @group(0) @binding(0) var<storage, read_write> O: array<vec2f>;
+@group(0) @binding(1) var<uniform> row0: vec4u;
 ` + W_HFN + /*wgsl*/`
-@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) gid: vec3u) {
+  let id = gid + vec3u(0u, row0.x, 0u);
   if (id.x >= ${WN}u || id.y >= ${WN}u) { return; }
   O[id.x + id.y * ${WN}u] = Hw(vec2f(${W0}.) + (vec2f(id.xy) + .5) * ${WC}.);
 }
@@ -18,9 +20,14 @@ async function genHeight() {
   const size = WN * WN * 8;
   const b = device.createBuffer({ size, usage: BU.STORAGE | BU.COPY_SRC }), r = device.createBuffer({ size, usage: BU.MAP_READ | BU.COPY_DST });
   tH = device.createTexture({ size: [WN, WN], format: 'rg32float', usage: TU.TEXTURE_BINDING | TU.COPY_DST });
-  const e = device.createCommandEncoder(), c = e.beginComputePass();
-  c.setPipeline(p); c.setBindGroup(0, device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: b } }] }));
-  c.dispatchWorkgroups(WN / 8, WN / 8); c.end();
+  // 256 rows per submit (short GPU jobs: no driver timeout)
+  for (let r0 = 0; r0 < WN; r0 += 256) {
+    const bu = buf(new Uint32Array([r0, 0, 0, 0]), BU.UNIFORM), e1 = device.createCommandEncoder(), c1 = e1.beginComputePass();
+    c1.setPipeline(p); c1.setBindGroup(0, device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: b } }, { binding: 1, resource: { buffer: bu } }] }));
+    c1.dispatchWorkgroups(WN / 8, 256 / 8); c1.end(); Q.submit([e1.finish()]);
+    await Q.onSubmittedWorkDone(); bu.destroy();
+  }
+  const e = device.createCommandEncoder();
   e.copyBufferToBuffer(b, 0, r, 0, size);
   e.copyBufferToTexture({ buffer: b, bytesPerRow: WN * 8 }, { texture: tH }, [WN, WN]);
   Q.submit([e.finish()]);

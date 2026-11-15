@@ -171,8 +171,14 @@ let D;
   const bu = buf(new Uint8Array(u), BU.UNIFORM), bp = buf(prims, BU.STORAGE);
   const bd = device.createBuffer({ size, usage: BU.STORAGE | BU.COPY_SRC }), br = device.createBuffer({ size, usage: BU.MAP_READ | BU.COPY_DST });
   const bg = device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: bu } }, { binding: 1, resource: { buffer: bd } }, { binding: 2, resource: { buffer: bp } }] });
-  const e = device.createCommandEncoder(), c = e.beginComputePass();
-  c.setPipeline(p); c.setBindGroup(0, bg); c.dispatchWorkgroups(NX / 4, NY / 4, NZ / 4); c.end();
+  // 64 layers per submit, so no single GPU job runs into a driver timeout
+  for (let z0 = 0; z0 < NZ; z0 += 64) {
+    uu[3] = z0; const bz = buf(new Uint8Array(u), BU.UNIFORM), e1 = device.createCommandEncoder(), c1 = e1.beginComputePass();
+    c1.setPipeline(p); c1.setBindGroup(0, device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: bz } }, { binding: 1, resource: { buffer: bd } }, { binding: 2, resource: { buffer: bp } }] }));
+    c1.dispatchWorkgroups(NX / 4, NY / 4, 16); c1.end(); Q.submit([e1.finish()]);
+    await Q.onSubmittedWorkDone(); bz.destroy();
+  }
+  const e = device.createCommandEncoder();
   e.copyBufferToBuffer(bd, 0, br, 0, size);
   Q.submit([e.finish()]);
   await br.mapAsync(GPUMapMode.READ);

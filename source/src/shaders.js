@@ -124,7 +124,8 @@ fn dens(p: vec3f) -> f32 {
   if (ce > 150.) { d = mix(d, Hw(p.xz).x - p.y, ss(158., 186., ce)); }
   return min(d, 3. - p.y);
 }
-@compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) id: vec3u) {
+@compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) gid: vec3u) {
+  let id = gid + vec3u(0u, 0u, u.n.w); // z slab offset (one slab per submit)
   if (any(id >= u.n.xyz)) { return; }
   var d = dens(u.o.xyz + vec3f(id) * u.o.w);
   if (id.x == 0u || id.z == 0u || id.x == u.n.x - 1u || id.z == u.n.z - 1u || id.y == u.n.y - 1u) { d = -1.; }

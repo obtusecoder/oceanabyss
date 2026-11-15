@@ -93,7 +93,7 @@ const ceil = Math.ceil;
 // shared by every set piece meshed from a distance function: bindings and SDF primitives (SDF_HEAD), and the two
 // passes (SDF_PASSES) that call the piece's own SDF(q) and MAT(q) (true: the second material, e.g. iron)
 const SDF_HEAD = W_NOISE + /*wgsl*/`
-struct U { n: vec4u, o: vec4f };
+struct U { n: vec4u, o: vec4f, z: vec4u };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var<storage, read_write> G: array<f32>;
 @group(0) @binding(2) var<storage, read> V: array<vec4f>;
@@ -305,7 +305,8 @@ fn SDF(q: vec3f) -> f32 { return shipSDF(q); }
 fn MAT(q: vec3f) -> bool { return iron(q) < .08; }
 `;
 const SDF_PASSES = /*wgsl*/`
-@compute @workgroup_size(4, 4, 4) fn grid(@builtin(global_invocation_id) id: vec3u) {
+@compute @workgroup_size(4, 4, 4) fn grid(@builtin(global_invocation_id) gid: vec3u) {
+  let id = gid + vec3u(0u, 0u, u.z.x); // slab offset: the grid is filled a few layers per submit
   if (any(id >= u.n.xyz)) { return; }
   var d = clamp(.03 - SDF(u.o.xyz + vec3f(id) * u.o.w), -3., 3.);
   if (any(id == vec3u(0u)) || any(id == u.n.xyz - 1u)) { d = -3.; }
@@ -361,14 +362,21 @@ async function buildSDF(code, o, n, vs, keep) {
   const m = mod(code);
   const pG = device.createComputePipeline({ layout: 'auto', compute: { module: m, entryPoint: 'grid' } });
   const pV = device.createComputePipeline({ layout: 'auto', compute: { module: m, entryPoint: 'vert' } });
-  const ub = new ArrayBuffer(32), uu = new Uint32Array(ub), uf = new Float32Array(ub);
+  const ub = new ArrayBuffer(48), uu = new Uint32Array(ub), uf = new Float32Array(ub);
   uu[0] = nx; uu[1] = ny; uu[2] = nz; uf[4] = SMIN[0]; uf[5] = SMIN[1]; uf[6] = SMIN[2]; uf[7] = SVS;
   let bu = buf(new Uint8Array(ub), BU.UNIFORM);
   const bg = device.createBuffer({ size, usage: BU.STORAGE | BU.COPY_SRC }), br = device.createBuffer({ size, usage: BU.MAP_READ | BU.COPY_DST });
-  let e = device.createCommandEncoder(), c = e.beginComputePass();
-  c.setPipeline(pG); c.setBindGroup(0, device.createBindGroup({ layout: pG.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: bu } }, { binding: 1, resource: { buffer: bg } }] }));
-  c.dispatchWorkgroups(nx / 4, ny / 4, nz / 4); c.end();
-  e.copyBufferToBuffer(bg, 0, br, 0, size); Q.submit([e.finish()]);
+  // in slabs of 16 layers, each its own submit, so no single GPU job runs long enough to trip a driver timeout
+  let e, c;
+  for (let z0 = 0; z0 < nz; z0 += 16) {
+    uu[8] = z0; const bz = buf(new Uint8Array(ub), BU.UNIFORM);
+    e = device.createCommandEncoder(); c = e.beginComputePass();
+    c.setPipeline(pG); c.setBindGroup(0, device.createBindGroup({ layout: pG.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: bz } }, { binding: 1, resource: { buffer: bg } }] }));
+    c.dispatchWorkgroups(nx / 4, ny / 4, min(16, nz - z0) / 4); c.end(); Q.submit([e.finish()]);
+    await Q.onSubmittedWorkDone(); bz.destroy();
+  }
+  uu[8] = 0;
+  e = device.createCommandEncoder(); e.copyBufferToBuffer(bg, 0, br, 0, size); Q.submit([e.finish()]);
   await br.mapAsync(GPUMapMode.READ);
   const G = new Float32Array(br.getMappedRange());
   if (keep) keep(G);
