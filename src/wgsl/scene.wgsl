@@ -66,7 +66,7 @@ fn kelpPt(base: vec3f, h: f32, H: f32, seed: f32) -> vec3f {
 @vertex fn vsBlade(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VO {
   let pr = P[V[ii]];
   let H = pr.p.w; let seed = pr.n.w; let base = pr.p.xyz - vec3f(0.0, 0.4, 0.0);
-  let b = vi / (KBS * 6u); let r = vi % (KBS * 6u); let seg = r / 6u; let c = qc(r % 6u);
+  let b = vi / (KBS * 12u); let r = vi % (KBS * 12u); let seg = r / 12u; let col = (r % 12u) / 6u; let c = qc(r % 6u);
   let fb = (f32(b) + 0.5) / f32(KNB);
   let hs = hash11(seed * 7.0 + f32(b) * 1.37);
   let hb = H * (0.05 + 0.93 * fb) + (hs - 0.5) * 0.5;
@@ -87,23 +87,24 @@ fn kelpPt(base: vec3f, h: f32, H: f32, seed: f32) -> vec3f {
   let tw = (hs - 0.5) * 2.5 * s + sin(t * 0.9 + hs * 7.0) * 0.4 * s;
   let side = side0 * cos(tw) + nrm0 * sin(tw);
   let nrm = normalize(cross(side, tang));
-  let w = 0.2 * pow(sin(3.14159 * (0.06 + 0.94 * s)), 0.5) * mix(0.75, 1.25, hs);
-  let e = c.x * 2.0 - 1.0;
-  let ruf = sin(s * L * 7.0 + t * 1.6 + hs * 9.0) * 0.07 + sin(s * L * 15.0 - t * 2.3) * 0.025;
+  let e = f32(col) + c.x - 1.0;
+  let w = 0.17 * pow(sin(3.14159 * (0.05 + 0.95 * s)), 0.45) * mix(0.75, 1.25, hs) * (1.0 + 0.12 * sin(s * L * 11.0 + hs * 20.0 + e * 2.0));
+  let ae = abs(e);
+  let ruf = (sin(s * L * 9.0 + t * 1.6 + hs * 9.0 + e) * 0.05 + sin(s * L * 21.0 - t * 2.3) * 0.02) * ae * ae;
   var o: VO;
-  o.wp = spine + side * (e * w) + nrm * (abs(e) * (w * 0.3 + ruf));
-  o.pos = clip(o.wp); o.n = nrm + side * e * 0.35; o.uv = vec2f(e * w, s * L); o.k = vec4f(seed, hs, L, 1.0);
+  o.wp = spine + side * (e * w) + nrm * (ae * w * 0.22 + ruf);
+  o.pos = clip(o.wp); o.n = nrm - side * e * 0.45 + nrm * 0.0; o.uv = vec2f(e * w, s * L); o.k = vec4f(seed, hs, L, 1.0);
   return o;
 }
 @fragment fn fsKelp(i: VO) -> @location(0) vec4f {
   let blade = i.k.w > 0.5;
   let dist = vdist(i.wp); let foot = dist * u.misc.z;
   let hv = hash11(i.k.x * 3.3 + i.k.y);
-  var alb = mix(vec3f(0.2, 0.14, 0.05), vec3f(0.17, 0.14, 0.055), hv);
+  var alb = mix(vec3f(0.15, 0.12, 0.05), vec3f(0.12, 0.12, 0.05), hv);
   var emis = vec3f(0.0);
   var trans = 0.35;
   if (blade) {
-    let ew = abs(i.uv.x) / 0.2;
+    let ew = abs(i.uv.x) / 0.17;
     let lf = max(log2(foot * 40.0), 0.0);
     let str = nzl(vec3f(i.uv.x * 30.0, i.uv.y * 1.5, i.k.y * 20.0), lf).r;
     let mot = nzl(vec3f(i.uv * 6.0, i.k.y * 9.0), max(log2(foot * 24.0), 0.0)).g;
@@ -453,7 +454,7 @@ fn ropeEnds(i: u32) -> array<vec4f, 2> {
   return o;
 }
 @fragment fn fsRope(i: VO) -> @location(0) vec4f {
-  let tw = 0.75 + 0.25 * sin(i.uv.x * 900.0 + i.uv.y * 3.0);
+  let tw = 0.85 + 0.15 * nz(i.wp * 6.0).g;
   let fuzz = nz(i.wp * 2.0).r;
   let alb = mix(vec3f(0.05, 0.045, 0.04), vec3f(0.12, 0.16, 0.1), smoothstep(0.45, 0.7, fuzz) * 0.6) * tw;
   return finish(i.wp, i.n, alb, 1.0, 0.2, vec3f(0.0), 0.0);
@@ -640,7 +641,10 @@ fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
     alb = mix(alb, vec3f(0.3, 0.29, 0.25) * (0.8 + 0.4 * b.g), smoothstep(0.55, 0.95, n.y) * smoothstep(0.3, 0.6, a.r + 0.25) * 0.7); // silt
   } else {
     let fine = nzl(p * 2.2, max(log2(foot * 4.0 * 2.2), 0.0)).r;
-    alb = vec3f(0.62, 0.58, 0.5) * (0.82 + 0.22 * a.r + 0.12 * (fine - 0.5));
+    alb = vec3f(0.5, 0.48, 0.43) * (0.82 + 0.22 * a.r + 0.12 * (fine - 0.5));
+    let fq = flukeLocal(p);
+    alb = mix(alb, vec3f(0.27, 0.27, 0.26) * (0.8 + 0.3 * b.g), smoothstep(1.9, 1.6, fq.y));          // darker basalt plinth
+    alb *= mix(0.7, 1.0, smoothstep(-2.6, -1.2, fq.y));                                                    // silt-stained foot
     alb = mix(alb, vec3f(0.62, 0.4, 0.2), smoothstep(0.5, 0.85, b.r) * 0.35);
     alb = mix(alb, vec3f(0.22, 0.34, 0.24), smoothstep(0.45, 0.8, w.g) * smoothstep(0.3, 0.9, n.y) * 0.6);
   }
@@ -664,7 +668,7 @@ fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
   let ao = sat(1.0 - occ) * max(shipVis(p + n * 0.35), 0.03);
   let sh = softShadow(p, n);
   if (u.misc.y > 2.5) { let k = u.misc.y; return select(select(select(vec3f(ao), vec3f(sh), k > 3.5), alb, k > 4.5), nn * 0.5 + 0.5, k > 5.5) * 0.25; }
-  var c = lightSurfS(p, nn, alb, ao * ao, foot, 0.0, sh);
+  var c = lightSurfS(p, nn, alb, ao * ao, foot, 0.0, sh, torchS(p, nn));
   // soft wet sheen
   let h = normalize(LDIR - rd);
   c += sunAt(p.y) * sh * pow(max(dot(nn, h), 0.0), 24.0) * 0.04 * ao;
@@ -732,7 +736,7 @@ struct PO { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) 
   let c = qc(vi);
   let cc = c * 2.0 - 1.0;
   let pos = wp + (u.right.xyz * cc.x + u.up.xyz * cc.y) * sz;
-  let fade = (1.0 - smoothstep(B * 0.32, B * 0.48, dist)) * smoothstep(0.7, 1.8, dist);
+  let fade = (1.0 - smoothstep(B * 0.32, B * 0.48, dist)) * smoothstep(1.2, 3.0, dist);
   let T = exp(-SIG * dist);
   var col: vec3f;
   if (sparkle) {

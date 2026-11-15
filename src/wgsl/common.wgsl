@@ -83,30 +83,34 @@ fn shipVis(p: vec3f) -> f32 {
 fn flukeLocal(p: vec3f) -> vec3f { var q = p - FLUKE_C; let a = rot2(0.81) * q.xz; return vec3f(a.x, q.y, a.y) * (1.0 / 1.4); }
 fn sdFluke(p: vec3f) -> vec2f {
   let q = flukeLocal(p);
-  // plinth
-  var d = sdBox(q - vec3f(0.0, -0.8, 0.0), vec3f(5.0, 1.8, 5.0)) - 0.4;
-  d = min(d, sdBox(q - vec3f(0.0, 1.4, 0.0), vec3f(3.6, 0.6, 3.6)) - 0.2);
-  // tail stock rising and arching back (along +z)
+  // stepped plinth with chamfered tiers and a carved band
+  var d = sdBox(q - vec3f(0.0, -1.2, 0.0), vec3f(5.4, 1.5, 5.4)) - 0.08;
+  d = min(d, sdBox(q - vec3f(0.0, 0.55, 0.0), vec3f(4.6, 0.35, 4.6)) - 0.06);
+  d = min(d, sdBox(q - vec3f(0.0, 1.3, 0.0), vec3f(3.7, 0.45, 3.7)) - 0.05);
+  d = max(d, -sdBox(vec3f(abs(q.x) - 5.48, q.y + 0.6, q.z), vec3f(0.06, 0.12, 6.0)));
+  d = max(d, -sdBox(vec3f(q.x, q.y + 0.6, abs(q.z) - 5.48), vec3f(6.0, 0.12, 0.06)));
+  // tail stock rising and arching back (along +z), laterally compressed with a dorsal keel
   let s = sat((q.y - 1.5) / 13.0);
-  let cz = -1.0 + 4.0 * s * s;                   // spine curve
-  let rr = mix(2.1, 0.75, s);
-  let stem = length(vec2f(q.x, (q.z - cz) * 1.25)) - rr;
-  d = smin(d, max(stem, max(1.5 - q.y, q.y - 14.8)), 0.8);
-  // fluke: two swept lobes at top
-  var f = q - vec3f(0.0, 15.2, 3.2);
+  let cz = -1.0 + 4.0 * s * s;
+  let rr = mix(2.0, 0.7, s);
+  var stem = length(vec2f(q.x * 1.15, (q.z - cz) * 1.35)) - rr;
+  stem = smin(stem, length(vec2f(q.x * 2.6, q.z - cz + rr * 0.75)) - rr * 0.55, 0.3);   // keel ridge
+  d = smin(d, max(stem, max(1.5 - q.y, q.y - 15.0)), 0.5);
+  // fluke: two long swept lobes with a sharp trailing edge and a median notch
+  var f = q - vec3f(0.0, 15.3, 3.2);
   let rr2 = rot2(1.05) * f.yz; f = vec3f(f.x, rr2.x, rr2.y);
-  f.y -= 0.12 * f.x * f.x;
+  f.y -= 0.09 * f.x * f.x;
   let ax = abs(f.x);
-  let sweep = f.z + 0.11 * ax * ax * 0.5 - 0.2 * ax;  // swept-back
-  var lobe2 = vec2f(ax - 4.2, sweep * 1.9);
-  let l = length(lobe2 / vec2f(4.6, 2.4)) - 1.0;
-  let notch = length(vec2f(f.x, sweep + 1.8)) - 1.2;
-  let fl2 = max(l * 1.8, -notch);
-  let th = 0.55 * (1.0 - sat(ax / 9.0)) + 0.16;
-  let fluke = max(fl2, abs(f.y + 0.06 * ax * ax * 0.3) - th);
-  d = smin(d, fluke, 0.9);
-  // carved grooves
-  d += 0.03 * sin(q.y * 4.0 + q.x * 0.5) * smoothstep(3.0, 4.5, q.y) * (1.0 - smoothstep(12.5, 14.0, q.y));
+  let sweep = f.z + 0.075 * ax * ax - 0.15 * ax;
+  let l = length(vec2f(ax - 5.4, sweep * 1.7) / vec2f(6.0, 2.2)) - 1.0;
+  let notch = length(vec2f(f.x * 1.4, sweep + 2.25)) - 1.05;
+  let fl2 = max(l * 2.0, -notch);
+  let chord = sat((sweep + 2.2) / 4.0);                 // 0 at trailing edge -> 1 at leading edge
+  let th = (0.62 * (1.0 - sat(ax / 11.0)) + 0.1) * (0.25 + 0.75 * smoothstep(0.0, 0.55, chord));
+  let fluke = max(fl2, abs(f.y) - th);
+  d = smin(d, fluke, 0.6);
+  // chiselled facets along the stock
+  d += 0.025 * sin(q.y * 4.0 + q.x * 0.5) * smoothstep(3.0, 4.5, q.y) * (1.0 - smoothstep(12.5, 14.0, q.y));
   return vec2f(d * 1.4, 3.0);
 }
 
@@ -189,7 +193,7 @@ fn caustic(p: vec3f, foot: f32) -> vec3f {
   let lod = log2(max(foot * 512.0 / 15.0, 1.0));
   let u1 = s * (1.0 / 15.0) + vec2f(t * 0.011, t * 0.007);
   let u2 = (rot2(1.1) * s) * (1.0 / 17.5) + vec2f(-t * 0.008, t * 0.012);
-  let o = vec2f(0.0015, 0.0);
+  let o = vec2f(0.0008, 0.0);
   var c: vec3f;
   c.r = min(textureSampleLevel(causT, smp, u1 + o, lod).r, textureSampleLevel(causT, smp, u2 + o, lod).r);
   c.g = min(textureSampleLevel(causT, smp, u1, lod).r, textureSampleLevel(causT, smp, u2, lod).r);
@@ -227,7 +231,7 @@ fn applyFog(col: vec3f, ro: vec3f, rd: vec3f, t: f32) -> vec3f {
 
 // generic lit surface; returns radiance before fog
 fn lightSurf(p: vec3f, n: vec3f, alb: vec3f, ao: f32, foot: f32, trans: f32) -> vec3f {
-  return lightSurfS(p, n, alb, ao, foot, trans, shadowN(p, n));
+  return lightSurfS(p, n, alb, ao, foot, trans, shadowN(p, n), torch(p, n));
 }
 // raymarched soft shadow through the scene SDF (contact-hardening penumbra), blended
 // into the baked cascades with distance from the camera; used for terrain/ship/fluke
@@ -251,13 +255,13 @@ fn softShadow(p: vec3f, n: vec3f) -> f32 {
   let endv = shadowV(o + LDIR * min(t, 45.0));
   return mix(res * endv, far, smoothstep(40.0, 55.0, dc));
 }
-fn lightSurfS(p: vec3f, n: vec3f, alb: vec3f, ao: f32, foot: f32, trans: f32, sh: f32) -> vec3f {
+fn lightSurfS(p: vec3f, n: vec3f, alb: vec3f, ao: f32, foot: f32, trans: f32, sh: f32, tq: vec3f) -> vec3f {
   let ndl = dot(n, LDIR);
   let sun = sunAt(p.y) * sh;
   let cau = caustic(p, foot);
   let diff = max(ndl, 0.0) * (0.25 + cau) + trans * max(-ndl, 0.0) * 0.35 * (0.6 + min(cau, vec3f(1.0)) * 0.4);
   let amb = ambAt(p.y, n.y) * ao;
-  return alb * (sun * diff * 0.6 + amb + torch(p, n));
+  return alb * (sun * diff * 0.6 + amb + tq);
 }
 // diver's torch: camera-mounted spot, inverse-square, two-way water absorption
 fn torchPos() -> vec3f { return u.cam.xyz + u.right.xyz * 0.32 - u.up.xyz * 0.22; }
@@ -265,12 +269,30 @@ fn torchAt(p: vec3f) -> vec3f {
   let tv = p - torchPos(); let d2 = dot(tv, tv); let d = sqrt(d2);
   let ca = dot(tv / max(d, 1e-3), normalize(u.fwd.xyz + u.up.xyz * 0.03 - u.right.xyz * 0.015));
   let cone = smoothstep(0.86, 0.985, ca) * 0.85 + smoothstep(0.6, 0.9, ca) * 0.15;
-  return vec3f(1.0, 0.93, 0.8) * (u.misc.w * 26.0 * cone / (1.0 + d2)) * exp(-SIG * 2.0 * d);
+  let dark = 1.0 - 0.75 * shipVis(u.cam.xyz) * smoothstep(-70.0, -15.0, u.cam.y);
+  return vec3f(1.0, 0.93, 0.8) * (u.misc.w * 18.0 * dark * cone / (1.0 + d2)) * exp(-SIG * 2.0 * d);
 }
 fn torch(p: vec3f, n: vec3f) -> vec3f {
   if (u.misc.w <= 0.0) { return vec3f(0.0); }
   let tv = normalize(torchPos() - p);
   return torchAt(p) * max(dot(n, tv), 0.0);
+}
+// torch with hard-edged shadows from the scene SDF (terrain, ship, fluke)
+fn torchS(p: vec3f, n: vec3f) -> vec3f {
+  if (u.misc.w <= 0.0) { return vec3f(0.0); }
+  let L = torchPos() - p; let dl = length(L); let tv = L / dl;
+  let ndl = dot(n, tv);
+  let li = torchAt(p);
+  if (ndl <= 0.0 || dot(li, li) < 1e-6 || dl > 28.0) { return vec3f(0.0); }
+  var t = 0.12; var res = 1.0;
+  let o = p + n * 0.08;
+  for (var i = 0; i < 32; i++) {
+    let h = mapD(o + tv * t);
+    res = min(res, 24.0 * h / t);
+    t += clamp(h, 0.03, 1.5);
+    if (res < 0.01 || t > dl - 0.3) { break; }
+  }
+  return li * ndl * smoothstep(0.0, 1.0, sat(res));
 }
 
 // thin-film-ish iridescence palette

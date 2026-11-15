@@ -154,7 +154,7 @@
   const indTpl = buf(IND_STRIDE * NIND, GU.COPY_SRC | GU.COPY_DST);
   // vertex counts: 0 stalk,1 frond,2 tuft,3 sponge,4 coral,5 fish ; ind2 = blades
   const VC = [36 * 5 * 6, 9 * 7 * 6, 6 * 3 * 6, 12 * 16 * 6, 10 * 6 * 3 * 6, 8 * 6 * 6 + 6, 0];
-  { const t = new Uint32Array(IND_STRIDE * NIND / 4); VC.forEach((v, i) => { t[i * 64] = v; }); dev.queue.writeBuffer(indTpl, 0, t); dev.queue.writeBuffer(ind2B, 0, new Uint32Array([36 * 6 * 6, 0, 0, 0])); dev.queue.writeBuffer(ind3B, 0, new Uint32Array([36 * 6, 0, 0, 0])); }
+  { const t = new Uint32Array(IND_STRIDE * NIND / 4); VC.forEach((v, i) => { t[i * 64] = v; }); dev.queue.writeBuffer(indTpl, 0, t); dev.queue.writeBuffer(ind2B, 0, new Uint32Array([36 * 6 * 12, 0, 0, 0])); dev.queue.writeBuffer(ind3B, 0, new Uint32Array([36 * 6, 0, 0, 0])); }
   const fvis = buf(NFISH * 4, GU.STORAGE);
   const gFish = BG(L_CS3, { 0: fishB, 1: fvis, 2: { buffer: indB, offset: 5 * IND_STRIDE, size: 16 } });
   const pFishInit = CP(PL(L_CS3), 'fishInit'), pFish = await CPA(PL(L_CS3), 'fishStep');
@@ -352,7 +352,7 @@
     ['Drifting Stones', -28, -26, -6, -0.9, 0.05], ['Great Arch', 104, -40, 52, 0.06, 0.12], ['Mushroom Rock', -105, -34, 40, -0.81, 0.15], ['Lone Arch', -85, -40, -5, -0.93, 0.05],
   ];
   // ship places are authored in ship-local space: [name, x, y, z, look x, y, z]
-  [['The Galleon', 35, 6.5, 31, -0.74, -0.1, -0.66], ['Galleon: Main Deck', 12.6, 1.8, 2.2, -1, 0.1, -0.12], ['Galleon: Gun Deck', 8.6, -1.6, 1.1, -1, 0, -0.03],
+  [['The Galleon', -42, 7, 15, 0.82, -0.16, -0.55], ['Galleon: Main Deck', 12.6, 1.8, 2.2, -1, 0.1, -0.12], ['Galleon: Gun Deck', 8.6, -1.6, 1.1, -1, 0, -0.03],
     ["Galleon: Captain's Cabin", -20.8, 1.7, 0, -1, -0.05, 0], ['Galleon: Cargo Hold', 9, -4.6, 0.75, -1, 0, -0.02]].forEach((s, i) => {
     V3[0] = s[1]; V3[1] = s[2]; V3[2] = s[3]; toWorld(); const px = V3[0], py = V3[1], pz = V3[2];
     V3[0] = s[4]; V3[1] = s[5]; V3[2] = s[6]; rotWorld(0);
