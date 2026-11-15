@@ -109,7 +109,7 @@ fn kelpPt(base: vec3f, h: f32, H: f32, seed: f32) -> vec3f {
     let str = nzl(vec3f(i.uv.x * 30.0, i.uv.y * 1.5, i.k.y * 20.0), lf).r;
     let mot = nzl(vec3f(i.uv * 6.0, i.k.y * 9.0), max(log2(foot * 24.0), 0.0)).g;
     alb *= mix(0.6, 1.0, smoothstep(0.03, 0.18, ew)) * mix(0.85, 1.12, str) * mix(0.8, 1.2, mot);
-    alb *= mix(1.0, 1.25, sat(i.uv.y / i.k.z));
+    alb *= mix(1.0, 1.08, sat(i.uv.y / i.k.z));
     trans = 0.55;
     // sparkling specks (energy-conserving, fade to average when sub-pixel)
     let cs = 0.09;
@@ -122,7 +122,7 @@ fn kelpPt(base: vec3f, h: f32, H: f32, seed: f32) -> vec3f {
       let off = (vec2f(hash12(cell + 3.1), hash12(cell + 7.7)) - 0.5) * 0.5;
       let d = length(f - off) * cs;
       let rad = 0.0045; let px = max(foot * 0.8, rad);
-      let cov = (sat(1.0 - d / px) + exp(-d / (px * 3.0)) * 0.12) * (rad * rad) / (px * px);
+      let cov = sat(1.0 - d / px) * (rad * rad) / (px * px) * smoothstep(0.5, 0.3, max(abs(f.x), abs(f.y)) );
       emis += mix(gold, grn, step(0.92, hh)) * (0.25 + tw) * 60.0 * cov * sparkF * exp(i.wp.y * 0.015);
     }
     emis += mix(gold, grn, 0.3) * 0.02 * (1.0 - sparkF) * exp(i.wp.y * 0.015);
@@ -132,7 +132,7 @@ fn kelpPt(base: vec3f, h: f32, H: f32, seed: f32) -> vec3f {
   let ao = mix(0.35, 1.0, sat((i.wp.y + 46.0) / 26.0));
   if (blade) {
     let rd = (i.wp - u.cam.xyz) / dist;
-    emis += vec3f(0.5, 0.42, 0.14) * sunAt(i.wp.y) * shadowV(i.wp) * pow(max(dot(rd, LDIR), 0.0), 4.0) * 0.03;
+    emis += vec3f(0.55, 0.38, 0.1) * sunAt(i.wp.y) * shadowV(i.wp) * pow(max(dot(rd, LDIR), 0.0), 3.0) * 0.05;
   }
   return finish(i.wp, i.n, alb, ao, trans, emis, select(0.0, 0.05, blade));
 }
@@ -646,6 +646,8 @@ fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
     let fq = flukeLocal(p);
     alb = mix(alb, vec3f(0.27, 0.27, 0.26) * (0.8 + 0.3 * b.g), smoothstep(1.9, 1.6, fq.y));          // darker basalt plinth
     alb *= mix(0.7, 1.0, smoothstep(-2.6, -1.2, fq.y));                                                    // silt-stained foot
+    alb = mix(alb, vec3f(0.5, 0.47, 0.42), smoothstep(0.1, 0.035 + foot * 2.0, w.b) * 0.6);               // barnacle clusters
+    alb = mix(alb, vec3f(0.1, 0.16, 0.08) * (0.7 + 0.6 * b.r), smoothstep(0.5, 0.72, a.g + n.y * 0.2) * 0.65); // algae film on up-facing stone
     alb = mix(alb, vec3f(0.62, 0.4, 0.2), smoothstep(0.5, 0.85, b.r) * 0.35);
     alb = mix(alb, vec3f(0.22, 0.34, 0.24), smoothstep(0.45, 0.8, w.g) * smoothstep(0.3, 0.9, n.y) * 0.6);
   }

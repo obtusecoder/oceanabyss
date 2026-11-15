@@ -62,7 +62,8 @@ fn topY(x: f32) -> f32 { let t = x / 28.0; return select(select(select(1.15, 3.9
 fn hullOuter(q: vec3f) -> f32 {
   // wales: raised strakes along the hull
   let wale = 0.12 * max(max(1.0 - abs(q.y + 0.9) * 6.0, 1.0 - abs(q.y + 3.1) * 6.0), 1.0 - abs(q.y - 1.0) * 7.0);
-  return max(max((abs(q.z) - hb(q.x, q.y) - max(wale, 0.0)) * 0.75, max(q.x - 28.0, -28.0 - q.x)), max(-7.4 - q.y, q.y - topY(q.x)));
+  let tr = -28.0 - 0.035 * q.z * q.z - 0.06 * max(q.y, 0.0);
+  return max(max((abs(q.z) - hb(q.x, q.y) - max(wale, 0.0)) * 0.75, max(q.x - 28.0, tr - q.x)), max(-7.4 - q.y, q.y - topY(q.x)));
 }
 fn hullInner(q: vec3f) -> f32 {
   return max(max((abs(q.z) - hb(q.x, q.y) + 0.38) * 0.75, max(q.x - 27.4, -27.62 - q.x)), -6.95 - q.y);
@@ -89,6 +90,7 @@ fn shipSDF(q: vec3f) -> f32 {
   cut = min(cut, sdBox(vec3f(q.x + 28.0, q.y - 4.75, rep(q.z, 1.7, -1.0, 1.0)), vec3f(1.2, 0.6, 0.5)));           // poop cabin windows
   cut = min(cut, sdBox(vec3f(q.x + 28.0, q.y + 1.9, az - 1.6), vec3f(1.2, 0.4, 0.45)));                           // stern chasers
   cut = min(cut, sdBox(vec3f(rep(q.x + 24.5, 2.2, 0.0, 1.0), q.y - 1.7, az - 5.0), vec3f(0.6, 0.6, 3.0)));        // quarter gallery windows
+  cut = min(cut, sdBox(vec3f(rep(q.x + 25.0, 1.9, 0.0, 2.0), q.y - 4.8, az - 5.0), vec3f(0.5, 0.55, 3.0)));         // poop cabin side windows
   cut = min(cut, sdEll(q - vec3f(5.0, -4.7, -5.8), vec3f(3.2, 2.5, 3.0)) + n2 * 2.4 + n1 * 0.5);                  // port-side breach into the hold
   cut = min(cut, sdEll(q - vec3f(20.5, -1.4, 3.6), vec3f(2.4, 1.9, 2.6)) + n2 * 1.8);                             // starboard bow breach
   var d = max(max(ho, -hi), -cut);
