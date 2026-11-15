@@ -46,7 +46,7 @@ The world is 5 km × 5 km and bounded by cliffs that rise through the surface. V
   - Wardroom and the captain's great cabin.
   - Cargo hold.
   - Tattered sails and rigging.
-  - `tools/doortest.js` swims the camera through six openings in the live loop (five doorways and the hull breach out onto the sand); all six pass.
+  - `tools/doortest.js` swims the camera through nine openings in the live loop (five doorways, a stern window, an empty gun port, the hull breach and a gap between frames); all nine pass. The diver keeps 15 cm from the ship's timbers and 35 cm from rock.
 - **Wildlife:** fish schools, sharks, sea turtles, a humpback whale, dolphins, moon jellyfish, manta and eagle rays, bubbles and marine snow. Animals are re-homed ahead of you as you travel.
 - **Look:**
   - Lighting: depth-dependent sun absorption, raymarched soft shadows near the camera, camera-following shadow maps beyond, animated caustics and god rays.

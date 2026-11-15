@@ -427,14 +427,14 @@
     V3[6] = lx; V3[7] = ly; V3[8] = lz; colAt();
     const d = ST[10];
     ST[11] = d < 8 ? 1 : 0;
-    if (d >= 0.25) return;
+    if (d >= 0.15) return;
     const e = 0.2;
     V3[6] = lx + e; colAt(); let gx = ST[10]; V3[6] = lx - e; colAt(); gx -= ST[10]; V3[6] = lx;
     V3[7] = ly + e; colAt(); let gy = ST[10]; V3[7] = ly - e; colAt(); gy -= ST[10]; V3[7] = ly;
     V3[8] = lz + e; colAt(); let gz = ST[10]; V3[8] = lz - e; colAt(); gz -= ST[10];
     const gl = Math.hypot(gx, gy, gz);
     if (gl < 1e-5) return;
-    const k = Math.min(0.25 - d, 0.5) / gl;
+    const k = Math.min(0.15 - d, 0.5) / gl;
     V3[3] = gx * k; V3[4] = gy * k; V3[5] = gz * k; rotWorld(3);
     cam[0] += V3[3]; cam[1] += V3[4]; cam[2] += V3[5];
     const vn = (cam[5] * V3[3] + cam[6] * V3[4] + cam[7] * V3[5]) / (V3[3] * V3[3] + V3[4] * V3[4] + V3[5] * V3[5] + 1e-9);
@@ -459,13 +459,13 @@
   const terrainCollide = () => {
     const x = cam[0], y = cam[1], z = cam[2];
     cbAt(x, y, z); const d = ST[10];
-    if (d >= 0.7) return;
+    if (d >= 0.35) return;
     const e = 0.4;
     cbAt(x + e, y, z); let gx = ST[10]; cbAt(x - e, y, z); gx -= ST[10];
     cbAt(x, y + e, z); let gy = ST[10]; cbAt(x, y - e, z); gy -= ST[10];
     cbAt(x, y, z + e); let gz = ST[10]; cbAt(x, y, z - e); gz -= ST[10];
     const gl = Math.hypot(gx, gy, gz); if (gl < 1e-5) return;
-    const k = Math.min(0.7 - d, 0.6) / gl;
+    const k = Math.min(0.35 - d, 0.6) / gl;
     cam[0] += gx * k; cam[1] += gy * k; cam[2] += gz * k;
     const vn = (cam[5] * gx + cam[6] * gy + cam[7] * gz) / (gl * gl);
     if (vn < 0) { cam[5] -= gx * vn; cam[6] -= gy * vn; cam[7] -= gz * vn; }

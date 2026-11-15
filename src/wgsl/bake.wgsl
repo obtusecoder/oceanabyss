@@ -98,7 +98,7 @@ fn shipSDF(q: vec3f) -> f32 {
     let lx = rep(q.x + 9.5, 3.5, 0.0, 6.0);
     let hbx = hb(q.x - lx, -1.4);
     var lq = vec3f(lx, q.y + 1.42, az - hbx - 0.1);
-    let r2 = rot2(1.35) * lq.zy; lq = vec3f(lq.x, r2.y, r2.x);
+    let r2 = rot2(-1.35) * lq.zy; lq = vec3f(lq.x, r2.y, r2.x);
     d = min(d, sdBox(lq - vec3f(0.0, 0.0, 0.42), vec3f(0.5, 0.05, 0.42)));
     d = min(d, bx(q, vec3f(-29.3, 0.35, -4.3), vec3f(-27.8, 0.6, 4.3)));
     d = min(d, sdBox(vec3f(q.x + 29.2, q.y - 1.05, rep(q.z, 0.6, -7.0, 7.0)), vec3f(0.08, 0.5, 0.08)));
@@ -191,9 +191,9 @@ fn shipSDF(q: vec3f) -> f32 {
     let sp = min(sdBox(wq, vec3f(0.07, 0.75, 0.07)), sdBox(wq, vec3f(0.07, 0.07, 0.75)));
     d = min(d, min(min(ring, sp), bx(q, vec3f(-14.5, 3.2, -0.14), vec3f(-14.3, 4.4, 0.14))));               // wheel
   }
-  // cannons on carriages at each gun port
+  // cannons on carriages at every other gun port (the rest broke loose), leaving open ports to swim through
   {
-    let cx = rep(q.x + 9.5, 3.5, 0.0, 6.0);
+    let cx = rep(q.x + 9.5, 7.0, 0.0, 3.0);
     let hbx = hb(q.x - cx, -2.0);
     let cq = vec3f(cx, q.y, az);
     let barrel = sdCapsule(cq, vec3f(0.0, -2.05, hbx - 2.3), vec3f(0.0, -1.95, hbx + 0.25), 0.2 + 0.05 * sat((hbx - 1.0 - az) / 1.5));
@@ -508,7 +508,17 @@ struct ColP { o: vec4f, };
 @compute @workgroup_size(4, 4, 4) fn colBlock(@builtin(global_invocation_id) id: vec3u) {
   if (any(id >= vec3u(32u))) { return; }
   let p = colp.o.xyz + (vec3f(id) + 0.5) * VOX;
-  colOut2[id.x + id.y * 32u + id.z * 1024u] = mapD(p);
+  // terrain, sculptures and monuments only: the galleon has its own fine collision field, and on this
+  // coarse 0.8 m grid its narrow openings (gun ports, gaps between frames) would smear shut
+  var d = mapT(p);
+  let qf = p - FLUKE_C - vec3f(0.0, 11.0, 0.0);
+  if (dot(qf, qf) < 24.0 * 24.0) { d = min(d, sdFluke(p).x); }
+  for (var i = 0u; i < 6u; i++) {
+    let c = mon.m[i];
+    let q0 = p - vec3f(c.x, c.y + MONR[i].y, c.z);
+    if (dot(q0, q0) < MONR[i].x * MONR[i].x) { let q1 = p - c.xyz; let rq = rot2(c.w) * q1.xz; d = min(d, sdMonument(i, vec3f(rq.x, q1.y, rq.y), p)); }
+  }
+  colOut2[id.x + id.y * 32u + id.z * 1024u] = d;
 }
 
 // ===== fish update + cull =====

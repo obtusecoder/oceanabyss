@@ -8,6 +8,9 @@ const tests = [
   ['corridor cabin door', [-17.5, -2.1, 0.5], [-17.5, -2.1, 3.2], 2, 2.0, 1],
   ['hold fore door (x=12)', [8, -5.0, 0], [16, -5.0, 0], 0, 13, 1],
   ['hold breach out to the sand (port)', [5, -4.4, -2.0], [5, -4.4, -12.0], 2, -7.5, -1],
+  ['empty gun port out of the gun deck (starboard)', [1.0, -1.9, 3.5], [1.0, -1.9, 10.0], 2, 7.0, 1],
+  ['great cabin stern window', [-26.0, 1.65, 0.0], [-34.0, 1.65, 0.0], 0, -29.5, -1],
+  ['gap between frames in the breach', [6.3, -4.6, -3.0], [6.3, -4.6, -11.0], 2, -7.0, -1],
 ];
 (async () => {
   for (const [name, a, z, ax, pl, sg] of tests.slice(+(process.argv[2] || 0), +(process.argv[3] || 99))) {
