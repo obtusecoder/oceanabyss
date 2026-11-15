@@ -259,7 +259,7 @@ fn softShadow(p: vec3f, n: vec3f) -> f32 {
 fn lightSurfS(p: vec3f, n: vec3f, alb: vec3f, ao: f32, foot: f32, trans: f32, sh: f32, tq: vec3f) -> vec3f {
   let ndl = dot(n, LDIR);
   let sun = sunAt(p.y) * sh;
-  let cau = caustic(p, foot);
+  let cau = caustic(p, foot) * smoothstep(0.2, 0.7, shipVis(p + n * 0.3));
   let diff = max(ndl, 0.0) * (0.25 + cau) + trans * max(-ndl, 0.0) * 0.35 * (0.6 + min(cau, vec3f(1.0)) * 0.4);
   let amb = ambAt(p.y, n.y) * ao;
   return alb * (sun * diff * 0.6 + amb + tq);

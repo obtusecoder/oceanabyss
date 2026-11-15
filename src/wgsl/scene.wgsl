@@ -38,9 +38,11 @@ fn kelpPt(base: vec3f, h: f32, H: f32, seed: f32) -> vec3f {
   let b = cos(t * 0.41 + seed * 9.1 - h * 0.06) * 1.0 * k2;
   let lean = (2.0 + 3.0 * fract(seed * 13.7)) * k2;
   let cd = normalize(CUR.xz + vec2f(sin(seed * 31.0), cos(seed * 23.0)) * 0.45);
-  let sc = sin(h * 0.11 + seed * 6.0 + t * 0.2) * 1.9 * sqrt(k);
+  let sc = sin(h * 0.11 + seed * 6.0 + t * 0.2) * 2.8 * sqrt(k);
   let o = vec3f(cd.x * (a + lean) - cd.y * (b + sc), -0.012 * (a * a + b * b + lean * lean) * 0.5, cd.y * (a + lean) + cd.x * (b + sc));
   var p = base + vec3f(0.0, h, 0.0) + o;
+  let over = max(h - (H - 7.0), 0.0) * smoothstep(28.0, 36.0, H);
+  p += vec3f(cd.x, 0.0, cd.y) * over * 1.25 - vec3f(0.0, over * over * 0.06, 0.0);
   let v = p.xz - u.cam.xz; let dv = length(v);
   let push = max(2.4 - dv, 0.0) * smoothstep(4.0, 1.0, abs(p.y - u.cam.y));
   p += vec3f(v.x, 0.0, v.y) / max(dv, 1e-3) * push;
@@ -601,15 +603,15 @@ fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
   if (m < 1.5) {
     var rock = mix(vec3f(0.15, 0.15, 0.16), vec3f(0.31, 0.28, 0.25), a.r);
     rock *= 0.82 + 0.18 * sin(p.y * 1.7 + a.g * 5.0);
-    rock *= mix(0.62, 1.0, smoothstep(0.0, 0.22 + foot * 2.0, w.a));
+    rock *= mix(0.72, 1.0, smoothstep(0.0, 0.3 + foot * 2.0, w.a));
     let flatv = smoothstep(0.65, 0.92, n.y);
     let low = smoothstep(-33.0, -42.0, p.y) * (1.0 - smoothstep(0.35, 0.55, a.g) * 0.6);
     var sand = vec3f(0.6, 0.55, 0.45) * (0.8 + 0.35 * b.r);
     sand *= 0.9 + 0.1 * sin(dot(p.xz, vec2f(1.1, 0.6)) + b.g * 4.0) * (1.0 - smoothstep(0.01, 0.06, foot));
     alb = mix(rock, sand, flatv * low);
-    let cor = smoothstep(0.55, 0.68, nzl(p * 0.07 + 3.0, l1).g) * (1.0 - flatv * low);
+    let cor = smoothstep(0.48, 0.8, nzl(p * 0.07 + 3.0, l1).g) * (1.0 - flatv * low);
     alb = mix(alb, vec3f(0.42, 0.2, 0.3) * (0.8 + 0.4 * b.g), cor * 0.6);
-    let alg = smoothstep(0.35, 0.8, n.y) * smoothstep(0.48, 0.62, nzl(p * 0.09 + 9.0, l1).r) * (1.0 - low * flatv);
+    let alg = smoothstep(0.35, 0.8, n.y) * smoothstep(0.42, 0.76, nzl(p * 0.09 + 9.0, l1).r) * (1.0 - low * flatv);
     alb = mix(alb, vec3f(0.11, 0.22, 0.07) * (0.8 + 0.4 * b.r), alg * 0.75);
     let mo = mossMask(p) * smoothstep(0.45, 0.8, n.y);
     alb = mix(alb, vec3f(0.5, 0.07, 0.2) * (0.6 + 0.7 * b.g * b.r), mo * 0.85);
@@ -629,13 +631,13 @@ fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
     let grain = nzl(vec3f(q.x * 0.6, pc * 7.0, row * 3.1), max(log2(foot * 28.0), 0.0)).r;
     let tone = 0.75 + 0.5 * hash11(row * 1.7 + floor(q.x / 5.5 + hash11(row * 0.37)) * 0.61);
     let outer = smoothstep(0.45, 0.85, vis) * (1.0 - deckF) * smoothstep(0.35, 0.75, abs(nl.z));
-    alb = mix(vec3f(0.15, 0.115, 0.085), vec3f(0.1, 0.082, 0.066), outer) * tone * (0.75 + 0.5 * grain);
+    alb = mix(vec3f(0.15, 0.115, 0.085), vec3f(0.055, 0.047, 0.04), outer) * tone * (0.75 + 0.5 * grain);
     alb *= 1.0 - 0.55 * max(groove, butt);
     let gdir = mix(normalize(vec3f(0.0, 1.0, 0.0) - n * n.y + 1e-4), normalize(cross(n, vec3f(1.0, 0.0, 0.0)) + 1e-4), deckF);
     nn = normalize(nn + gdir * (smoothstep(0.0, 0.07, pf) - smoothstep(0.93, 1.0, pf)) * 0.0 + gdir * (step(pf, 0.035) - step(0.965, pf)) * 0.35 * gfade);
     // marine growth where light reaches; silt settles on up-facing wood
     let grow = smoothstep(0.15, 0.7, vis);
-    alb = mix(alb, vec3f(0.07, 0.13, 0.07) * (0.7 + 0.6 * b.r), smoothstep(0.42, 0.7, a.g + n.y * 0.15) * grow * 0.75);
+    alb = mix(alb, vec3f(0.06, 0.09, 0.06) * (0.7 + 0.6 * b.r), smoothstep(0.45, 0.75, a.g + n.y * 0.2) * grow * 0.45);
     alb = mix(alb, vec3f(0.5, 0.46, 0.4), smoothstep(0.1, 0.03 + foot * 2.0, w.b) * grow * 0.55);                // barnacle clusters
     alb = mix(alb, vec3f(0.42, 0.24, 0.26), smoothstep(0.66, 0.76, nzl(p * 0.5 + 21.0, l2).r) * smoothstep(0.5, 0.9, vis) * 0.3);       // coralline crust
     alb = mix(alb, vec3f(0.22, 0.21, 0.18) * (0.8 + 0.4 * b.g), smoothstep(0.55, 0.95, n.y) * smoothstep(0.25, 0.6, a.r + 0.3) * 0.75); // silt

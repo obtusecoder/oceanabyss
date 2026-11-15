@@ -56,7 +56,7 @@ fn hb(x: f32, y: f32) -> f32 { // half beam of the hull at station x, height y
   var plan = 6.4 * (1.0 - pow(sat(t), 1.8));
   plan *= 1.0 - 0.28 * pow(sat(-t), 2.0);
   let sec = pow(sat((y + 7.6) / 5.2), 0.5);
-  return plan * sec * (1.0 - 0.06 * max(y + 1.0, 0.0) - 0.004 * max(y + 1.0, 0.0) * max(y + 1.0, 0.0));
+  return plan * sec * (1.0 - min(0.045 * max(y + 1.0, 0.0), 0.2));
 }
 fn topY(x: f32) -> f32 { let t = x / 28.0; return select(select(select(1.15, 3.95, x > 14.0), 4.35, x < -12.0), 7.25, x < -20.0) + select(1.2, 1.5, t < 0.0) * t * t * t * t + 1.1 * t * t; }
 fn hullOuter(q: vec3f) -> f32 {
@@ -126,7 +126,7 @@ fn shipSDF(q: vec3f) -> f32 {
   hatch = min(hatch, sdEll(q - vec3f(20.0, 2.8, 2.2), vec3f(2.4, 1.2, 2.0)) + n2 * 1.6); // collapsed forecastle deck
   hatch = min(hatch, sdEll(q - vec3f(-4.0, 0.0, -3.4), vec3f(2.2, 0.8, 1.6)) + n2 * 1.5); // rotted weather deck
   // rotted-through deck patches (continuous field, no per-cell discontinuities)
-  hatch = min(hatch, max((0.62 - nz(q * vec3f(0.35, 0.0, 1.1) + 3.0).r) * 2.2, abs(q.y - 1.4) - 2.0) + 0.0 * abs(q.y));
+  hatch = min(hatch, max((0.71 - nz(q * vec3f(0.35, 0.0, 1.1) + 3.0).r) * 2.2, abs(q.y - 1.4) - 2.0) + 0.0 * abs(q.y));
   var decks = 1e3;
   decks = min(decks, abs(q.y + 6.3) - 0.12);
   decks = min(decks, abs(q.y + 3.3) - 0.12);
@@ -296,6 +296,7 @@ fn column(xz: vec2f) -> Col {
   h += rim * 85.0;
   let fs = 1.0 - smoothstep(12.0, 30.0, shipFoot(xz));
   h = mix(h, SHIP_C.y - 6.6, fs);
+  h += 1.6 * (1.0 - smoothstep(4.5, 13.0, shipFoot(xz))) * smoothstep(1.5, 5.0, shipFoot(xz));
   let ff = 1.0 - smoothstep(10.0, 24.0, length(xz - FLUKE_C.xz));
   h = mix(h, FLUKE_C.y - 3.2, ff);
   var c: Col;

@@ -36,14 +36,14 @@ fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.0671105
   let g = 0.6;
   let hg = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5) / (4.0 * PI);
   if (u.misc.w > 0.0) {
-    let te = min(tEnd, 22.0); let tdt = max(te - 0.6, 0.0) / 14.0;
-    for (var i = 0; i < 14; i++) { let t = 0.6 + (f32(i) + j) * tdt; tacc += torchAt(ro + rd * t) * (tdt * exp(-SIG * t)); }
+    let te = min(tEnd, 22.0); let tdt = max(te - 1.8, 0.0) / 14.0;
+    for (var i = 0; i < 14; i++) { let t = 1.8 + (f32(i) + j) * tdt; tacc += torchAt(ro + rd * t) * (tdt * exp(-SIG * t)); }
   }
   // torch beam: forward-peaked phase relative to the beam axis
   let tmu = dot(rd, tdir);
   let tg = 0.88;
   let thg = (1.0 - tg * tg) / pow(1.0 + tg * tg - 2.0 * tg * tmu, 1.5) / (4.0 * PI);
-  return vec4f(acc * (hg * 0.04 + 0.0006) + tacc * (thg * 0.0009 + 0.00008) * mix(1.0, 0.2, shipVis(ro) * smoothstep(-60.0, -10.0, ro.y)), 1.0);
+  return vec4f(acc * (hg * 0.04 + 0.0006) + tacc * (thg * 0.0005 + 0.00004) * mix(1.0, 0.2, shipVis(ro) * smoothstep(-60.0, -10.0, ro.y)), 1.0);
 }
 
 // bloom
