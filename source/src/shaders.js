@@ -35,16 +35,16 @@ fn H0(p: vec2f) -> vec2f { // height, rock (1 on ridges and canyon walls)
   var h = -60. + (reg - .5) * 90.;
   // sandy plains: broad flats where the local relief fades out
   let pl = ss(.46, .62, fbm(vec3f(q * .0012, 4.4), 3));
-  let hill = (fbm(vec3f(q * .006, 6.), 4) - .5) * 26.;
-  let rough = (fbm(vec3f(q * .03, 9.), 3) - .5) * 4.;
+  let hill = (fbm(vec3f(q * .006, 6.), 4) - .5) * 40.;
+  let rough = (fbm(vec3f(q * .03, 9.), 3) - .5) * 6. + (fbm(vec3f(q * .11, 3.), 2) - .5) * 1.6;
   h += (hill + rough) * (1. - .8 * pl);
   // a network of canyons (follow one and it leads somewhere), and rocky ridges between the basins
   let rv = 1. - abs(2. * fbm(vec3f(q * .0016, 12.), 3) - 1.);
   let cv = ss(.86, .975, rv) * (1. - .5 * pl);
-  h -= 26. * cv;
+  h -= 38. * cv;
   let rr = 1. - abs(2. * fbm(vec3f(q * .0035, 15.), 3) - 1.);
   let rd = ss(.78, .96, rr) * (1. - pl);
-  h += 14. * rd;
+  h += 22. * rd;
   // the deep basin (south-east) and a shallow reef plateau (north-west)
   let db = length(p - vec2f(1500., -1350.));
   h = mix(h, -150. + hill * .5 + rough, ss(750., 300., db));

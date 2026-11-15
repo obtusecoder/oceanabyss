@@ -61,7 +61,7 @@ function patches(cx, cz) {
 }
 
 // ---- plants and rocks out in the open, made per 32 m tile as you swim (a few tiles a frame, into fixed pool slots)
-const TS = 32, TR = 4, NSLOT = 100, LCAP = 3000, RCAP = 40, RMESH = [14, 15, 17]; // tile size, tiles out to TR around you
+const TS = 32, TR = 4, NSLOT = 100, LCAP = 4000, RCAP = 40, RMESH = [14, 15, 17]; // tile size, tiles out to TR around you
 const slotKey = new Int32Array(NSLOT).fill(-1), slotNL = new Uint16Array(NSLOT), slotNR = new Uint16Array(NSLOT * 3), slotLo = new Float32Array(NSLOT), slotHi = new Float32Array(NSLOT);
 const LTMP = new ArrayBuffer(LCAP * 36), LF = new Float32Array(LTMP), LU = new Uint8Array(LTMP), RTMP = new Float32Array(RCAP * 3 * 12);
 let tLn = 0, tLo = 0, tHi = 0, tSeed = 1, tileCX = 1e9, tileCZ = 1e9;
@@ -100,19 +100,19 @@ function makeTile(slot, tx, tz) {
   tSeed = Math.imul(tx, 73856093) ^ Math.imul(tz, 19349663) ^ 0x5bd1e995; tLn = 0; tLo = 1e9; tHi = -1e9;
   slotNR[slot * 3] = slotNR[slot * 3 + 1] = slotNR[slot * 3 + 2] = 0;
   const x0 = tx * TS, z0 = tz * TS;
-  for (let i = 0; i < 90; i++) {
+  for (let i = 0; i < 150; i++) {
     const x = x0 + trnd() * TS, z = z0 + trnd() * TS; if (!tFree(x, z)) continue;
     const h = hAt(x, z), gx = hAt(x + 1, z) - hAt(x - 1, z), gz = hAt(x, z + 1) - hAt(x, z - 1), ny = 2 / sqrt(gx * gx + gz * gz + 4), rk = rockAt(x, z);
-    const u = trnd(), lush = clamp((h + 55) / 30, 0, 1); // light decides how much grows: lush shallows, bare deep floor
+    const u = trnd(), lush = clamp((h + 70) / 40, 0, 1); // light decides how much grows: lush shallows, bare deep floor
     // kelp forests on rocky ground in the upper 40 m; patches decided at 60 m scale so forests have edges
     const kz = fbm(x * 0.017, 3, z * 0.017, 2);
-    if (h > -42 && ny > 0.8 && kz > 0.55 && u < 0.22 * lush * (0.4 + rk)) tKelp(x, h - 0.3, z, min(-h - 2, trr(10, 26)), 0.55);
+    if (h > -45 && ny > 0.75 && kz > 0.5 && u < 0.4 * lush * (0.5 + rk)) tKelp(x, h - 0.3, z, min(-h - 2, trr(10, 26)), 0.55);
     // seagrass meadows on the flat sand
-    else if (ny > 0.92 && rk < 0.2 && h > -38 && fbm(x * 0.04, 7, z * 0.04, 2) > 0.5 && u < 0.6 * lush) {
+    else if (ny > 0.9 && rk < 0.25 && h > -45 && fbm(x * 0.04, 7, z * 0.04, 2) > 0.45 && u < 0.75 * lush) {
       for (let j = 6 + trnd() * 12 | 0; j > 0; j--) { const a = trnd() * TAU, r = trnd() * 0.6; tLeaf(x + cos(a) * r, h - 0.15, z + sin(a) * r, trr(0.6, 1.8), a, trr(0.05, 0.5), trr(0.08, 0.16), 2.5, 2, trr(0.3, 0.8)); }
     }
     // red and brown algae tufts on rock
-    else if (rk > 0.25 && u < 0.35 * lush + 0.04) {
+    else if ((rk > 0.15 && u < 0.45 * lush + 0.06) || u < 0.06 * lush) {
       for (let j = 5 + trnd() * 10 | 0; j > 0; j--) { const a = trnd() * TAU, r = trnd() * 0.4; tLeaf(x + cos(a) * r, h - 0.1, z + sin(a) * r, trr(0.4, 1.4), a, trr(0.1, 0.9), trr(0.1, 0.22), 1.5, trnd() < 0.7 ? 3 : 4, trr(0.3, 0.8)); }
     }
     // rocks: boulders on ridges and canyon walls, stones everywhere
