@@ -1,32 +1,28 @@
+// Renders camera poses with the ?capture hooks and writes PNGs (SwiftShader WebGPU, no display needed).
 // usage: node tools/shot.js <page> <w> <h> <outdir> <poses.json>
-const { chromium } = require('playwright');
-const fs = require('fs');
+//   pose: { name, pose: i } (one of the built-in viewpoints) or { name, x, y, z, yaw, pitch }, optional t (time, s)
+const { chromium } = require('playwright'); const fs = require('fs'); const cp = require('child_process');
 (async () => {
-  const [page_, w, h, out, posesF] = process.argv.slice(2);
-  const poses = JSON.parse(fs.readFileSync(posesF, 'utf8'));
+  const [pg, w, h, out, pf] = process.argv.slice(2);
+  const poses = JSON.parse(fs.readFileSync(pf, 'utf8'));
   fs.mkdirSync(out, { recursive: true });
-  const b = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader', '--use-webgpu-adapter=swiftshader', '--ignore-gpu-blocklist', ...(process.env.CLOG ? ['--enable-logging=stderr'] : [])], ...(process.env.CLOG ? { dumpio: true } : {}) });
-  const p = await b.newPage({ viewport: { width: +w, height: +h }, deviceScaleFactor: 1 });
-  p.on('console', (m) => { if (m.type() === 'error' || m.text().startsWith('BENCH')) console.log('console:', m.text()); });
+  const b = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader'] });
+  const p = await b.newPage({ viewport: { width: 640, height: 360 } });
+  p.on('console', (m) => { if (m.type() === 'error') console.log('console:', m.text().slice(0, 300)); });
   p.on('pageerror', (e) => console.log('pageerror:', e.message));
   const t0 = Date.now();
-  await p.goto(`http://localhost:8124/${page_}?capture&w=${w}&h=${h}${process.env.QS || ''}`);
-  await p.waitForFunction(() => window.__ready || window.__err, null, { timeout: 900000, polling: 500 });
-  const err = await p.evaluate(() => window.__err);
-  if (err) { console.log('ERR', err); await b.close(); process.exit(1); }
+  await p.goto(`http://localhost:8124/${pg}?capture&w=${w}&h=${h}${process.env.QS || ''}`, { timeout: 120000 });
+  await p.waitForFunction(() => window.__ready, null, { timeout: 1800000, polling: 1000 });
   console.log('ready in', (Date.now() - t0) / 1000, 's');
+  const base = await p.evaluate(() => window.__poses());
   for (const ps of poses) {
     const t1 = Date.now();
-    if (ps.pre_js) await p.evaluate(ps.pre_js);
-    let b64;
-    if (ps.fly !== undefined) {
-      for (let k = ps.pre ?? 90; k > 0; k--) await p.evaluate((a) => window.__fly(a[0], a[1], 1), [ps.fly - k * (ps.dt || 1 / 30), ps.dt || 1 / 30]);
-      b64 = await p.evaluate((a) => window.__fly(a[0], a[1], 0), [ps.fly, ps.dt || 1 / 30]);
-    } else if (ps.poi !== undefined) b64 = await p.evaluate((a) => window.__poi(...a), [ps.poi, ps.t || 20, ps.warm ?? 60]);
-    else b64 = await p.evaluate((a) => window.__shot(...a), [ps.x, ps.y, ps.z, ps.yaw, ps.pitch, ps.t || 20, ps.warm ?? 60]);
-    const raw = `${out}/${ps.name}.rgba`;
-    fs.writeFileSync(raw, Buffer.from(b64, 'base64'));
-    require('child_process').execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${w}x${h}`, '-i', raw, '-frames:v', '1', `${out}/${ps.name}.png`]);
+    let a;
+    if (ps.pose !== undefined) { const q = base[ps.pose]; const dx = q[3] - q[0], dy = q[4] - q[1], dz = q[5] - q[2]; a = [q[0], q[1], q[2], Math.atan2(dx, -dz), Math.atan2(dy, Math.hypot(dx, dz))]; }
+    else a = [ps.x, ps.y, ps.z, ps.yaw, ps.pitch];
+    const b64 = await p.evaluate((a) => window.__shot(...a), [...a, ps.t ?? 30]);
+    const raw = `${out}/${ps.name}.rgba`; fs.writeFileSync(raw, Buffer.from(b64, 'base64'));
+    cp.execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${w}x${h}`, '-i', raw, '-frames:v', '1', `${out}/${ps.name}.png`]);
     fs.unlinkSync(raw);
     console.log(ps.name, (Date.now() - t1) / 1000, 's');
   }
