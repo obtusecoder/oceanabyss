@@ -641,26 +641,30 @@ fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
     let nl = shipLocal(p + n) - q;
     let vis = shipVis(p + n * 0.4);
     let deckF = smoothstep(0.55, 0.75, abs(nl.y));
-    // plank layout: decks run fore-aft split across z; walls/hull split across y
-    let pc = mix(q.y / 0.28, q.z / 0.3, deckF);
-    let row = floor(pc);
-    let pf = fract(pc);
-    let jx = fract(q.x / 5.5 + hash11(row * 0.37));
-    // footprint of a pixel on this surface (grows at grazing angles), in plank-row and butt-joint units
     let fe = foot / max(abs(dot(n, rd)), 0.15);
-    let fp = fe / 0.29; let fj = fe / 5.5;
-    let gfade = 1.0 - smoothstep(0.02, 0.07, fp);
-    var groove = sat((0.035 - min(pf, 1.0 - pf)) / max(fp, 1e-4) + 0.5);
-    groove = mix(groove, 0.07, smoothstep(0.03, 0.12, fp));
-    var butt = sat((0.004 - min(jx, 1.0 - jx)) / max(fj, 1e-5) + 0.5);
-    butt = mix(butt, 0.008, smoothstep(0.004, 0.015, fj));
-    let grain = nzl(vec3f(q.x * 0.6, pc * 7.0, row * 3.1), max(log2(foot * 28.0), 0.0)).r;
-    let tone = mix(0.75 + 0.5 * hash11(row * 1.7 + floor(q.x / 5.5 + hash11(row * 0.37)) * 0.61), 1.0, smoothstep(0.15, 0.5, fp));
     let outer = smoothstep(0.45, 0.85, vis) * (1.0 - deckF) * smoothstep(0.35, 0.75, abs(nl.z));
-    alb = mix(vec3f(0.15, 0.115, 0.085), vec3f(0.055, 0.047, 0.04), outer) * tone * (0.75 + 0.5 * grain);
-    alb *= 1.0 - 0.55 * max(groove, butt);
-    let gdir = mix(normalize(vec3f(0.0, 1.0, 0.0) - n * n.y + 1e-4), normalize(cross(n, vec3f(1.0, 0.0, 0.0)) + 1e-4), deckF);
-    nn = nrmz(nn + gdir * (smoothstep(0.0, 0.07, pf) - smoothstep(0.93, 1.0, pf)) * 0.0 + gdir * (smoothstep(0.035 + fp, 0.0, pf) - smoothstep(0.965 - fp, 1.0, pf)) * 0.35 * gfade, n);
+    let wbase = mix(vec3f(0.15, 0.115, 0.085), vec3f(0.1, 0.082, 0.066), outer);
+    var bump = 0.0;
+    alb = vec3f(0.0);
+    for (var o = 0; o < 2; o++) {
+      let wgt = select(1.0 - deckF, deckF, o == 1);
+      if (wgt < 0.001) { continue; }
+      let pw = select(0.28, 0.3, o == 1);
+      let pc = select(q.y, q.z, o == 1) / pw;
+      let row = floor(pc); let pf = fract(pc);
+      let jx = fract(q.x / 5.5 + hash11(row * 0.37 + f32(o) * 5.0));
+      let fp = fe / pw; let fj = fe / 5.5;
+      var groove = sat((0.035 - min(pf, 1.0 - pf)) / max(fp, 1e-4) + 0.5);
+      groove = mix(groove, 0.07, smoothstep(0.03, 0.12, fp));
+      var butt = sat((0.004 - min(jx, 1.0 - jx)) / max(fj, 1e-5) + 0.5);
+      butt = mix(butt, 0.008, smoothstep(0.004, 0.015, fj));
+      let grain = nzl(vec3f(q.x * 0.6, pc * 7.0, row * 3.1), max(log2(fe * 28.0), 0.0)).r;
+      let tone = mix(0.75 + 0.5 * hash11(row * 1.7 + floor(q.x / 5.5 + hash11(row * 0.37)) * 0.61), 1.0, smoothstep(0.15, 0.5, fp));
+      alb += wgt * wbase * tone * (0.75 + 0.5 * grain) * (1.0 - 0.55 * max(groove, butt));
+      bump += wgt * (smoothstep(0.035 + fp, 0.0, pf) - smoothstep(0.965 - fp, 1.0, pf)) * (1.0 - smoothstep(0.02, 0.07, fp));
+    }
+    let gdir = mix(nrmz(vec3f(0.0, 1.0, 0.0) - n * n.y, vec3f(1.0, 0.0, 0.0)), nrmz(cross(n, vec3f(1.0, 0.0, 0.0)), vec3f(0.0, 0.0, 1.0)), deckF);
+    nn = nrmz(nn + gdir * bump * 0.35, n);
     // marine growth where light reaches; silt settles on up-facing wood
     let grow = smoothstep(0.15, 0.7, vis);
     alb = mix(alb, vec3f(0.06, 0.09, 0.06) * (0.7 + 0.6 * b.r), smoothstep(0.45, 0.75, a.g + n.y * 0.2) * grow * 0.45);
@@ -738,7 +742,7 @@ fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
     let p = ro + rd * t;
     let r = mapS(p);
     if (r.x < 0.0009 * t + 0.003) { hit = true; m = r.y; break; }
-    t += select(r.x * 0.82, r.x * 0.97, r.x > 3.0);
+    t += select(r.x * select(0.82, 0.6, r.y > 1.5 && r.y < 2.5), r.x * 0.97, r.x > 3.0);
     if (t > tEnd) { break; }
   }
   var o: FO;

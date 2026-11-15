@@ -197,7 +197,7 @@ fn shadowN(p: vec3f, n: vec3f) -> f32 {
     let o = 0.6 / 2048.0; var s = 0.0;
     for (var k = 0; k < 4; k++) {
       let d = vec2f(select(-o, o, (k & 1) == 1), select(-o, o, k > 1));
-      s += smoothstep(-0.35, 0.02, l0.z - textureSampleLevel(shadow2T, smpC, u2 + d, 0.0).r);
+      s += smoothstep(-0.5, -0.15, l0.z - textureSampleLevel(shadow2T, smpC, u2 + d, 0.0).r);
     }
     s2 = s * 0.25;
     if (e2 < 0.44) { return s2; }
@@ -207,7 +207,7 @@ fn shadowN(p: vec3f, n: vec3f) -> f32 {
   var s = 0.0;
   for (var k = 0; k < 4; k++) {
     let d = vec2f(select(-o, o, (k & 1) == 1), select(-o, o, k > 1));
-    s += smoothstep(-3.0, 0.4, l.z - textureSampleLevel(shadowT, smpC, l.xy + d, 0.0).r);
+    s += smoothstep(-3.0, -0.6, l.z - textureSampleLevel(shadowT, smpC, l.xy + d, 0.0).r);
   }
   return mix(s2, s * 0.25, smoothstep(0.44, 0.5, e2));
 }
@@ -216,8 +216,8 @@ fn shadowV(p: vec3f) -> f32 {
   let l = lightUV(p);
   let lc = lightUV(SHIP_C + vec3f(0.0, 4.0, 0.0));
   let u2 = (l.xy - lc.xy) * (SHE / SH2) + 0.5;
-  if (max(abs(u2.x - 0.5), abs(u2.y - 0.5)) < 0.5) { return smoothstep(-0.5, 0.0, l.z - textureSampleLevel(shadow2T, smpC, u2, 0.0).r); }
-  return smoothstep(-2.2, 0.2, l.z - textureSampleLevel(shadowT, smpC, l.xy, 0.0).r);
+  if (max(abs(u2.x - 0.5), abs(u2.y - 0.5)) < 0.5) { return smoothstep(-0.6, -0.15, l.z - textureSampleLevel(shadow2T, smpC, u2, 0.0).r); }
+  return smoothstep(-2.6, -0.6, l.z - textureSampleLevel(shadowT, smpC, l.xy, 0.0).r);
 }
 
 // ---------- caustics ----------
@@ -275,12 +275,20 @@ fn softShadow(p: vec3f, n: vec3f) -> f32 {
   let dc = length(p - u.cam.xyz);
   let far = shadowN(p, n);
   if (dc > 55.0) { return far; }
-  let o = p + n * 0.12;
-  var res = 1.0; var t = 0.3;
-  for (var i = 0; i < 40; i++) {
-    let h = mapD(o + LDIR * t);
-    res = min(res, 6.0 * h / t);
-    t += clamp(h * 0.9, 0.04, 3.0);
+  let o = p + n * 0.15;
+  var res = 1.0; var t = 0.35;
+  var hp = 1e10;
+  for (var i = 0; i < 56; i++) {
+    let h = mapD(o + LDIR * t) + 0.04;     // bias: surface roughness under ~4 cm doesn't cast shadows
+    // closest approach between consecutive samples (smooth penumbrae without step banding);
+    // only valid while the two distance spheres intersect (h < 2 hp), otherwise use h itself
+    let y0 = h * h / (2.0 * hp);
+    let ok = y0 < h;
+    let y = select(0.0, y0, ok);
+    let dd = select(h, sqrt(max(h * h - y * y, 0.0)), ok);
+    res = min(res, 7.0 * dd / max(t - y, 1e-3));
+    hp = h;
+    t += clamp(h * 0.85, 0.04, 1.2);
     if (res < 0.002 || t > 45.0) { break; }
   }
   res = smoothstep(0.0, 1.0, sat(res));

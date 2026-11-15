@@ -45,7 +45,7 @@ fn worley(p: vec3f) -> vec2f {
 }
 
 // ===== galleon =====
-const SDIM = vec3u(512u, 304u, 160u);
+const SDIM = vec3u(640u, 384u, 208u);
 fn hb(x: f32, y: f32) -> f32 { // half beam of the hull at station x, height y
   let t = x / 28.0;
   var plan = 6.4 * (1.0 - pow(sat(t), 1.8));
@@ -264,7 +264,7 @@ fn shipSDF(q: vec3f) -> f32 {
 // coarse ship distance field for camera collision (0.25 m)
 @group(1) @binding(0) var<storage, read_write> colOut: array<f32>;
 @compute @workgroup_size(4, 4, 4) fn bakeCol(@builtin(global_invocation_id) id: vec3u) {
-  let dim = SDIM / 2u;
+  let dim = vec3u(256u, 152u, 80u);
   if (any(id >= dim)) { return; }
   colOut[id.x + id.y * dim.x + id.z * dim.x * dim.y] = textureSampleLevel(shipT, smpC, (vec3f(id) + 0.5) / vec3f(dim), 0.0).r;
 }
@@ -394,17 +394,32 @@ struct PlaceP { cls: u32, slots: u32, ntiles: u32, seed: u32, t: array<vec4i, 24
 @group(1) @binding(0) var<storage, read_write> props: array<Prop>;
 @group(1) @binding(1) var<uniform> pp: PlaceP;
 
+// exact scene distance for placement: terrain evaluated from the world function (not the streamed
+// volume, which may not cover this tile yet), plus set pieces
+fn mapX(p: vec3f) -> f32 {
+  var d = terrainField(p, worldH(p.xz)) * 0.7;
+  let qs = p - SHIP_C - vec3f(0.0, 11.0, 0.0);
+  if (dot(qs, qs) < 42.0 * 42.0) { d = min(d, sdShipL(shipLocal(p))); }
+  let qf = p - FLUKE_C - vec3f(0.0, 11.0, 0.0);
+  if (dot(qf, qf) < 24.0 * 24.0) { d = min(d, sdFluke(p).x); }
+  for (var i = 0u; i < 6u; i++) {
+    let c = mon.m[i];
+    let q0 = p - vec3f(c.x, c.y + MONR[i].y, c.z);
+    if (dot(q0, q0) < MONR[i].x * MONR[i].x) { let q1 = p - c.xyz; let rq = rot2(c.w) * q1.xz; d = min(d, sdMonument(i, vec3f(rq.x, q1.y, rq.y), p)); }
+  }
+  return d;
+}
 fn gradD(p: vec3f) -> vec3f {
-  let e = 0.15;
-  return normalize(vec3f(mapD(p + vec3f(e, 0, 0)) - mapD(p - vec3f(e, 0, 0)), mapD(p + vec3f(0, e, 0)) - mapD(p - vec3f(0, e, 0)), mapD(p + vec3f(0, 0, e)) - mapD(p - vec3f(0, 0, e))));
+  let e = 0.2;
+  return nrmz(vec3f(mapX(p + vec3f(e, 0, 0)) - mapX(p - vec3f(e, 0, 0)), mapX(p + vec3f(0, e, 0)) - mapX(p - vec3f(0, e, 0)), mapX(p + vec3f(0, 0, e)) - mapX(p - vec3f(0, 0, e))), vec3f(0.0, 1.0, 0.0));
 }
 fn groundBelow(x: f32, z: f32, y0: f32) -> vec4f {
   var p = vec3f(x, y0, z);
-  if (mapD(p) < 0.3) { return vec4f(0.0, 0.0, 0.0, -1.0); }
+  if (mapX(p) < 0.3) { return vec4f(0.0, 0.0, 0.0, -1.0); }
   for (var i = 0; i < 200; i++) {
-    let d = mapD(p);
-    if (d < 0.04) { return vec4f(p, 1.0); }
-    p.y -= max(d * 0.8, 0.03);
+    let d = mapX(p);
+    if (d < 0.03) { return vec4f(p, 1.0); }
+    p.y -= max(d * 0.85, 0.02);
     if (p.y < VY0 + 2.0) { break; }
   }
   return vec4f(0.0, 0.0, 0.0, -1.0);
@@ -449,7 +464,7 @@ fn groundBelow(x: f32, z: f32, y0: f32) -> vec4f {
     if (pp.cls == 0u) {
       var q = g.xyz + vec3f(0.0, 2.0, 0.0);
       var top = -3.0;
-      for (var j = 0; j < 64; j++) { let d = mapD(q); if (d < 0.4) { top = q.y; break; } q.y += max(d, 0.3); if (q.y > -3.0) { break; } }
+      for (var j = 0; j < 64; j++) { let d = mapX(q); if (d < 0.4) { top = q.y; break; } q.y += max(d, 0.3); if (q.y > -3.0) { break; } }
       s = min(select(mix(13.0, 40.0, pow(r4, 0.7)), 60.0, r4 > 0.5), top - g.y - 1.5);
       if (s < 6.0) { continue; }
     } else if (pp.cls == 1u) { s = mix(0.6, 1.5, r4); }

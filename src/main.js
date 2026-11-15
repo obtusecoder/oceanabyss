@@ -47,9 +47,9 @@
   const sdfT = tex({ size: [VN, VNY, VN], dimension: '3d', format: 'r32float', usage: TU.STORAGE_BINDING | TU.TEXTURE_BINDING });
   const shadowTs = [0, 1].map(() => tex({ size: [1024, 1024], format: 'rgba16float', usage: TU.STORAGE_BINDING | TU.TEXTURE_BINDING }));
   const causT = tex({ size: [512, 512], format: 'rgba8unorm', mipLevelCount: 10, usage: TU.STORAGE_BINDING | TU.TEXTURE_BINDING });
-  const SHD = [512, 304, 160];
+  const SHD = [640, 384, 208];
   const shipT = tex({ size: SHD, dimension: '3d', format: 'r16float', usage: TU.COPY_DST | TU.TEXTURE_BINDING });
-  const shipA = tex({ size: [128, 76, 40], dimension: '3d', format: 'rgba8unorm', usage: TU.STORAGE_BINDING | TU.TEXTURE_BINDING });
+  const shipA = tex({ size: [160, 96, 52], dimension: '3d', format: 'rgba8unorm', usage: TU.STORAGE_BINDING | TU.TEXTURE_BINDING });
   const shadow2T = tex({ size: [2048, 2048], format: 'rgba16float', usage: TU.STORAGE_BINDING | TU.TEXTURE_BINDING });
   const nV = noiseT.createView(), sdfV = sdfT.createView(), shVs = shadowTs.map((t) => t.createView()), cauV = causT.createView();
   const spV = shipT.createView(), saV = shipA.createView(), sh2V = shadow2T.createView();
@@ -111,11 +111,11 @@
   const colN = 256 * 152 * 80;
   const colB = buf(colN * 4, GU.STORAGE | GU.COPY_SRC), colR = buf(colN * 4, GU.MAP_READ | GU.COPY_DST);
   submit((e) => {
-    pass(e, pShip, [g0, BG(L_MAP, { 0: shipB })], 64, 76, 40);
+    pass(e, pShip, [g0, BG(L_MAP, { 0: shipB })], 80, 96, 52);
     e.copyBufferToTexture({ buffer: shipB, bytesPerRow: SHD[0] * 2, rowsPerImage: SHD[1] }, { texture: shipT }, SHD);
   });
   submit((e) => {
-    pass(e, pShipA, [BG(pShipA.getBindGroupLayout(0), { 6: smpC, 7: spV }), BG(pShipA.getBindGroupLayout(1), { 0: saV })], 32, 19, 10);
+    pass(e, pShipA, [BG(pShipA.getBindGroupLayout(0), { 6: smpC, 7: spV }), BG(pShipA.getBindGroupLayout(1), { 0: saV })], 40, 24, 13);
     pass(e, pCol, [g0, BG(L_MAP, { 0: colB })], 64, 38, 20);
     e.copyBufferToBuffer(colB, 0, colR, 0, colN * 4);
   });
