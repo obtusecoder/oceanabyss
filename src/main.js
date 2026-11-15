@@ -153,7 +153,7 @@
   const ind2B = buf(16, GU.INDIRECT | GU.COPY_DST), ind3B = buf(16, GU.INDIRECT | GU.COPY_DST);
   const indTpl = buf(IND_STRIDE * NIND, GU.COPY_SRC | GU.COPY_DST);
   // vertex counts: 0 stalk,1 frond,2 tuft,3 sponge,4 coral,5 fish ; ind2 = blades
-  const VC = [36 * 5 * 6, 9 * 7 * 6, 6 * 3 * 6, 12 * 16 * 6, 10 * 6 * 3 * 6, 8 * 6 * 6 + 6, 0];
+  const VC = [48 * 5 * 6, 9 * 7 * 6, 6 * 3 * 6, 12 * 16 * 6, 10 * 6 * 3 * 6, 8 * 6 * 6 + 6, 0];
   { const t = new Uint32Array(IND_STRIDE * NIND / 4); VC.forEach((v, i) => { t[i * 64] = v; }); dev.queue.writeBuffer(indTpl, 0, t); dev.queue.writeBuffer(ind2B, 0, new Uint32Array([36 * 6 * 12, 0, 0, 0])); dev.queue.writeBuffer(ind3B, 0, new Uint32Array([36 * 6, 0, 0, 0])); }
   const fvis = buf(NFISH * 4, GU.STORAGE);
   const gFish = BG(L_CS3, { 0: fishB, 1: fvis, 2: { buffer: indB, offset: 5 * IND_STRIDE, size: 16 } });

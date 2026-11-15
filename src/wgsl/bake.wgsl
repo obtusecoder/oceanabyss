@@ -103,7 +103,7 @@ fn shipSDF(q: vec3f) -> f32 {
     let lx = rep(q.x + 9.5, 3.5, 0.0, 6.0);
     let hbx = hb(q.x - lx, -1.4);
     var lq = vec3f(lx, q.y + 1.42, az - hbx - 0.1);
-    let r2 = rot2(0.5) * lq.zy; lq = vec3f(lq.x, r2.y, r2.x);
+    let r2 = rot2(1.35) * lq.zy; lq = vec3f(lq.x, r2.y, r2.x);
     d = min(d, sdBox(lq - vec3f(0.0, 0.0, 0.42), vec3f(0.5, 0.05, 0.42)));
     d = min(d, bx(q, vec3f(-29.3, 0.35, -4.3), vec3f(-27.8, 0.6, 4.3)));
     d = min(d, sdBox(vec3f(q.x + 29.2, q.y - 1.05, rep(q.z, 0.6, -7.0, 7.0)), vec3f(0.08, 0.5, 0.08)));
@@ -160,9 +160,9 @@ fn shipSDF(q: vec3f) -> f32 {
   // ---- stairs to quarterdeck and forecastle (both sides)
   {
     let sx = clamp((-8.6 - q.x) / 3.4, 0.0, 1.0);
-    let st = max(bx(vec3f(q.x, q.y, az), vec3f(-12.0, 0.0, 3.3), vec3f(-8.6, 3.2, 5.0)), q.y - (floor(sx * 8.0) + 1.0) * 0.4);
+    let st = max(bx(vec3f(q.x, q.y, az), vec3f(-12.0, 0.0, 3.3), vec3f(-8.6, 3.2, 4.4)), q.y - (floor(sx * 8.0) + 1.0) * 0.4);
     let fx = clamp((q.x - 10.8) / 3.2, 0.0, 1.0);
-    let ft = max(bx(vec3f(q.x, q.y, az), vec3f(10.8, 0.0, 3.3), vec3f(14.0, 2.8, 4.8)), q.y - (floor(fx * 7.0) + 1.0) * 0.4);
+    let ft = max(bx(vec3f(q.x, q.y, az), vec3f(10.8, 0.0, 2.6), vec3f(14.0, 2.8, 3.7)), q.y - (floor(fx * 7.0) + 1.0) * 0.4);
     d = min(d, max(min(st, ft), ho));
   }
   // balustrades at castle breaks, taffrail lanterns

@@ -30,7 +30,7 @@ fn finish(wp: vec3f, nIn: vec3f, alb: vec3f, ao: f32, trans: f32, emis: vec3f, s
 }
 
 // ================= kelp =================
-const KSEG = 36u; const KSIDE = 5u; const KNB = 36u; const KBS = 6u;
+const KSEG = 48u; const KSIDE = 5u; const KNB = 36u; const KBS = 6u;
 fn kelpPt(base: vec3f, h: f32, H: f32, seed: f32) -> vec3f {
   let t = u.cam.w;
   let k = h / H; let k2 = k * k;
@@ -41,8 +41,8 @@ fn kelpPt(base: vec3f, h: f32, H: f32, seed: f32) -> vec3f {
   let sc = sin(h * 0.11 + seed * 6.0 + t * 0.2) * 2.8 * sqrt(k);
   let o = vec3f(cd.x * (a + lean) - cd.y * (b + sc), -0.012 * (a * a + b * b + lean * lean) * 0.5, cd.y * (a + lean) + cd.x * (b + sc));
   var p = base + vec3f(0.0, h, 0.0) + o;
-  let over = max(h - (H - 7.0), 0.0) * smoothstep(28.0, 36.0, H);
-  p += vec3f(cd.x, 0.0, cd.y) * over * 1.25 - vec3f(0.0, over * over * 0.06, 0.0);
+  let ox = max(h - (H - 10.0), 0.0); let over = ox * ox / 14.0 * smoothstep(28.0, 36.0, H);
+  p += vec3f(cd.x, 0.0, cd.y) * over * 1.4 - vec3f(0.0, over * over * 0.04, 0.0);
   let v = p.xz - u.cam.xz; let dv = length(v);
   let push = max(2.4 - dv, 0.0) * smoothstep(4.0, 1.0, abs(p.y - u.cam.y));
   p += vec3f(v.x, 0.0, v.y) / max(dv, 1e-3) * push;
@@ -611,7 +611,7 @@ fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
     alb = mix(rock, sand, flatv * low);
     let cor = smoothstep(0.48, 0.8, nzl(p * 0.07 + 3.0, l1).g) * (1.0 - flatv * low);
     alb = mix(alb, vec3f(0.42, 0.2, 0.3) * (0.8 + 0.4 * b.g), cor * 0.6);
-    let alg = smoothstep(0.35, 0.8, n.y) * smoothstep(0.42, 0.76, nzl(p * 0.09 + 9.0, l1).r) * (1.0 - low * flatv);
+    let alg = smoothstep(0.35, 0.8, n.y) * smoothstep(0.42, 0.76, nzl(p * 0.09 + 9.0, l1).r) * (1.0 - low * flatv) * 0.6;
     alb = mix(alb, vec3f(0.11, 0.22, 0.07) * (0.8 + 0.4 * b.r), alg * 0.75);
     let mo = mossMask(p) * smoothstep(0.45, 0.8, n.y);
     alb = mix(alb, vec3f(0.5, 0.07, 0.2) * (0.6 + 0.7 * b.g * b.r), mo * 0.85);
