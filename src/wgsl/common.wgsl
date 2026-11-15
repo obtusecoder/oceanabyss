@@ -92,8 +92,9 @@ fn sdFluke(p: vec3f) -> vec2f {
   // tail stock rising and arching back (along +z), laterally compressed with a dorsal keel
   let s = sat((q.y - 1.5) / 13.0);
   let cz = -1.0 + 4.0 * s * s;
-  let rr = mix(2.0, 0.7, s);
-  var stem = length(vec2f(q.x * 1.15, (q.z - cz) * 1.35)) - rr;
+  let rr = mix(2.0, 0.75, smoothstep(0.0, 0.8, s));
+  let wide = 1.0 + 2.6 * smoothstep(0.72, 1.0, s) * smoothstep(0.72, 1.0, s);
+  var stem = length(vec2f(q.x / (1.15 * wide) * 1.32, (q.z - cz) * 1.35)) - rr;
   stem = smin(stem, length(vec2f(q.x * 2.6, q.z - cz + rr * 0.75)) - rr * 0.55, 0.3);   // keel ridge
   d = smin(d, max(stem, max(1.5 - q.y, q.y - 15.0)), 0.5);
   // fluke: two long swept lobes with a sharp trailing edge and a median notch
@@ -102,13 +103,13 @@ fn sdFluke(p: vec3f) -> vec2f {
   f.y -= 0.09 * f.x * f.x;
   let ax = abs(f.x);
   let sweep = f.z + 0.075 * ax * ax - 0.15 * ax;
-  let l = length(vec2f(ax - 5.4, sweep * 1.7) / vec2f(6.0, 2.2)) - 1.0;
+  let l = length(vec2f(ax - 5.2, sweep * 1.45) / vec2f(6.2, 2.6)) - 1.0;
   let notch = length(vec2f(f.x * 1.4, sweep + 2.25)) - 1.05;
   let fl2 = max(l * 2.0, -notch);
   let chord = sat((sweep + 2.2) / 4.0);                 // 0 at trailing edge -> 1 at leading edge
   let th = (0.62 * (1.0 - sat(ax / 11.0)) + 0.1) * (0.25 + 0.75 * smoothstep(0.0, 0.55, chord));
   let fluke = max(fl2, abs(f.y) - th);
-  d = smin(d, fluke, 0.6);
+  d = smin(d, fluke, 1.2);
   // chiselled facets along the stock
   d += 0.025 * sin(q.y * 4.0 + q.x * 0.5) * smoothstep(3.0, 4.5, q.y) * (1.0 - smoothstep(12.5, 14.0, q.y));
   return vec2f(d * 1.4, 3.0);
@@ -269,8 +270,8 @@ fn torchAt(p: vec3f) -> vec3f {
   let tv = p - torchPos(); let d2 = dot(tv, tv); let d = sqrt(d2);
   let ca = dot(tv / max(d, 1e-3), normalize(u.fwd.xyz + u.up.xyz * 0.03 - u.right.xyz * 0.015));
   let cone = smoothstep(0.86, 0.985, ca) * 0.85 + smoothstep(0.6, 0.9, ca) * 0.15;
-  let dark = 1.0 - 0.75 * shipVis(u.cam.xyz) * smoothstep(-70.0, -15.0, u.cam.y);
-  return vec3f(1.0, 0.93, 0.8) * (u.misc.w * 18.0 * dark * cone / (1.0 + d2)) * exp(-SIG * 2.0 * d);
+  let dark = 1.0 - 0.75 * smoothstep(0.5, 0.95, shipVis(u.cam.xyz)) * smoothstep(-70.0, -15.0, u.cam.y);
+  return vec3f(1.0, 0.93, 0.8) * (u.misc.w * 36.0 * dark * dark * cone / (1.0 + d2)) * exp(-SIG * 2.0 * d);
 }
 fn torch(p: vec3f, n: vec3f) -> vec3f {
   if (u.misc.w <= 0.0) { return vec3f(0.0); }
@@ -301,7 +302,7 @@ fn irid(x: f32) -> vec3f { return 0.5 + 0.5 * cos(6.2832 * (x + vec3f(0.0, 0.33,
 fn mossMask(p: vec3f) -> f32 {
   let a = nz(vec3f(p.xz * 0.028, 2.0)).r;
   let b = nz(vec3f(p.xz * 0.11, 5.0)).g;
-  return smoothstep(0.56, 0.66, a + (b - 0.5) * 0.25);
+  return smoothstep(0.5, 0.75, a + (b - 0.5) * 0.25);
 }
 fn kelpZone(p: vec3f) -> f32 {
   let a = 1.0 - smoothstep(60.0, 95.0, length(p.xz - vec2f(-12.0, 8.0)));

@@ -58,7 +58,7 @@ fn kelpPt(base: vec3f, h: f32, H: f32, seed: f32) -> vec3f {
   let B = normalize(cross(T, vec3f(0.0, 0.0, 1.0))); let N2 = cross(B, T);
   let nr = B * cos(ang) + N2 * sin(ang);
   let thk = mix(0.7, 1.4, fract(seed * 91.7));
-  let r = max((0.045 * (1.0 - 0.5 * h / H) + 0.03) * thk * (1.0 - smoothstep(0.93, 1.0, h / H) * 0.85), length(p0 - u.cam.xyz) * u.misc.z * 0.6);
+  let r = max((0.06 * (1.0 - 0.5 * h / H) + 0.04) * thk * (1.0 - smoothstep(0.93, 1.0, h / H) * 0.85), length(p0 - u.cam.xyz) * u.misc.z * 0.6);
   var o: VO;
   o.wp = p0 + nr * r; o.pos = clip(o.wp); o.n = nr; o.uv = vec2f(ang, h); o.k = vec4f(seed, 0.0, H, 0.0);
   return o;
@@ -134,7 +134,7 @@ fn kelpPt(base: vec3f, h: f32, H: f32, seed: f32) -> vec3f {
     let rd = (i.wp - u.cam.xyz) / dist;
     emis += vec3f(0.5, 0.42, 0.14) * sunAt(i.wp.y) * shadowV(i.wp) * pow(max(dot(rd, LDIR), 0.0), 4.0) * 0.03;
   }
-  return finish(i.wp, i.n, alb, ao, trans, emis, select(0.0, 0.25, blade));
+  return finish(i.wp, i.n, alb, ao, trans, emis, select(0.0, 0.05, blade));
 }
 
 // ================= blade clumps (iridescent fronds, magenta tufts) =================
@@ -173,15 +173,15 @@ fn clump(vi: u32, ii: u32, nseg: u32, kind: u32) -> VO {
   if (i.k.z < 0.5) {
     let vd = normalize(u.cam.xyz - i.wp);
     let cv = abs(dot(normalize(i.n), vd));
-    let base = mix(vec3f(0.34, 0.1, 0.34), vec3f(0.6, 0.16, 0.3), hash11(i.k.x * 5.1));
+    let base = mix(vec3f(0.3, 0.14, 0.28), vec3f(0.5, 0.2, 0.28), hash11(i.k.x * 5.1));
     let film = irid(cv * 1.3 + i.k.y * 0.5 + s * 0.35 + 0.55);
-    alb = mix(base, film * vec3f(0.9, 0.6, 1.0), 0.22 * (1.0 - cv * 0.5));
+    alb = mix(base, film * vec3f(0.9, 0.6, 1.0) * 0.6, 0.12 * (1.0 - cv * 0.5));
     alb *= mix(0.6, 1.0, smoothstep(0.0, 0.5, abs(e)));     // dark midrib
     emis = film * vec3f(1.0, 0.4, 0.9) * pow(1.0 - cv, 3.0) * 0.05 * exp(i.wp.y * 0.015);
     spec = 0.5;
   } else {
     let fv = irid(abs(dot(normalize(i.n), normalize(u.cam.xyz - i.wp))) * 0.6 + i.k.y * 0.3 + 0.9);
-    alb = mix(vec3f(0.4, 0.03, 0.12), vec3f(0.8, 0.12, 0.3), s) * mix(0.8, 1.15, i.k.y);
+    alb = mix(vec3f(0.45, 0.06, 0.06), vec3f(0.85, 0.2, 0.16), s) * mix(0.8, 1.15, i.k.y);
     alb = mix(alb, alb * fv * 1.6, 0.12);
     emis = vec3f(0.0);
   }
@@ -443,12 +443,12 @@ fn ropeEnds(i: u32) -> array<vec4f, 2> {
   let ang = (f32(sd) + c.x) / f32(RSIDE) * 6.2832;
   let t = u.cam.w;
   let sw = sin(t * 0.6 + f32(ii) * 1.7 + s * 3.0) * 0.06 * e[0].w;
-  let l0 = mix(e[0].xyz, e[1].xyz, s) - vec3f(0.0, 4.0 * e[0].w * s * (1.0 - s), sw);
-  let l1 = mix(e[0].xyz, e[1].xyz, s + 0.01) - vec3f(0.0, 4.0 * e[0].w * (s + 0.01) * (0.99 - s), sw);
+  let l0 = mix(e[0].xyz, e[1].xyz, s) - vec3f(0.0, 6.0 * e[0].w * s * (1.0 - s) + 0.25 * s * (1.0 - s), sw);
+  let l1 = mix(e[0].xyz, e[1].xyz, s + 0.01) - vec3f(0.0, (6.0 * e[0].w + 0.25) * (s + 0.01) * (0.99 - s), sw);
   let p0 = shipWorld(l0); let tg = normalize(shipWorld(l1) - p0);
   let bx = normalize(cross(tg, vec3f(0.31, 0.9, 0.3))); let bz = cross(tg, bx);
   let nr = bx * cos(ang) + bz * sin(ang);
-  let r = max(e[1].w, length(p0 - u.cam.xyz) * u.misc.z * 0.55);
+  let r = max(e[1].w * 0.7, length(p0 - u.cam.xyz) * u.misc.z * 0.5);
   var o: VO;
   o.wp = p0 + nr * r; o.pos = clip(o.wp); o.n = nr; o.uv = vec2f(s, ang); o.k = vec4f(f32(ii), 0.0, 0.0, 0.0);
   return o;
@@ -472,7 +472,7 @@ struct BO { @builtin(position) pos: vec4f, @location(0) wp: vec3f, @location(1) 
   let ang = hash11(seed * 3.1 + f32(b) * 0.917) * 6.2832;
   let od = vec3f(cos(ang), 0.0, sin(ang));
   let att = kelpPt(base, hb, H, seed) + normalize(od * 0.8 + vec3f(0.0, 0.6, 0.0)) * 0.1;
-  let r = 0.05 * mix(0.8, 1.3, hs);
+  let r = 0.04 * mix(0.8, 1.3, hs);
   let dist = vdist(att);
   let sz = max(r, dist * u.misc.z * 0.8);
   let cc = c * 2.0 - 1.0;
@@ -487,10 +487,10 @@ struct BF { @location(0) c: vec4f, @builtin(sample_mask) m: u32, };
   let d2 = dot(i.uv, i.uv);
   var o: BF;
   let cov = sat((1.0 - sqrt(d2)) / max(fwidth(sqrt(d2)), 1e-3) + 0.5);
-  o.m = (1u << u32(round(cov * 4.0))) - 1u;
+  o.m = (1u << u32(round(cov * 4.0 * sat(i.c.x * i.c.x * 4.0)))) - 1u;
   let n = normalize(u.right.xyz * i.uv.x + u.up.xyz * i.uv.y - u.fwd.xyz * sqrt(max(1.0 - d2, 0.0)));
-  let alb = vec3f(0.34, 0.24, 0.06);
-  o.c = finish(i.wp + n * 0.04, n, alb, 1.0, 0.9, vec3f(0.0), 0.5);
+  let alb = vec3f(0.17, 0.13, 0.05);
+  o.c = finish(i.wp + n * 0.04, n, alb, 1.0, 0.4, vec3f(0.0), 0.05);
   return o;
 }
 
@@ -527,10 +527,10 @@ struct SO { @location(0) c: vec4f, @builtin(sample_mask) m: u32, };
   let keep = n1 * 0.55 + n2 * 0.45 - (0.28 + 0.34 * i.uv.y * i.uv.y) + 0.12 * step(i.uv.y, 0.04);
   let a = sat(keep / max(fwidth(keep), 1e-4) + 0.5);
   let weave = 0.85 + 0.15 * nzl(vec3f(i.uv.x * 220.0, i.uv.y * 160.0, 1.0), max(log2(foot * 90.0), 0.0)).r;
-  var alb = vec3f(0.045, 0.043, 0.045) * weave * (0.7 + 0.6 * n2);
+  var alb = vec3f(0.02, 0.019, 0.02) * weave * (0.7 + 0.6 * n2);
   alb = mix(alb, vec3f(0.07, 0.12, 0.07), smoothstep(0.5, 0.75, nzl(vec3f(i.uv * 3.0, 4.0), lod).b) * 0.5);
   var o: SO;
-  o.c = finish(i.wp, i.n, alb, 1.0, 0.5, vec3f(0.0), 0.0);
+  o.c = finish(i.wp, i.n, alb, 1.0, 0.08, vec3f(0.0), 0.0);
   let cnt = u32(round(a * 4.0));
   o.m = (1u << cnt) - 1u;
   return o;
@@ -638,7 +638,8 @@ fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
     alb = mix(alb, vec3f(0.07, 0.13, 0.07) * (0.7 + 0.6 * b.r), smoothstep(0.42, 0.7, a.g + n.y * 0.15) * grow * 0.75);
     alb = mix(alb, vec3f(0.5, 0.46, 0.4), smoothstep(0.1, 0.03 + foot * 2.0, w.b) * grow * 0.55);                // barnacle clusters
     alb = mix(alb, vec3f(0.42, 0.24, 0.26), smoothstep(0.66, 0.76, nzl(p * 0.5 + 21.0, l2).r) * smoothstep(0.5, 0.9, vis) * 0.3);       // coralline crust
-    alb = mix(alb, vec3f(0.3, 0.29, 0.25) * (0.8 + 0.4 * b.g), smoothstep(0.55, 0.95, n.y) * smoothstep(0.3, 0.6, a.r + 0.25) * 0.7); // silt
+    alb = mix(alb, vec3f(0.22, 0.21, 0.18) * (0.8 + 0.4 * b.g), smoothstep(0.55, 0.95, n.y) * smoothstep(0.25, 0.6, a.r + 0.3) * 0.75); // silt
+    alb *= mix(0.6, 1.0, smoothstep(0.1, 0.6, vis));                                                // grime away from openings
   } else {
     let fine = nzl(p * 2.2, max(log2(foot * 4.0 * 2.2), 0.0)).r;
     alb = vec3f(0.5, 0.48, 0.43) * (0.82 + 0.22 * a.r + 0.12 * (fine - 0.5));
