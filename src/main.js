@@ -134,7 +134,7 @@
 
   await chk('shadow');
   // streamed placements: per 32 m tile, slots per class: kelp, fronds, tufts, sponges, coral, vents
-  const TN = 9, NT = TN * TN;
+  const TN = 11, NT = TN * TN;
   const SLOTS = [24, 14, 320, 6, 10, 1];
   const CLS = [[NT * 24, 160, 1, 1], [NT * 14, 120, 2.4, 0], [NT * 320, 62, 0.6, 0], [NT * 6, 135, 1.8, 0], [NT * 10, 135, 1.2, 0], [NT, 0, 0, 0]];
   const pPlace = CP(PL(L_PL), 'place');
@@ -216,7 +216,7 @@
   function encTiles(e) {
     const ctx = Math.floor(cam[0] / 32), ctz = Math.floor(cam[2] / 32);
     let n = 0;
-    for (let dz = -4; dz <= 4 && n < 24; dz++) for (let dx = -4; dx <= 4 && n < 24; dx++) {
+    for (let dz = -5; dz <= 5 && n < 24; dz++) for (let dx = -5; dx <= 5 && n < 24; dx++) {
       const tx = ctx + dx, tz = ctz + dz;
       const slot = (((tz % TN) + TN) % TN) * TN + (((tx % TN) + TN) % TN);
       if (tileKey[slot * 2] === tx && tileKey[slot * 2 + 1] === tz) continue;

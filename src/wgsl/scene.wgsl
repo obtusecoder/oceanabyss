@@ -152,9 +152,11 @@ fn clump(vi: u32, ii: u32, nseg: u32, kind: u32) -> VO {
   let t = u.cam.w;
   let dist = vdist(pr.p.xyz);
   var L: f32; var w: f32; var spread: f32;
-  let pw = dist * u.misc.z * 0.5;
-  if (kind == 0u) { L = S * mix(0.6, 1.6, hb); w = max(S * 0.035 * (1.0 - s * 0.6), pw); spread = mix(0.2, 0.7, hb); }
-  else { let fade = 1.0 - smoothstep(42.0, 60.0, dist); L = S * mix(0.45, 1.0, hb) * fade; w = max(S * 0.02 * (1.0 - s * 0.5), pw) * fade; spread = mix(0.1, 0.45, hb); }
+  let pw = dist * u.misc.z * 0.75;
+  var tw: f32;
+  if (kind == 0u) { L = S * mix(0.6, 1.6, hb); tw = S * 0.035 * (1.0 - s * 0.6); spread = mix(0.2, 0.7, hb); }
+  else { let fade = 1.0 - smoothstep(42.0, 60.0, dist); L = S * mix(0.45, 1.0, hb) * fade; tw = S * 0.02 * (1.0 - s * 0.5) * fade; spread = mix(0.1, 0.45, hb); }
+  w = max(tw, pw);
   let sway = sin(t * 0.9 + seed * 10.0 + hb * 3.0 - s * 1.5) * select(0.12, 0.3, kind == 1u) * s * s;
   let dir = normalize(up + od * spread);
   let p0 = pr.p.xyz - up * 0.05;
@@ -165,12 +167,13 @@ fn clump(vi: u32, ii: u32, nseg: u32, kind: u32) -> VO {
   let e = c.x * 2.0 - 1.0;
   var o: VO;
   o.wp = spine + side * (e * w) + nrm * (abs(e) * w * 0.35);
-  o.pos = clip(o.wp); o.n = nrm + side * e * 0.4; o.uv = vec2f(e, s); o.k = vec4f(seed, hb, f32(kind), S);
+  o.pos = clip(o.wp); o.n = nrm + side * e * 0.4; o.uv = vec2f(e, s); o.k = vec4f(seed, hb, f32(kind), tw / max(w, 1e-5));
   return o;
 }
 @vertex fn vsFrond(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VO { return clump(vi, ii, 7u, 0u); }
 @vertex fn vsTuft(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VO { return clump(vi, ii, 4u, 1u); }
-@fragment fn fsClump(i: VO) -> @location(0) vec4f {
+struct CF { @location(0) c: vec4f, @builtin(sample_mask) m: u32, };
+@fragment fn fsClump(i: VO) -> CF {
   let s = i.uv.y;
   let hv = hash11(i.k.x * 5.1);
   var alb: vec3f;
@@ -186,7 +189,14 @@ fn clump(vi: u32, ii: u32, nseg: u32, kind: u32) -> VO {
     alb = mix(vec3f(0.12, 0.2, 0.07), vec3f(0.26, 0.27, 0.12), s) * (0.8 + 0.4 * i.k.y);
     alb = mix(alb, vec3f(0.3, 0.27, 0.2), smoothstep(0.8, 1.0, s) * 0.5);
   }
-  return finish(i.wp, i.n, alb, mix(0.5, 1.0, s), 0.5, vec3f(0.0), 0.06);
+  var o: CF;
+  o.c = finish(i.wp, i.n, alb, mix(0.5, 1.0, s), 0.5, vec3f(0.0), 0.06);
+  // sub-pixel blades: cover a fraction of the 4 MSAA samples equal to their true width (stable, no sparkle)
+  let cnt = u32(clamp(round(i.k.w * 4.0), 1.0, 4.0));
+  let rotb = (u32(i.pos.x) + u32(i.pos.y) * 3u) & 3u;
+  let bits = (1u << cnt) - 1u;
+  o.m = ((bits << rotb) | (bits >> (4u - rotb))) & 15u;
+  return o;
 }
 
 // ================= barrel sponges =================
@@ -449,7 +459,7 @@ fn ropeEnds(i: u32) -> array<vec4f, 2> {
   let p0 = shipWorld(l0); let tg = normalize(shipWorld(l1) - p0);
   let bx = normalize(cross(tg, vec3f(0.31, 0.9, 0.3))); let bz = cross(tg, bx);
   let nr = bx * cos(ang) + bz * sin(ang);
-  let r = max(e[1].w * 0.7, length(p0 - u.cam.xyz) * u.misc.z * 0.5);
+  let r = max(e[1].w * 0.7, length(p0 - u.cam.xyz) * u.misc.z * 0.6);
   var o: VO;
   o.wp = p0 + nr * r; o.pos = clip(o.wp); o.n = nr; o.uv = vec2f(s, ang); o.k = vec4f(f32(ii), 0.0, 0.0, 0.0);
   return o;
@@ -636,16 +646,21 @@ fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
     let row = floor(pc);
     let pf = fract(pc);
     let jx = fract(q.x / 5.5 + hash11(row * 0.37));
-    let gfade = 1.0 - smoothstep(0.015, 0.07, foot);
-    let groove = (1.0 - smoothstep(0.0, 0.035, min(pf, 1.0 - pf))) * gfade;
-    let butt = (1.0 - smoothstep(0.0, 0.004, min(jx, 1.0 - jx))) * gfade;
+    // footprint of a pixel on this surface (grows at grazing angles), in plank-row and butt-joint units
+    let fe = foot / max(abs(dot(n, rd)), 0.15);
+    let fp = fe / 0.29; let fj = fe / 5.5;
+    let gfade = 1.0 - smoothstep(0.02, 0.07, fp);
+    var groove = sat((0.035 - min(pf, 1.0 - pf)) / max(fp, 1e-4) + 0.5);
+    groove = mix(groove, 0.07, smoothstep(0.03, 0.12, fp));
+    var butt = sat((0.004 - min(jx, 1.0 - jx)) / max(fj, 1e-5) + 0.5);
+    butt = mix(butt, 0.008, smoothstep(0.004, 0.015, fj));
     let grain = nzl(vec3f(q.x * 0.6, pc * 7.0, row * 3.1), max(log2(foot * 28.0), 0.0)).r;
-    let tone = 0.75 + 0.5 * hash11(row * 1.7 + floor(q.x / 5.5 + hash11(row * 0.37)) * 0.61);
+    let tone = mix(0.75 + 0.5 * hash11(row * 1.7 + floor(q.x / 5.5 + hash11(row * 0.37)) * 0.61), 1.0, smoothstep(0.15, 0.5, fp));
     let outer = smoothstep(0.45, 0.85, vis) * (1.0 - deckF) * smoothstep(0.35, 0.75, abs(nl.z));
     alb = mix(vec3f(0.15, 0.115, 0.085), vec3f(0.055, 0.047, 0.04), outer) * tone * (0.75 + 0.5 * grain);
     alb *= 1.0 - 0.55 * max(groove, butt);
     let gdir = mix(normalize(vec3f(0.0, 1.0, 0.0) - n * n.y + 1e-4), normalize(cross(n, vec3f(1.0, 0.0, 0.0)) + 1e-4), deckF);
-    nn = nrmz(nn + gdir * (smoothstep(0.0, 0.07, pf) - smoothstep(0.93, 1.0, pf)) * 0.0 + gdir * (step(pf, 0.035) - step(0.965, pf)) * 0.35 * gfade, n);
+    nn = nrmz(nn + gdir * (smoothstep(0.0, 0.07, pf) - smoothstep(0.93, 1.0, pf)) * 0.0 + gdir * (smoothstep(0.035 + fp, 0.0, pf) - smoothstep(0.965 - fp, 1.0, pf)) * 0.35 * gfade, n);
     // marine growth where light reaches; silt settles on up-facing wood
     let grow = smoothstep(0.15, 0.7, vis);
     alb = mix(alb, vec3f(0.06, 0.09, 0.06) * (0.7 + 0.6 * b.r), smoothstep(0.45, 0.75, a.g + n.y * 0.2) * grow * 0.45);

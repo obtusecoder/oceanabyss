@@ -389,7 +389,7 @@ fn shadowRayFrom(o0: vec3f, shipOnly: bool) -> f32 {
 
 // ===== placement: 32 m tiles streamed around the camera =====
 struct Prop { p: vec4f, n: vec4f, };
-const TILE = 32.0; const TN = 9u;
+const TILE = 32.0; const TN = 11u;
 struct PlaceP { cls: u32, slots: u32, ntiles: u32, seed: u32, t: array<vec4i, 24>, };   // t: tile x, tile z
 @group(1) @binding(0) var<storage, read_write> props: array<Prop>;
 @group(1) @binding(1) var<uniform> pp: PlaceP;

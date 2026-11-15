@@ -149,7 +149,9 @@ fn detail(p: vec3f) -> f32 {
 fn mapT(p: vec3f) -> f32 {
   let d = sdfTex(p);
   if (d > 3.0) { return d; }
-  return d + detail(p);
+  let df = 1.0 - smoothstep(22.0, 55.0, distance(p, u.cam.xyz));
+  if (df <= 0.0) { return d; }
+  return d + detail(p) * df;
 }
 // full scene map: x = distance, y = material (1 rock, 2 ship, 3 fluke)
 fn mapS(p: vec3f) -> vec2f {
@@ -258,7 +260,9 @@ fn applyFog(col: vec3f, ro: vec3f, rd: vec3f, t: f32) -> vec3f {
   let T = exp(-SIG * t * (1.0 + max(-ym - 30.0, 0.0) * 0.012));
   // inside the wreck the water column is unlit: suppress near-field inscatter
   let fm = mix(max(shipVis(ro), 0.04), 1.0, sat(t / 30.0));
-  return col * T + fogCol(ym, rd) * (1.0 - T) * fm;
+  let edge = min(winExit(ro, rd) - 6.0, 158.0);
+  let ef = smoothstep(edge - 38.0, edge, t);
+  return mix(col * T + fogCol(ym, rd) * (1.0 - T) * fm, fogCol(ym, rd) * fm, ef);
 }
 
 // generic lit surface; returns radiance before fog
