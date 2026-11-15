@@ -99,7 +99,7 @@ fn kelpPt(base: vec3f, h: f32, H: f32, seed: f32) -> vec3f {
   let blade = i.k.w > 0.5;
   let dist = vdist(i.wp); let foot = dist * u.misc.z;
   let hv = hash11(i.k.x * 3.3 + i.k.y);
-  var alb = mix(vec3f(0.3, 0.19, 0.045), vec3f(0.23, 0.17, 0.04), hv);
+  var alb = mix(vec3f(0.2, 0.14, 0.05), vec3f(0.17, 0.14, 0.055), hv);
   var emis = vec3f(0.0);
   var trans = 0.35;
   if (blade) {
@@ -109,7 +109,7 @@ fn kelpPt(base: vec3f, h: f32, H: f32, seed: f32) -> vec3f {
     let mot = nzl(vec3f(i.uv * 6.0, i.k.y * 9.0), max(log2(foot * 24.0), 0.0)).g;
     alb *= mix(0.6, 1.0, smoothstep(0.03, 0.18, ew)) * mix(0.85, 1.12, str) * mix(0.8, 1.2, mot);
     alb *= mix(1.0, 1.25, sat(i.uv.y / i.k.z));
-    trans = 0.7;
+    trans = 0.55;
     // sparkling specks (energy-conserving, fade to average when sub-pixel)
     let cs = 0.09;
     let g = i.uv / cs; let cell = floor(g); let f = fract(g) - 0.5;
@@ -131,7 +131,7 @@ fn kelpPt(base: vec3f, h: f32, H: f32, seed: f32) -> vec3f {
   let ao = mix(0.35, 1.0, sat((i.wp.y + 46.0) / 26.0));
   if (blade) {
     let rd = (i.wp - u.cam.xyz) / dist;
-    emis += vec3f(0.7, 0.5, 0.12) * sunAt(i.wp.y) * shadowV(i.wp) * pow(max(dot(rd, LDIR), 0.0), 4.0) * 0.07;
+    emis += vec3f(0.5, 0.42, 0.14) * sunAt(i.wp.y) * shadowV(i.wp) * pow(max(dot(rd, LDIR), 0.0), 4.0) * 0.03;
   }
   return finish(i.wp, i.n, alb, ao, trans, emis, select(0.0, 0.25, blade));
 }
@@ -196,7 +196,9 @@ fn spongeP(s: f32, a: f32, H: f32, R: f32, ridge: f32) -> vec3f {
   if (s < 0.6) { y = s / 0.6 * H; r = R * (0.65 + 0.5 * sin(3.14159 * y / H * 0.85)); r *= 1.0 + ridge * (0.1 * pow(abs(sin(a * 7.0)), 0.5) - 0.05); }
   else if (s < 0.72) { let k = (s - 0.6) / 0.12 * 3.14159; let rt = R * (0.65 + 0.5 * sin(3.14159 * 0.85)); r = rt - th * 0.5 + cos(k) * th * 0.5; y = H + sin(k) * th * 0.6; }
   else { let k = (s - 0.72) / 0.28; y = H * (1.0 - 0.75 * k); r = R * (0.65 + 0.5 * sin(3.14159 * y / H * 0.85)) - th; }
-  return vec3f(cos(a) * r, y, sin(a) * r);
+  let lump = textureSampleLevel(noiseT, smp, vec3f(cos(a) * 1.3, y / max(H, 0.1) * 1.6, sin(a) * 1.3) * (1.0 / 32.0) + R * 0.37, 0.0).r;
+  r *= 0.82 + 0.36 * lump;
+  return vec3f(cos(a) * r, y + (lump - 0.5) * 0.25 * step(0.58, s) * H, sin(a) * r);
 }
 @vertex fn vsSponge(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VO {
   let pr = P[V[ii]];
@@ -274,10 +276,10 @@ fn tubeOf(base: vec3f, up: vec3f, S: f32, sd: u32, idx: u32) -> Tube {
 }
 @fragment fn fsCoral(i: VO) -> @location(0) vec4f {
   let hv = hash11(i.k.x * 17.0);
-  var base = vec3f(0.95, 0.32, 0.08);
-  if (hv > 0.3) { base = vec3f(0.95, 0.68, 0.12); }
-  if (hv > 0.55) { base = vec3f(0.92, 0.25, 0.45); }
-  if (hv > 0.8) { base = vec3f(0.5, 0.2, 0.85); }
+  var base = vec3f(0.6, 0.3, 0.16);
+  if (hv > 0.3) { base = vec3f(0.62, 0.5, 0.25); }
+  if (hv > 0.55) { base = vec3f(0.6, 0.3, 0.38); }
+  if (hv > 0.8) { base = vec3f(0.42, 0.3, 0.5); }
   let tip = i.uv.y * smoothstep(0.55, 1.0, i.uv.x);
   let alb = mix(base * 0.65, mix(base, vec3f(1.0, 0.95, 0.8), 0.5), tip);
   let emis = vec3f(0.0);
@@ -326,7 +328,7 @@ fn fishSize(s: u32) -> f32 { var L = array<f32, 10>(0.42, 0.55, 0.75, 0.38, 0.3,
   var top = vec3f(0.15, 0.25, 0.4); var bel = vec3f(0.85, 0.9, 0.95);
   var stripe = vec3f(0.0); var sp = 0.8;
   switch (sc % 5u) {
-    case 1u: { top = vec3f(0.9, 0.55, 0.05); bel = vec3f(1.0, 0.85, 0.3); }
+    case 1u: { top = vec3f(0.3, 0.36, 0.4); bel = vec3f(0.85, 0.87, 0.88); }
     case 2u: { top = vec3f(0.05, 0.3, 0.75); bel = vec3f(0.95, 0.85, 0.15); stripe = vec3f(0.95, 0.85, 0.15); }
     case 3u: { top = vec3f(0.75, 0.15, 0.35); bel = vec3f(1.0, 0.7, 0.75); }
     case 4u: { top = vec3f(0.1, 0.55, 0.55); bel = vec3f(0.8, 1.0, 0.95); stripe = vec3f(0.05, 0.1, 0.2); }
@@ -545,7 +547,7 @@ fn rayDir(fc: vec2f) -> vec3f {
   return normalize(u.fwd.xyz + u.right.xyz * (ndc.x * u.right.w) + u.up.xyz * (ndc.y * u.up.w));
 }
 fn calcN(p: vec3f, t: f32, m: f32) -> vec3f {
-  let e = clamp(0.0015 * t, select(0.01, 0.022, m > 1.5 && m < 2.5), 0.12);
+  let e = clamp(0.0015 * t, select(0.075, 0.07, m > 1.5), 0.14);
   let k = vec2f(1.0, -1.0);
   return normalize(k.xyy * mapD(p + k.xyy * e) + k.yyx * mapD(p + k.yyx * e) + k.yxy * mapD(p + k.yxy * e) + k.xxx * mapD(p + k.xxx * e));
 }
@@ -645,13 +647,14 @@ fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
   // high-frequency bump, faded with footprint
   let bf = 1.0 - smoothstep(0.01, 0.05, foot);
   if (bf > 0.0) {
-    let e = 0.08;
-    let s0 = nz(p * 1.6).r;
-    let gx = nz(p * 1.6 + vec3f(e * 1.6, 0.0, 0.0)).r - s0;
-    let gy = nz(p * 1.6 + vec3f(0.0, e * 1.6, 0.0)).r - s0;
-    let gz = nz(p * 1.6 + vec3f(0.0, 0.0, e * 1.6)).r - s0;
-    let gg = vec3f(gx, gy, gz) / e;
-    nn = normalize(nn - (gg - n * dot(gg, n)) * 0.35 * bf);
+    // central differences spanning one noise texel: the linearly-filtered texture has a
+    // piecewise-constant gradient inside a texel, so sub-texel offsets produce facets
+    let e = 0.16; let q = p * 1.6; let o = e * 1.6;
+    let gx = nz(q + vec3f(o, 0.0, 0.0)).r - nz(q - vec3f(o, 0.0, 0.0)).r;
+    let gy = nz(q + vec3f(0.0, o, 0.0)).r - nz(q - vec3f(0.0, o, 0.0)).r;
+    let gz = nz(q + vec3f(0.0, 0.0, o)).r - nz(q - vec3f(0.0, 0.0, o)).r;
+    let gg = vec3f(gx, gy, gz) / (2.0 * e);
+    nn = normalize(nn - (gg - n * dot(gg, n)) * 0.3 * bf);
   }
   // ambient occlusion from the distance field
   var occ = 0.0;
@@ -660,6 +663,7 @@ fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
   occ += (4.5 - sdfTex(p + n * 4.5)) * 0.08;
   let ao = sat(1.0 - occ) * max(shipVis(p + n * 0.35), 0.03);
   let sh = softShadow(p, n);
+  if (u.misc.y > 2.5) { let k = u.misc.y; return select(select(select(vec3f(ao), vec3f(sh), k > 3.5), alb, k > 4.5), nn * 0.5 + 0.5, k > 5.5) * 0.25; }
   var c = lightSurfS(p, nn, alb, ao * ao, foot, 0.0, sh);
   // soft wet sheen
   let h = normalize(LDIR - rd);
@@ -685,7 +689,7 @@ fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
     if (t > tEnd) { break; }
   }
   var o: FO;
-  if (u.misc.y > 1.5) { o.c = vec4f(ns / 255.0, 0.0, 0.0, 1.0); o.d = 0.0; return o; }
+  if (u.misc.y > 1.5 && u.misc.y < 2.5) { o.c = vec4f(ns / 255.0, 0.0, 0.0, 1.0); o.d = 0.0; return o; }
   if (!hit && t < tEnd) { hit = true; }   // exhausted on grazing ray: shade anyway
   if (hit) {
     // refine

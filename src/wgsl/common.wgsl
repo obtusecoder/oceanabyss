@@ -106,7 +106,7 @@ fn sdFluke(p: vec3f) -> vec2f {
   let fluke = max(fl2, abs(f.y + 0.06 * ax * ax * 0.3) - th);
   d = smin(d, fluke, 0.9);
   // carved grooves
-  d += 0.05 * sin(q.y * 4.0 + q.x * 0.5) * smoothstep(1.5, 3.0, q.y);
+  d += 0.03 * sin(q.y * 4.0 + q.x * 0.5) * smoothstep(3.0, 4.5, q.y) * (1.0 - smoothstep(12.5, 14.0, q.y));
   return vec2f(d * 1.4, 3.0);
 }
 
@@ -235,13 +235,13 @@ fn softShadow(p: vec3f, n: vec3f) -> f32 {
   let dc = length(p - u.cam.xyz);
   let far = shadowN(p, n);
   if (dc > 55.0) { return far; }
-  let o = p + n * 0.05;
-  var res = 1.0; var t = 0.06; var ph = 1e10;
+  let o = p + n * 0.14;
+  var res = 1.0; var t = 0.2; var ph = 1e10;
   for (var i = 0; i < 40; i++) {
     let h = mapD(o + LDIR * t);
     let y = h * h / (2.0 * ph);
     let d = sqrt(max(h * h - y * y, 0.0));
-    res = min(res, 9.0 * d / max(t - y, 1e-3));
+    res = min(res, 7.0 * d / max(t - y, 1e-3));
     ph = h;
     t += clamp(h * 0.9, 0.04, 3.0);
     if (res < 0.002 || t > 45.0) { break; }

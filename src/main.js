@@ -4,7 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const cv = $('c'), msg = $('msg'), hud = $('hud');
   const Q = new URLSearchParams(location.search);
-  const CAPTURE = Q.has('capture'), OFF = Q.has('offscreen'), BENCH = Q.has('bench'), SKIP = +Q.get('skip') || 0, DBGNAN = Q.has('steps') ? 2 : Q.has('nan') ? 1 : 0;
+  const CAPTURE = Q.has('capture'), OFF = Q.has('offscreen'), BENCH = Q.has('bench'), SKIP = +Q.get('skip') || 0, DBGNAN = Q.has('dbg') ? +Q.get('dbg') : Q.has('steps') ? 2 : Q.has('nan') ? 1 : 0;
   const fail = (m) => { msg.textContent = m; msg.style.display = 'block'; throw new Error(m); };
   if (!navigator.gpu) fail('WebGPU is not available in this browser.');
   const ad = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });

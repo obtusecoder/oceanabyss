@@ -56,9 +56,9 @@ fn hb(x: f32, y: f32) -> f32 { // half beam of the hull at station x, height y
   var plan = 6.4 * (1.0 - pow(sat(t), 1.8));
   plan *= 1.0 - 0.28 * pow(sat(-t), 2.0);
   let sec = pow(sat((y + 7.6) / 5.2), 0.5);
-  return plan * sec * (1.0 - 0.035 * max(y + 1.5, 0.0));
+  return plan * sec * (1.0 - 0.06 * max(y + 1.0, 0.0) - 0.004 * max(y + 1.0, 0.0) * max(y + 1.0, 0.0));
 }
-fn topY(x: f32) -> f32 { let t = x / 28.0; return select(select(select(1.15, 3.95, x > 14.0), 4.35, x < -12.0), 7.25, x < -20.0) + select(0.7, 1.5, t < 0.0) * t * t * t * t + 0.5 * t * t; }
+fn topY(x: f32) -> f32 { let t = x / 28.0; return select(select(select(1.15, 3.95, x > 14.0), 4.35, x < -12.0), 7.25, x < -20.0) + select(1.2, 1.5, t < 0.0) * t * t * t * t + 1.1 * t * t; }
 fn hullOuter(q: vec3f) -> f32 {
   // wales: raised strakes along the hull
   let wale = 0.12 * max(max(1.0 - abs(q.y + 0.9) * 6.0, 1.0 - abs(q.y + 3.1) * 6.0), 1.0 - abs(q.y - 1.0) * 7.0);
