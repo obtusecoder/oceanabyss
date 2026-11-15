@@ -550,8 +550,9 @@ fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
   var tEnd = min(rz / cz, FAR);
   let ts = select(1e9, -ro.y / rd.y, rd.y > 0.0);
   tEnd = min(tEnd, ts);
-  var t = 0.02; var hit = false; var m = 1.0;
+  var t = 0.02; var hit = false; var m = 1.0; var ns = 0.0;
   for (var i = 0; i < 140; i++) {
+    ns += 1.0;
     let p = ro + rd * t;
     let r = mapS(p);
     if (r.x < 0.0009 * t + 0.003) { hit = true; m = r.y; break; }
@@ -559,6 +560,7 @@ fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
     if (t > tEnd) { break; }
   }
   var o: FO;
+  if (u.misc.y > 1.5) { o.c = vec4f(ns / 255.0, 0.0, 0.0, 1.0); o.d = 0.0; return o; }
   if (!hit && t < tEnd) { hit = true; }   // exhausted on grazing ray: shade anyway
   if (hit) {
     // refine

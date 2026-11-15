@@ -86,6 +86,7 @@ fn srgb(c: vec3f) -> vec3f { return select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.
 @fragment fn fsComposite(@builtin(position) fc: vec4f) -> @location(0) vec4f {
   let ru = fc.xy * u.outr.xy;
   let c0 = textureSampleLevel(hdrT, smpC, ru, 0.0).rgb;
+  if (u.misc.y > 1.5) { return vec4f(c0, 1.0); }
   if (u.misc.y > 0.5 && bad3(c0)) { return vec4f(1.0, 0.0, 1.0, 1.0); }
   var c = fin3(c0);
   let rs = 1.0 / vec2f(textureDimensions(raysT));

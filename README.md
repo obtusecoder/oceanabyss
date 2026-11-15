@@ -11,26 +11,34 @@ A real-time fantasy underwater scene rendered with raw WebGPU. There is no engin
 | Q / E | Up / down |
 | Shift | Fast |
 | M | Map: places of interest and saved spots (click to travel) |
-| 1–7 | Jump to a place of interest |
+| 1–9 | Jump to a place of interest (2–6 are the galleon: exterior, main deck, gun deck, captain's cabin, cargo hold) |
+| F | Diver's torch on/off (on by default) |
+| [ / ] | Render scale down/up in 5% steps (50–100%) |
 | P | Save the current spot (kept in `localStorage`, shown on the map) |
 | B | Run the 60 s scripted fly-through benchmark |
 | H | Hide/show the help line |
 
-`index.html?bench` starts the benchmark automatically. When it ends, a report appears on screen and is logged to the console as `BENCH {...}`. It covers the CPU frame interval (avg, p99, max, frames over 16.7 ms) and GPU time from timestamp queries (total plus a per-stage split). The same object is available as `window.__bench`.
+`index.html?bench` starts the benchmark automatically (`?bench&scale=0.85` runs it at a reduced render scale). When it ends, a report appears on screen and is logged to the console as `BENCH {...}`. It covers the CPU frame interval (avg, p99, max, frames over 16.7 ms) and GPU time from timestamp queries (total plus a per-stage split). The same object is available as `window.__bench`.
 
 ## What is in the world
 
 The world is bounded at ±256 m. A rim of cliffs rises through the surface at about 200 m. With roughly 100 m of visibility, the rim cannot be seen from the start.
 
 - **Terrain:** a 640×125×640 signed-distance volume baked on the GPU at startup (0.8 m voxels, gradient-normalised). It is raymarched per pixel, with fine noise detail added at hit time. It includes a winding canyon with mesas and strata ledges, a great arch spanning the canyon, a free-standing arch, sea stacks, a mushroom overhang and a cluster of floating boulders.
-- **Set pieces:** an analytic-SDF sunken galleon (listing, breached hull with ribs, broken masts, stern castle) and a stone whale-fluke sculpture on a plinth.
+- **The galleon:** a 56 m three-masted wreck you can swim through. It is baked at startup into its own 512×224×144 distance volume (about 0.13 m voxels) from an analytic model, so the per-pixel cost is one texture read however detailed the interior is.
+  - Weather deck with hatches, capstan, wheel, fallen spars, forecastle and a two-level stern castle.
+  - Gun deck with cannon on carriages at open ports, and an aft corridor with four cabins.
+  - Wardroom and captain's great cabin with stern windows, table, chest and shelves.
+  - Cargo hold with barrels and crates, reached by hatches or through a breach in the port side where the ribs still stand.
+  - A second baked volume stores sky visibility, so interiors fall to near-darkness away from openings. A 2048² shadow cascade around the ship gives crisp sun shafts through hatches and ports. The camera collides with the timbers (0.4 m clearance).
+- **Stone whale-fluke sculpture** on a plinth (analytic SDF).
 - **Life and flora:** all drawn as instanced geometry generated in the vertex shaders, with no vertex buffers. Placement is done on the GPU against the SDF.
   - Swaying kelp stipes with wavy translucent blades and glinting gold/green specks.
-  - Iridescent fronds, magenta ground-cover tufts, barrel sponges and branching coral.
+  - Purple sea-fan-like fronds with a thin-film sheen, red-algae ground cover, barrel sponges and branching coral, in natural saturation for the depth.
   - 4,480 schooling fish simulated in a compute shader that steers around terrain.
   - Seven flapping manta rays.
   - Bubble streams from vents, marine snow and sparkles.
-- **Lighting:** sun absorption by depth, a baked light-space shadow map, animated chromatic caustics, SDF ambient occlusion, depth-varying fog/inscatter (cyan near the surface, deep blue in the distance), a Snell's-window water surface with exact Fresnel and total internal reflection, half-resolution raymarched god rays, a bloom chain, ACES tonemapping and dithering.
+- **Lighting:** sun absorption by depth, two baked light-space shadow cascades with PCF, a camera-mounted diver's torch (inverse-square, absorbed both ways through the water, also lights the marine snow), animated chromatic caustics, SDF ambient occlusion, depth-varying fog/inscatter (cyan near the surface, deep blue in the distance), a Snell's-window water surface with exact Fresnel and total internal reflection, half-resolution raymarched god rays, a bloom chain, ACES tonemapping and dithering.
 - **Anti-aliasing:** 4× MSAA. The terrain raymarch writes `frag_depth`, so it composites per-sample against the raster geometry. Thin geometry is clamped to a minimum pixel width, sub-pixel particles and specks are energy-conserving, and procedural detail fades by pixel footprint.
 
 ## Frame structure
