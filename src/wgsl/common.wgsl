@@ -53,6 +53,7 @@ fn nzl(p: vec3f, l: f32) -> vec4f { return textureSampleLevel(noiseT, smp, p * (
 
 fn rot2(a: f32) -> mat2x2f { let c = cos(a); let s = sin(a); return mat2x2f(c, s, -s, c); }
 fn sat(x: f32) -> f32 { return clamp(x, 0.0, 1.0); }
+fn nrmz(v: vec3f, fb: vec3f) -> vec3f { let l = dot(v, v); return select(fb, v * inverseSqrt(l), l > 1e-14); }
 
 // ---------- sdf primitives ----------
 fn sdBox(p: vec3f, b: vec3f) -> f32 { let q = abs(p) - b; return length(max(q, vec3f(0.0))) + min(max(q.x, max(q.y, q.z)), 0.0); }

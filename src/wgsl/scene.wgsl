@@ -551,7 +551,7 @@ fn rayDir(fc: vec2f) -> vec3f {
 fn calcN(p: vec3f, t: f32, m: f32) -> vec3f {
   let e = clamp(0.0015 * t, select(0.075, 0.07, m > 1.5), 0.14);
   let k = vec2f(1.0, -1.0);
-  return normalize(k.xyy * mapD(p + k.xyy * e) + k.yyx * mapD(p + k.yyx * e) + k.yxy * mapD(p + k.yxy * e) + k.xxx * mapD(p + k.xxx * e));
+  return nrmz(k.xyy * mapD(p + k.xyy * e) + k.yyx * mapD(p + k.yyx * e) + k.yxy * mapD(p + k.yxy * e) + k.xxx * mapD(p + k.xxx * e), vec3f(0.0, 1.0, 0.0));
 }
 fn surfaceCol(ro: vec3f, rd: vec3f, ts: f32) -> vec3f {
   let p = ro + rd * ts;
@@ -624,7 +624,7 @@ fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
       let dir = normalize(vec2f(0.83, 0.55));
       let ph = dot(p.xz, dir) * 2.4 + 3.0 * a.g + 2.0 * b.r;
       let side = vec3f(dir.x, 0.0, dir.y);
-      nn = normalize(nn + (side - n * dot(side, n)) * cos(ph) * 0.35 * rf);
+      nn = nrmz(nn + (side - n * dot(side, n)) * cos(ph) * 0.35 * rf, n);
     }
   } else if (m < 2.5) {
     let q = shipLocal(p);
@@ -645,7 +645,7 @@ fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
     alb = mix(vec3f(0.15, 0.115, 0.085), vec3f(0.055, 0.047, 0.04), outer) * tone * (0.75 + 0.5 * grain);
     alb *= 1.0 - 0.55 * max(groove, butt);
     let gdir = mix(normalize(vec3f(0.0, 1.0, 0.0) - n * n.y + 1e-4), normalize(cross(n, vec3f(1.0, 0.0, 0.0)) + 1e-4), deckF);
-    nn = normalize(nn + gdir * (smoothstep(0.0, 0.07, pf) - smoothstep(0.93, 1.0, pf)) * 0.0 + gdir * (step(pf, 0.035) - step(0.965, pf)) * 0.35 * gfade);
+    nn = nrmz(nn + gdir * (smoothstep(0.0, 0.07, pf) - smoothstep(0.93, 1.0, pf)) * 0.0 + gdir * (step(pf, 0.035) - step(0.965, pf)) * 0.35 * gfade, n);
     // marine growth where light reaches; silt settles on up-facing wood
     let grow = smoothstep(0.15, 0.7, vis);
     alb = mix(alb, vec3f(0.06, 0.09, 0.06) * (0.7 + 0.6 * b.r), smoothstep(0.45, 0.75, a.g + n.y * 0.2) * grow * 0.45);
@@ -687,7 +687,7 @@ fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
     let gy = nz(q + vec3f(0.0, o, 0.0)).r - nz(q - vec3f(0.0, o, 0.0)).r;
     let gz = nz(q + vec3f(0.0, 0.0, o)).r - nz(q - vec3f(0.0, 0.0, o)).r;
     let gg = vec3f(gx, gy, gz) / (2.0 * e);
-    nn = normalize(nn - (gg - n * dot(gg, n)) * 0.3 * bf);
+    nn = nrmz(nn - (gg - n * dot(gg, n)) * 0.3 * bf, n);
   }
   if (m > 8.5) {   // hot, mineral-laden water shimmering at the vent throats
     var gl = 0.0;
