@@ -43,7 +43,7 @@ fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.0671105
   let tmu = dot(rd, tdir);
   let tg = 0.88;
   let thg = (1.0 - tg * tg) / pow(1.0 + tg * tg - 2.0 * tg * tmu, 1.5) / (4.0 * PI);
-  return vec4f(acc * (hg * 0.04 + 0.0006) + tacc * (thg * 0.0005 + 0.00004) * mix(1.0, 0.2, shipVis(ro) * smoothstep(-60.0, -10.0, ro.y)), 1.0);
+  return vec4f(acc * (hg * 0.04 + 0.0006) + tacc * (thg * 0.000025 + 0.000002) * mix(1.0, 0.2, shipVis(ro) * smoothstep(-60.0, -10.0, ro.y)), 1.0);
 }
 
 // bloom
@@ -146,7 +146,7 @@ var<workgroup> wsum: array<f32, 256>;
   for (var k = 128u; k > 0u; k >>= 1u) { if (li < k) { wsum[li] += wsum[li + k]; } workgroupBarrier(); }
   if (li == 0u) {
     let avg = exp(wsum[0] / f32(n));
-    let tgt = clamp(0.2 / avg, 0.6, 5.0);
+    let tgt = clamp(0.2 / avg, 0.6, 2.2);   // limited boost: the deep should stay dark
     let prev = select(expoW[0], tgt, expoW[0] <= 0.0 || u.misc.x <= 0.0 || u.misc.x > 0.5);
     expoW[0] = mix(prev, tgt, 1.0 - exp(-u.misc.x * 1.2));
   }

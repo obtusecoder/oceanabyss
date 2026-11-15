@@ -240,10 +240,12 @@ fn caustic(p: vec3f, foot: f32) -> vec3f {
 }
 
 fn sunAt(y: f32) -> vec3f { return SUNC * exp(-KABS * max(-y, 0.0) / LDIR.y); }
+// daylight reaching depth y (relative): below ~40 m it falls off towards darkness at the basin floor
+fn depthLight(y: f32) -> f32 { return 0.04 + 0.96 * exp(min(y + 40.0, 0.0) / 28.0); }
 fn ambAt(y: f32, ny: f32) -> vec3f {
   let up = vec3f(0.22, 0.40, 0.46) * exp(y * vec3f(0.03, 0.023, 0.019)) * 1.5;
   let dn = vec3f(0.02, 0.04, 0.07) * exp(y * 0.012);
-  return mix(dn, up, ny * 0.5 + 0.5);
+  return mix(dn, up, ny * 0.5 + 0.5) * depthLight(y);
 }
 
 // inscatter colour seen along direction rd from camera height y
@@ -256,11 +258,11 @@ fn fogCol(y: f32, rd: vec3f) -> vec3f {
   let g = 0.72;
   let hg = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5) * 0.03;
   c += vec3f(0.10, 0.38, 0.40) * hg * exp(y * 0.045);
-  return c;
+  return c * depthLight(y);
 }
 fn applyFog(col: vec3f, ro: vec3f, rd: vec3f, t: f32) -> vec3f {
   let ym = min(ro.y + rd.y * min(t, 50.0) * 0.5, -1.0);
-  let T = exp(-SIG * t * (1.0 + max(-ym - 30.0, 0.0) * 0.012));
+  let T = exp(-SIG * t * (1.0 + max(-ym - 30.0, 0.0) * 0.003));
   // inside the wreck the water column is unlit: suppress near-field inscatter
   let fm = mix(max(shipVis(ro), 0.04), 1.0, sat(t / 30.0));
   let edge = min(winExit(ro, rd) - 6.0, 158.0);
@@ -314,9 +316,11 @@ fn torchPos() -> vec3f { return u.cam.xyz + u.right.xyz * 0.06 - u.up.xyz * 0.05
 fn torchAt(p: vec3f) -> vec3f {
   let tv = p - torchPos(); let d2 = dot(tv, tv); let d = sqrt(d2);
   let ca = dot(tv / max(d, 1e-3), normalize(u.fwd.xyz + u.up.xyz * 0.03 - u.right.xyz * 0.015));
-  let cone = smoothstep(0.86, 0.985, ca) * 0.85 + smoothstep(0.6, 0.9, ca) * 0.15;
+  // ~20 degree hot spot with a soft spill ring; brighter in the dark so it reads, dimmer in shallow daylight
+  let cone = smoothstep(0.92, 0.99, ca) * 0.8 + smoothstep(0.75, 0.93, ca) * 0.2;
   let dark = 1.0 - 0.75 * smoothstep(0.5, 0.95, shipVis(u.cam.xyz)) * smoothstep(-70.0, -15.0, u.cam.y);
-  return vec3f(1.0, 0.93, 0.8) * (u.misc.w * 36.0 * dark * dark * cone / (1.0 + d2)) * exp(-SIG * 2.0 * d);
+  let deep = 1.0 + 2.0 * smoothstep(-40.0, -110.0, u.cam.y);
+  return vec3f(1.0, 0.93, 0.8) * (u.misc.w * 140.0 * deep * dark * dark * cone / (1.0 + d2)) * exp(-SIG * 2.0 * d);
 }
 fn torch(p: vec3f, n: vec3f) -> vec3f {
   if (u.misc.w <= 0.0) { return vec3f(0.0); }
