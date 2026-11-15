@@ -349,8 +349,7 @@ fn fishSize(s: u32) -> f32 { var L = array<f32, 10>(0.42, 0.55, 0.75, 0.38, 0.3,
 // ================= manta rays =================
 const MU = 22u; const MV = 12u;
 fn mantaPath(m: u32, t: f32) -> vec3f {
-  var C = array<vec4f, 7>(vec4f(-15.0, -11.0, 0.0, 38.0), vec4f(-60.0, -20.0, 40.0, 30.0), vec4f(-40.0, -12.0, -60.0, 45.0), vec4f(90.0, -22.0, 10.0, 26.0), vec4f(-95.0, -18.0, -40.0, 32.0), vec4f(10.0, -26.0, 60.0, 34.0), vec4f(-30.0, -10.0, 20.0, 60.0));
-  let c = C[m];
+  let c = u.anc[10u + m];
   let a = t * (2.4 / c.w) * select(1.0, -1.0, (m & 1u) == 1u) + f32(m) * 2.1;
   return c.xyz + vec3f(cos(a) * c.w, sin(a * 2.0) * 2.5 + sin(a * 0.5) * 2.0, sin(a) * c.w * 0.75);
 }
@@ -685,7 +684,7 @@ fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
   let cz = dot(rd, u.fwd.xyz);
   let rz = textureLoad(maxT, vec2i(fc.xy), 0).r;
   let covered = rz < 1e5;
-  var tEnd = min(rz / cz, FAR);
+  var tEnd = min(min(rz / cz, FAR), winExit(ro, rd));
   let ts = select(1e9, -ro.y / rd.y, rd.y > 0.0);
   tEnd = min(tEnd, ts);
   var t = 0.02; var hit = false; var m = 1.0; var ns = 0.0;

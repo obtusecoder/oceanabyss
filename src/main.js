@@ -1,5 +1,5 @@
 'use strict';
-/* global WGSL_COMMON, WGSL_BAKE, WGSL_SCENE, WGSL_POST */
+/* global WGSL_COMMON, WGSL_WORLD, WGSL_BAKE, WGSL_SCENE, WGSL_POST */
 (async () => {
   const $ = (id) => document.getElementById(id);
   const cv = $('c'), msg = $('msg'), hud = $('hud');
@@ -10,9 +10,10 @@
   const ad = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
   if (!ad) fail('No WebGPU adapter.');
   const TS = ad.features.has('timestamp-query') && !Q.has('nots');
+  if (!ad.features.has('float32-filterable')) fail('This GPU/browser lacks the float32-filterable WebGPU feature.');
   const L = ad.limits;
   const dev = await ad.requestDevice({
-    requiredFeatures: TS ? ['timestamp-query'] : [],
+    requiredFeatures: TS ? ['timestamp-query', 'float32-filterable'] : ['float32-filterable'],
     requiredLimits: { maxStorageBufferBindingSize: Math.min(L.maxStorageBufferBindingSize, 268435456), maxBufferSize: Math.min(L.maxBufferSize, 268435456) },
   });
   dev.lost.then((i) => fail('GPU device lost: ' + i.message));
@@ -29,7 +30,7 @@
     for (const x of info.messages) if (x.type === 'error') fail(name + ':' + x.lineNum + ':' + x.linePos + ' ' + x.message);
     return m;
   };
-  const [mBake, mScene, mPost] = await Promise.all([mod(WGSL_COMMON + WGSL_BAKE, 'bake'), mod(WGSL_COMMON + WGSL_SCENE, 'scene'), mod(WGSL_COMMON + WGSL_POST, 'post')]);
+  const [mBake, mScene, mPost] = await Promise.all([mod(WGSL_COMMON + WGSL_WORLD + WGSL_BAKE, 'bake'), mod(WGSL_COMMON + WGSL_WORLD + WGSL_SCENE, 'scene'), mod(WGSL_COMMON + WGSL_WORLD + WGSL_POST, 'post')]);
 
   const buf = (size, usage) => dev.createBuffer({ size, usage });
   const tex = (o) => dev.createTexture(o);
@@ -37,20 +38,20 @@
   const BG = (layout, o) => dev.createBindGroup({ layout, entries: Object.keys(o).map((k) => ({ binding: +k, resource: res(o[k]) })) });
 
   // ---------------- shared resources ----------------
-  const ubuf = buf(176, GU.UNIFORM | GU.COPY_DST);
-  const uf = new Float32Array(44);
+  const ubuf = buf(464, GU.UNIFORM | GU.COPY_DST);
+  const uf = new Float32Array(116);
   const smp = dev.createSampler({ addressModeU: 'repeat', addressModeV: 'repeat', addressModeW: 'repeat', magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' });
   const smpC = dev.createSampler({ magFilter: 'linear', minFilter: 'linear' });
   const noiseT = tex({ size: [128, 128, 128], dimension: '3d', format: 'rgba8unorm', mipLevelCount: 8, usage: TU.STORAGE_BINDING | TU.TEXTURE_BINDING });
-  const SD = [640, 125, 640];
-  const sdfT = tex({ size: SD, dimension: '3d', format: 'r16float', usage: TU.COPY_DST | TU.TEXTURE_BINDING });
-  const shadowT = tex({ size: [1024, 1024], format: 'rgba16float', usage: TU.STORAGE_BINDING | TU.TEXTURE_BINDING });
+  const VN = 400, VNY = 256, VOX = 0.8, VY0 = -198, SLAB = 10;
+  const sdfT = tex({ size: [VN, VNY, VN], dimension: '3d', format: 'r32float', usage: TU.STORAGE_BINDING | TU.TEXTURE_BINDING });
+  const shadowTs = [0, 1].map(() => tex({ size: [1024, 1024], format: 'rgba16float', usage: TU.STORAGE_BINDING | TU.TEXTURE_BINDING }));
   const causT = tex({ size: [512, 512], format: 'rgba8unorm', mipLevelCount: 10, usage: TU.STORAGE_BINDING | TU.TEXTURE_BINDING });
   const SHD = [512, 304, 160];
   const shipT = tex({ size: SHD, dimension: '3d', format: 'r16float', usage: TU.COPY_DST | TU.TEXTURE_BINDING });
   const shipA = tex({ size: [128, 76, 40], dimension: '3d', format: 'rgba8unorm', usage: TU.STORAGE_BINDING | TU.TEXTURE_BINDING });
   const shadow2T = tex({ size: [2048, 2048], format: 'rgba16float', usage: TU.STORAGE_BINDING | TU.TEXTURE_BINDING });
-  const nV = noiseT.createView(), sdfV = sdfT.createView(), shV = shadowT.createView(), cauV = causT.createView();
+  const nV = noiseT.createView(), sdfV = sdfT.createView(), shVs = shadowTs.map((t) => t.createView()), cauV = causT.createView();
   const spV = shipT.createView(), saV = shipA.createView(), sh2V = shadow2T.createView();
 
   const VFC = SS.VERTEX | SS.FRAGMENT | SS.COMPUTE;
@@ -66,7 +67,8 @@
     { binding: 8, visibility: VFC, texture: { viewDimension: '3d' } },
     { binding: 9, visibility: VFC, texture: {} },
   ] });
-  const g0 = BG(G0L, { 0: ubuf, 1: smp, 2: nV, 3: sdfV, 4: shV, 5: cauV, 6: smpC, 7: spV, 8: saV, 9: sh2V });
+  const g0s = shVs.map((v) => BG(G0L, { 0: ubuf, 1: smp, 2: nV, 3: sdfV, 4: v, 5: cauV, 6: smpC, 7: spV, 8: saV, 9: sh2V }));
+  let g0 = g0s[0];
   const ent = (b, vis, o) => Object.assign({ binding: b, visibility: vis }, o);
   const ro = { buffer: { type: 'read-only-storage' } }, rw = { buffer: { type: 'storage' } };
   const L_PV = dev.createBindGroupLayout({ entries: [ent(0, SS.VERTEX, ro), ent(1, SS.VERTEX, ro)] });
@@ -98,15 +100,6 @@
     }
   });
   await chk('noise');
-  const sdfBytes = SD[0] * SD[1] * SD[2] * 2;
-  const rawB = buf(sdfBytes, GU.STORAGE), normB = buf(sdfBytes, GU.STORAGE | GU.COPY_SRC);
-  const pRaw = CP(PL(L_RAW), 'bakeRaw'), pNorm = CP(PL(L_RAW), 'bakeNorm');
-  const gRaw = BG(L_RAW, { 0: rawB, 1: normB });
-  submit((e) => pass(e, pRaw, [g0, gRaw], 40, 80));
-  submit((e) => {
-    pass(e, pNorm, [g0, gRaw], 40, 32, 160);
-    e.copyBufferToTexture({ buffer: normB, bytesPerRow: SD[0] * 2, rowsPerImage: SD[1] }, { texture: sdfT }, SD);
-  });
   const shipB = buf(SHD[0] * SHD[1] * SHD[2] * 2, GU.STORAGE | GU.COPY_SRC);
   const pShip = CP(PL(L_MAP), 'bakeShip'), pShipA = CP('auto', 'bakeShipA'), pCol = CP(PL(L_MAP), 'bakeCol');
   const colN = 256 * 152 * 80;
@@ -121,13 +114,12 @@
     e.copyBufferToBuffer(colB, 0, colR, 0, colN * 4);
   });
   await dev.queue.onSubmittedWorkDone();
-  rawB.destroy(); normB.destroy(); shipB.destroy();
+  shipB.destroy();
 
   await chk('sdf');
   const pShadow = CP('auto', 'bakeShadow'), pShadow2 = CP('auto', 'bakeShadow2'), pCaus = CP('auto', 'bakeCaustic');
   submit((e) => {
-    pass(e, pShadow, [BG(pShadow.getBindGroupLayout(0), { 1: smp, 2: nV, 3: sdfV, 6: smpC, 7: spV }), BG(pShadow.getBindGroupLayout(1), { 0: shV })], 128, 128);
-    pass(e, pShadow2, [BG(pShadow2.getBindGroupLayout(0), { 1: smp, 2: nV, 3: sdfV, 6: smpC, 7: spV }), BG(pShadow2.getBindGroupLayout(1), { 0: sh2V })], 256, 256);
+    pass(e, pShadow2, [BG(pShadow2.getBindGroupLayout(0), { 0: ubuf, 1: smp, 2: nV, 3: sdfV, 6: smpC, 7: spV }), BG(pShadow2.getBindGroupLayout(1), { 0: sh2V })], 256, 256);
     pass(e, pCaus, [BG(pCaus.getBindGroupLayout(0), { 1: smp, 2: nV }), BG(pCaus.getBindGroupLayout(1), { 0: causT.createView({ mipLevelCount: 1 }) })], 64, 64);
     for (let l = 1, s = 256; l < 10; l++, s >>= 1) {
       pass(e, pMip2, [BG(pMip2.getBindGroupLayout(0), {}), BG(pMip2.getBindGroupLayout(1), { 0: causT.createView({ baseMipLevel: l - 1, mipLevelCount: 1 }), 1: causT.createView({ baseMipLevel: l, mipLevelCount: 1 }) })], Math.ceil(s / 8), Math.ceil(s / 8));
@@ -135,15 +127,104 @@
   });
 
   await chk('shadow');
-  // placements: kelp, fronds, tufts, sponges, coral, vents
-  const CLS = [[1500, 175, 1, 1], [3200, 125, 2.4, 0], [40000, 62, 0.6, 0], [1100, 135, 1.8, 0], [2600, 135, 1.2, 0], [16, 0, 0, 0]];
+  // streamed placements: per 32 m tile, slots per class: kelp, fronds, tufts, sponges, coral, vents
+  const TN = 9, NT = TN * TN;
+  const SLOTS = [24, 14, 320, 6, 10, 1];
+  const CLS = [[NT * 24, 160, 1, 1], [NT * 14, 120, 2.4, 0], [NT * 320, 62, 0.6, 0], [NT * 6, 135, 1.8, 0], [NT * 10, 135, 1.2, 0], [NT, 0, 0, 0]];
   const pPlace = CP(PL(L_PL), 'place');
   const props = CLS.map((c) => buf(c[0] * 32, GU.STORAGE));
-  submit((e) => CLS.forEach((c, i) => {
-    const pb = buf(16, GU.UNIFORM | GU.COPY_DST); dev.queue.writeBuffer(pb, 0, new Uint32Array([i, c[0], 17 + i * 31, 0]));
-    pass(e, pPlace, [g0, BG(L_PL, { 0: props[i], 1: pb })], Math.ceil(c[0] / 64));
-  }));
-
+  const plU = CLS.map(() => buf(16 + 24 * 16, GU.UNIFORM | GU.COPY_DST));
+  const gPlace = CLS.map((c, i) => BG(L_PL, { 0: props[i], 1: plU[i] }));
+  const plData = new Int32Array(4 + 24 * 4);
+  const tileKey = new Int32Array(NT * 2).fill(-999999);
+  let tilesPending = 0;
+  // ---- streamed terrain volume: slabs of SLAB voxel columns ----
+  const pSlabRaw = CP(PL(L_PL), 'slabRaw'), pSlabNorm = CP('auto', 'slabNorm');
+  const L_SR = dev.createBindGroupLayout({ entries: [ent(0, SS.COMPUTE, rw), ent(1, SS.COMPUTE, { buffer: {} })] });
+  void L_SR;
+  const scratch = buf((SLAB + 2) * (VN + 2) * VNY * 4, GU.STORAGE);
+  const NSU = 48;
+  const slabU = [], gSlabRaw = [], gSlabNorm = [];
+  const g0Empty = BG(pSlabNorm.getBindGroupLayout(0), {});
+  const sdfStore = sdfT.createView();
+  for (let i = 0; i < NSU; i++) {
+    const b = buf(16, GU.UNIFORM | GU.COPY_DST); slabU.push(b);
+    gSlabRaw.push(BG(L_PL, { 0: scratch, 1: b }));
+    gSlabNorm.push(BG(pSlabNorm.getBindGroupLayout(1), { 0: scratch, 1: b, 2: sdfStore }));
+  }
+  const slabI = new Int32Array(4);
+  let slabRing = 0;
+  const WIN = new Int32Array([-1e8, -1e8]);   // window min corner (world voxel index), multiple of SLAB
+  function encSlab(e, ox, oz, sx, sz) {
+    slabI[0] = ox; slabI[1] = oz; slabI[2] = sx; slabI[3] = sz;
+    const k = slabRing++ % NSU;
+    dev.queue.writeBuffer(slabU[k], 0, slabI);
+    let p = e.beginComputePass(); p.setPipeline(pSlabRaw); p.setBindGroup(0, g0); p.setBindGroup(1, gSlabRaw[k]); p.dispatchWorkgroups(Math.ceil((sx + 2) / 8), Math.ceil((sz + 2) / 8)); p.end();
+    p = e.beginComputePass(); p.setPipeline(pSlabNorm); p.setBindGroup(0, g0Empty); p.setBindGroup(1, gSlabNorm[k]); p.dispatchWorkgroups(Math.ceil(sx / 4), VNY / 8, Math.ceil(sz / 4)); p.end();
+  }
+  // move the window toward the camera; returns true if anything was baked
+  function streamWindow(e, full) {
+    const cx = Math.floor(cam[0] / VOX), cz = Math.floor(cam[2] / VOX);
+    const tx = Math.round((cx - VN / 2) / SLAB) * SLAB, tz = Math.round((cz - VN / 2) / SLAB) * SLAB;
+    if (full || Math.abs(tx - WIN[0]) > 8 * SLAB || Math.abs(tz - WIN[1]) > 8 * SLAB) {
+      WIN[0] = tx; WIN[1] = tz;
+      for (let s = 0; s < VN; s += SLAB) encSlab(e, tx + s, tz, SLAB, VN);
+      tileKey.fill(-999999);
+      return true;
+    }
+    let n = 0;
+    while (WIN[0] !== tx && n < 2) { // shift in x by one slab
+      if (tx > WIN[0]) { encSlab(e, WIN[0] + VN, WIN[1], SLAB, VN); WIN[0] += SLAB; } else { WIN[0] -= SLAB; encSlab(e, WIN[0], WIN[1], SLAB, VN); }
+      n++;
+    }
+    while (WIN[1] !== tz && n < 3) {
+      if (tz > WIN[1]) { encSlab(e, WIN[0], WIN[1] + VN, VN, SLAB); WIN[1] += SLAB; } else { WIN[1] -= SLAB; encSlab(e, WIN[0], WIN[1], VN, SLAB); }
+      n++;
+    }
+    return n > 0;
+  }
+  // ---- camera-following sun shadow map, rebuilt into the back buffer over 4 frames ----
+  const pShadowS = CP(PL(dev.createBindGroupLayout({ entries: [ent(0, SS.COMPUTE, { storageTexture: { format: 'rgba16float', access: 'write-only' } }), ent(1, SS.COMPUTE, { buffer: {} })] })), 'bakeShadow');
+  const L_SH = pShadowS.getBindGroupLayout(1);
+  const shU = [0, 1, 2, 3].map(() => buf(32, GU.UNIFORM | GU.COPY_DST));
+  const gShadowS = [0, 1].map((b) => shU.map((u) => BG(L_SH, { 0: shVs[b], 1: u })));
+  const SHC = new Float64Array(3), SHN = new Float64Array(3);   // current / next centre
+  const shData = new ArrayBuffer(32), shF = new Float32Array(shData, 0, 4), shR = new Uint32Array(shData, 16, 4);
+  let shFront = 0, shStep = -1;
+  function encShadow(e, full) {
+    if (shStep < 0) {
+      const dx = cam[0] - SHC[0], dz = cam[2] - SHC[2];
+      if (!full && dx * dx + dz * dz < 24 * 24) return;
+      SHN[0] = Math.round(cam[0] / 16) * 16; SHN[1] = -40; SHN[2] = Math.round(cam[2] / 16) * 16;
+      shStep = 0;
+    }
+    const steps = full ? 4 : 1;
+    for (let s = 0; s < steps && shStep < 4; s++, shStep++) {
+      shF[0] = SHN[0]; shF[1] = SHN[1]; shF[2] = SHN[2]; shF[3] = 240; shR[0] = shStep * 256; shR[1] = shStep * 256 + 256;
+      dev.queue.writeBuffer(shU[shStep], 0, shData);
+      const p = e.beginComputePass(); p.setPipeline(pShadowS); p.setBindGroup(0, g0); p.setBindGroup(1, gShadowS[1 - shFront][shStep]); p.dispatchWorkgroups(128, 32); p.end();
+    }
+    if (shStep >= 4) { shStep = -1; shFront = 1 - shFront; g0 = g0s[shFront]; SHC[0] = SHN[0]; SHC[1] = SHN[1]; SHC[2] = SHN[2]; }
+  }
+  // ---- 32 m tiles of flora/props around the camera ----
+  function encTiles(e) {
+    const ctx = Math.floor(cam[0] / 32), ctz = Math.floor(cam[2] / 32);
+    let n = 0;
+    for (let dz = -4; dz <= 4 && n < 24; dz++) for (let dx = -4; dx <= 4 && n < 24; dx++) {
+      const tx = ctx + dx, tz = ctz + dz;
+      const slot = (((tz % TN) + TN) % TN) * TN + (((tx % TN) + TN) % TN);
+      if (tileKey[slot * 2] === tx && tileKey[slot * 2 + 1] === tz) continue;
+      tileKey[slot * 2] = tx; tileKey[slot * 2 + 1] = tz;
+      plData[4 + n * 4] = tx; plData[5 + n * 4] = tz; n++;
+    }
+    if (!n) return;
+    plData[2] = n;
+    for (let c = 0; c < CLS.length; c++) {
+      plData[0] = c; plData[1] = SLOTS[c]; plData[3] = 17 + c * 31;
+      dev.queue.writeBuffer(plU[c], 0, plData);
+      const p = e.beginComputePass(); p.setPipeline(pPlace); p.setBindGroup(0, g0); p.setBindGroup(1, gPlace[c]); p.dispatchWorkgroups(Math.ceil(n * SLOTS[c] / 64)); p.end();
+    }
+  }
   await chk('place');
   // fish
   const NFISH = 10 * 448;
@@ -174,17 +255,23 @@
   const gVent = BG(L_PV, { 0: props[5], 1: vis[5] });
 
   await chk('fish');
-  // minimap + coarse collision field readback (once)
+  // 5 km overview map (height + biome per 10 m) and the galleon's fine collision field
   const pMap = CP(PL(L_MAP), 'bakeMap');
-  const mapB = buf(256 * 256 * 4, GU.STORAGE | GU.COPY_SRC), mapR = buf(256 * 256 * 4, GU.MAP_READ | GU.COPY_DST);
-  submit((e) => { pass(e, pMap, [g0, BG(L_MAP, { 0: mapB })], 32, 32); e.copyBufferToBuffer(mapB, 0, mapR, 0, 256 * 256 * 4); });
+  const mapB = buf(512 * 512 * 16, GU.STORAGE | GU.COPY_SRC), mapR = buf(512 * 512 * 16, GU.MAP_READ | GU.COPY_DST);
+  submit((e) => { pass(e, pMap, [g0, BG(L_MAP, { 0: mapB })], 64, 64); e.copyBufferToBuffer(mapB, 0, mapR, 0, 512 * 512 * 16); });
   await mapR.mapAsync(GPUMapMode.READ);
-  const HMAP = new Float32Array(mapR.getMappedRange().slice(0));
-  mapR.unmap();
+  const MAP4 = new Float32Array(mapR.getMappedRange().slice(0));
+  mapR.unmap(); mapR.destroy(); mapB.destroy();
   await colR.mapAsync(GPUMapMode.READ);
   const COL = new Float32Array(colR.getMappedRange().slice(0));
   colR.unmap(); colR.destroy(); colB.destroy();
-
+  // terrain collision: a 32^3 block of the streamed field around the camera, read back when the camera strays
+  const pColB = CP(PL(L_PL), 'colBlock');
+  const colBlkB = buf(32768 * 4, GU.STORAGE | GU.COPY_SRC), colBlkU = buf(16, GU.UNIFORM | GU.COPY_DST);
+  const colBlkR = [buf(32768 * 4, GU.MAP_READ | GU.COPY_DST), buf(32768 * 4, GU.MAP_READ | GU.COPY_DST)];
+  const gColB = BG(L_PL, { 0: colBlkB, 1: colBlkU });
+  const CB = new Float32Array(32768), CBO = new Float64Array(4), CBN = new Float32Array(4);   // data, origin (+valid flag), next origin
+  let cbPending = false, cbRing = 0;
   await chk('map');
   // ---------------- render targets ----------------
   const MS = 4, HDR = 'rgba16float';
@@ -282,7 +369,8 @@
 
   await chk('resize-def');
   // ---------------- camera & input ----------------
-  const cam = new Float64Array([-10, -26, 45, 0.25, 0.05, 0, 0, 0]);
+  const ST = new Float64Array(16); // mutable doubles kept unboxed: 0 last,1 simT,2 hudT,3 flashT,4 bench t0,5 bench start,6 ground,7 dt,8-9 fly t,10 col d,11 in ship,12 teleport
+  const cam = new Float64Array([0, -24, 20, 0.2, 0.1, 0, 0, 0]);
   if (Q.has('at')) { const a = Q.get('at').split(',').map(Number); for (let i = 0; i < 5; i++) cam[i] = a[i]; } // x y z yaw pitch vx vy vz
   const keys = new Uint8Array(256);
   const TORCH = new Float32Array([Q.has('notorch') ? 0 : 1]);
@@ -295,8 +383,9 @@
     if (document.pointerLockElement !== cv) return;
     cam[3] += e.movementX * 0.0022; cam[4] = Math.max(-1.5, Math.min(1.5, cam[4] - e.movementY * 0.0022));
   });
+  const FL = [-700, -41, 820];
   // ship-local <-> world (must match shipLocal() in WGSL)
-  const SC = new Float64Array([-80, -38.3, 66]), c1 = Math.cos(0.6), s1 = Math.sin(0.6), cr = Math.cos(0.11), sr = Math.sin(0.11), cq = Math.cos(-0.03), sq = Math.sin(-0.03);
+  const SC = new Float64Array([420, -38.3, -560]), c1 = Math.cos(0.6), s1 = Math.sin(0.6), cr = Math.cos(0.11), sr = Math.sin(0.11), cq = Math.cos(-0.03), sq = Math.sin(-0.03);
   const V3 = new Float64Array(12); // scratch: 0-2 in/out, 3-5 gradient
   const toLocal = () => {
     const qx = V3[0] - SC[0], qy = V3[1] - SC[1], qz = V3[2] - SC[2];
@@ -326,33 +415,85 @@
     V3[6] = lx; V3[7] = ly; V3[8] = lz; colAt();
     const d = ST[10];
     ST[11] = d < 8 ? 1 : 0;
-    if (d >= 0.4) return;
+    if (d >= 0.25) return;
     const e = 0.2;
     V3[6] = lx + e; colAt(); let gx = ST[10]; V3[6] = lx - e; colAt(); gx -= ST[10]; V3[6] = lx;
     V3[7] = ly + e; colAt(); let gy = ST[10]; V3[7] = ly - e; colAt(); gy -= ST[10]; V3[7] = ly;
     V3[8] = lz + e; colAt(); let gz = ST[10]; V3[8] = lz - e; colAt(); gz -= ST[10];
     const gl = Math.hypot(gx, gy, gz);
     if (gl < 1e-5) return;
-    const k = Math.min(0.4 - d, 0.5) / gl;
+    const k = Math.min(0.25 - d, 0.5) / gl;
     V3[3] = gx * k; V3[4] = gy * k; V3[5] = gz * k; rotWorld(3);
     cam[0] += V3[3]; cam[1] += V3[4]; cam[2] += V3[5];
     const vn = (cam[5] * V3[3] + cam[6] * V3[4] + cam[7] * V3[5]) / (V3[3] * V3[3] + V3[4] * V3[4] + V3[5] * V3[5] + 1e-9);
     if (vn < 0) { cam[5] -= V3[3] * vn; cam[6] -= V3[4] * vn; cam[7] -= V3[5] * vn; }
   };
-  // coarse collision from the minimap heightfield (topmost surface) + hard world bounds
+  // coarse ground from the 10 m overview map (bilinear) -> ST[6]
   const groundAt = (x, z) => {
-    const fx = Math.max(0, Math.min(254.999, (x + 256) / 2 - 0.5)), fz = Math.max(0, Math.min(254.999, (z + 256) / 2 - 0.5));
-    const ix = fx | 0, iz = fz | 0, tx = fx - ix, tz = fz - iz, i = ix + iz * 256;
-    ST[6] = (HMAP[i] * (1 - tx) + HMAP[i + 1] * tx) * (1 - tz) + (HMAP[i + 256] * (1 - tx) + HMAP[i + 257] * tx) * tz;
+    const fx = Math.max(0, Math.min(510.999, (x + 2500) * (512 / 5000) - 0.5)), fz = Math.max(0, Math.min(510.999, (z + 2500) * (512 / 5000) - 0.5));
+    const ix = fx | 0, iz = fz | 0, tx = fx - ix, tz = fz - iz, i = (ix + iz * 512) * 4;
+    ST[6] = (MAP4[i] * (1 - tx) + MAP4[i + 4] * tx) * (1 - tz) + (MAP4[i + 2048] * (1 - tx) + MAP4[i + 2052] * tx) * tz;
+  };
+  // fine terrain collision from the read-back block (works in caves and under overhangs)
+  const cbAt = (x, y, z) => {
+    if (!CBO[3]) { ST[10] = 9; return; }
+    const fx = (x - CBO[0]) / VOX - 0.5, fy = (y - CBO[1]) / VOX - 0.5, fz = (z - CBO[2]) / VOX - 0.5;
+    if (fx < 0 || fy < 0 || fz < 0 || fx >= 31 || fy >= 31 || fz >= 31) { ST[10] = 9; return; }
+    const ix = fx | 0, iy = fy | 0, iz = fz | 0, tx = fx - ix, ty = fy - iy, tz = fz - iz, i = ix + iy * 32 + iz * 1024;
+    const a = (CB[i] * (1 - tx) + CB[i + 1] * tx) * (1 - ty) + (CB[i + 32] * (1 - tx) + CB[i + 33] * tx) * ty;
+    const b = (CB[i + 1024] * (1 - tx) + CB[i + 1025] * tx) * (1 - ty) + (CB[i + 1056] * (1 - tx) + CB[i + 1057] * tx) * ty;
+    ST[10] = a * (1 - tz) + b * tz;
+  };
+  const terrainCollide = () => {
+    const x = cam[0], y = cam[1], z = cam[2];
+    cbAt(x, y, z); const d = ST[10];
+    if (d >= 0.7) return;
+    const e = 0.4;
+    cbAt(x + e, y, z); let gx = ST[10]; cbAt(x - e, y, z); gx -= ST[10];
+    cbAt(x, y + e, z); let gy = ST[10]; cbAt(x, y - e, z); gy -= ST[10];
+    cbAt(x, y, z + e); let gz = ST[10]; cbAt(x, y, z - e); gz -= ST[10];
+    const gl = Math.hypot(gx, gy, gz); if (gl < 1e-5) return;
+    const k = Math.min(0.7 - d, 0.6) / gl;
+    cam[0] += gx * k; cam[1] += gy * k; cam[2] += gz * k;
+    const vn = (cam[5] * gx + cam[6] * gy + cam[7] * gz) / (gl * gl);
+    if (vn < 0) { cam[5] -= gx * vn; cam[6] -= gy * vn; cam[7] -= gz * vn; }
+  };
+  function encColBlock(e) {
+    if (cbPending) return;
+    const dx = cam[0] - (CBO[0] + 12.8), dy = cam[1] - (CBO[1] + 12.8), dz = cam[2] - (CBO[2] + 12.8);
+    if (CBO[3] && dx * dx + dy * dy + dz * dz < 36) return;
+    CBN[0] = Math.round(cam[0] / VOX) * VOX - 12.8; CBN[1] = Math.round(cam[1] / VOX) * VOX - 12.8; CBN[2] = Math.round(cam[2] / VOX) * VOX - 12.8;
+    dev.queue.writeBuffer(colBlkU, 0, CBN);
+    const p = e.beginComputePass(); p.setPipeline(pColB); p.setBindGroup(0, g0); p.setBindGroup(1, gColB); p.dispatchWorkgroups(8, 8, 8); p.end();
+    const rb = colBlkR[cbRing++ & 1];
+    e.copyBufferToBuffer(colBlkB, 0, rb, 0, 32768 * 4);
+    cbPending = rb;
+  }
+  const afterSubmit = () => {
+    if (cbPending && cbPending.mapState === 'unmapped' && !cbPending.__req) {
+      const rb = cbPending, o0 = CBN[0], o1 = CBN[1], o2 = CBN[2];
+      rb.__req = true;
+      rb.mapAsync(GPUMapMode.READ).then(() => { CB.set(new Float32Array(rb.getMappedRange())); rb.unmap(); rb.__req = false; CBO[0] = o0; CBO[1] = o1; CBO[2] = o2; CBO[3] = 1; cbPending = false; });
+    }
   };
 
-  // POIs and saved spots
-  const POI = [
-    ['Kelp Cathedral', -10, -26, 45, 0.25, 0.05], ['Stone Fluke', -12, -33, -76, -0.81, 0.22],
-    ['Drifting Stones', -28, -26, -6, -0.9, 0.05], ['Great Arch', 104, -40, 52, 0.06, 0.12], ['Mushroom Rock', -105, -34, 40, -0.81, 0.15], ['Lone Arch', -85, -40, -5, -0.93, 0.05],
-  ];
+  // POIs and saved spots (world places at a height above the local seabed)
+  const POI = [];
+  // [name, x, z, height above seabed, look-at x, y (above its seabed), z]
+  const poi = (name, x, z, up, lx, ly, lz) => {
+    groundAt(x, z); const y = Math.min(ST[6] + up, -3);
+    groundAt(lx, lz); const ty = Math.min(ST[6] + ly, -3);
+    const dx = lx - x, dy = ty - y, dz = lz - z;
+    POI.push([name, x, y, z, Math.atan2(dx, -dz), Math.atan2(dy, Math.hypot(dx, dz))]);
+  };
+  poi('Home Kelp Forest', 0, 20, 12, 30, 10, -60);
+  poi('Stone Fluke', FL[0] + 16, FL[2] + 20, 7, FL[0], 10, FL[2]);
+  poi('The Grotto', -500, -276, 6, -420, 6, -262);
+  poi('Seamount Sea Cave', -1410, -1030, 5, -1300, 5, -1035);
+  poi('The Drop-off', 540, 950, 6, 800, -40, 950);
+  poi('Arch Plains', 160, 290, 6, 160, 6, 240);
   // ship places are authored in ship-local space: [name, x, y, z, look x, y, z]
-  [['The Galleon', -42, 7, 15, 0.82, -0.16, -0.55], ['Galleon: Main Deck', 12.6, 1.8, 2.2, -1, 0.1, -0.12], ['Galleon: Gun Deck', 8.6, -1.6, 1.1, -1, 0, -0.03],
+  [['The Galleon', 35, 6.5, 31, -0.74, -0.1, -0.66], ['Galleon: Main Deck', 12.6, 1.8, 2.2, -1, 0.1, -0.12], ['Galleon: Gun Deck', 8.6, -1.6, 1.1, -1, 0, -0.03],
     ["Galleon: Captain's Cabin", -20.8, 1.7, 0, -1, -0.05, 0], ['Galleon: Cargo Hold', 9, -4.6, 0.75, -1, 0, -0.02]].forEach((s, i) => {
     V3[0] = s[1]; V3[1] = s[2]; V3[2] = s[3]; toWorld(); const px = V3[0], py = V3[1], pz = V3[2];
     V3[0] = s[4]; V3[1] = s[5]; V3[2] = s[6]; rotWorld(0);
@@ -360,17 +501,23 @@
   });
   let saves = [];
   try { saves = JSON.parse(localStorage.getItem('oa.saves') || '[]'); } catch (e) { saves = []; }
-  const goTo = (p) => { cam[0] = p[1]; cam[1] = p[2]; cam[2] = p[3]; cam[3] = p[4]; cam[4] = p[5]; cam[5] = cam[6] = cam[7] = 0; };
+  const goTo = (p) => { cam[0] = p[1]; cam[1] = p[2]; cam[2] = p[3]; cam[3] = p[4]; cam[4] = p[5]; cam[5] = cam[6] = cam[7] = 0; ST[12] = 1; CBO[3] = 0; };
+  if (!Q.has('at')) goTo(POI[0]);
+  window.__cam = cam; window.__toWorld = (x, y, z) => { V3[0] = x; V3[1] = y; V3[2] = z; toWorld(); return [V3[0], V3[1], V3[2]]; }; window.__toLocal = (x, y, z) => { V3[0] = x; V3[1] = y; V3[2] = z; toLocal(); return [V3[0], V3[1], V3[2]]; };
   const mapEl = $('map'), mctx = mapEl.getContext('2d'), listEl = $('list');
   let mapOn = false;
-  const mapBg = document.createElement('canvas'); mapBg.width = mapBg.height = 256;
+  const mapBg = document.createElement('canvas'); mapBg.width = mapBg.height = 512;
   {
-    const x = mapBg.getContext('2d'), im = x.createImageData(256, 256);
-    for (let i = 0; i < 65536; i++) {
-      const y = HMAP[i], k = Math.max(0, Math.min(1, (y + 52) / 40));
-      const r = 10 + 60 * k * k, g = 40 + 110 * k, b = 70 + 120 * k;
-      const shade = i % 256 > 0 ? Math.max(-30, Math.min(30, (HMAP[i] - HMAP[i - 1]) * 6)) : 0;
-      im.data.set([r + shade, g + shade, b + shade, 255], i * 4);
+    const x = mapBg.getContext('2d'), im = x.createImageData(512, 512);
+    for (let i = 0; i < 512 * 512; i++) {
+      const y = MAP4[i * 4], rock = MAP4[i * 4 + 1], kelp = MAP4[i * 4 + 2], gs = MAP4[i * 4 + 3];
+      const k = Math.max(0, Math.min(1, (y + 160) / 155)), k2 = k * k;
+      let r = 8 + 60 * k2, g = 25 + 120 * k, b = 60 + 120 * k;
+      if (rock > 0.4) { r *= 0.8; g *= 0.85; b *= 0.85; }
+      if (kelp > 0.3) { r = r * 0.6 + 40; g = g * 0.6 + 60; b *= 0.5; }
+      if (gs > 1.5) { r += 12; g += 14; }
+      const sh = i % 512 > 0 ? Math.max(-35, Math.min(35, (MAP4[i * 4] - MAP4[i * 4 - 4]) * 3)) : 0;
+      im.data.set([r + sh, g + sh, b + sh, 255], i * 4);
     }
     x.putImageData(im, 0, 0);
   }
@@ -396,37 +543,36 @@
     else if (e.code === 'KeyF') { TORCH[0] = 1 - TORCH[0]; flash(TORCH[0] ? 'Torch on' : 'Torch off'); }
     else if (/^Digit[1-9]$/.test(e.code)) goTo(POI[+e.code[5] - 1]);
   }
-  const ST = new Float64Array(16); // mutable doubles kept unboxed: 0 last,1 simT,2 hudT,3 flashT,4 bench t0,5 bench start
   const flash = (s) => { msg.textContent = s; msg.style.display = 'block'; ST[3] = 1.5; };
   function drawMap() {
-    const s = mapEl.width / 256;
+    const s = mapEl.width / 512;
     mctx.setTransform(1, 0, 0, 1, 0, 0);
     mctx.drawImage(mapBg, 0, 0, mapEl.width, mapEl.height);
     mctx.font = '12px system-ui'; mctx.textAlign = 'center';
     for (let i = 0; i < POI.length; i++) {
-      const p = POI[i], x = (p[1] + 256) / 2 * s, y = (p[3] + 256) / 2 * s;
+      const p = POI[i], x = (p[1] + 2500) * (512 / 5000) * s, y = (p[3] + 2500) * (512 / 5000) * s;
       mctx.fillStyle = '#ffd27a'; mctx.beginPath(); mctx.arc(x, y, 4, 0, 6.2832); mctx.fill();
       mctx.fillStyle = '#e8fbff'; mctx.fillText(p[0], x, y - 8);
     }
     mctx.fillStyle = '#ff7ad9';
-    for (let i = 0; i < saves.length; i++) { const p = saves[i]; mctx.beginPath(); mctx.arc((p[1] + 256) / 2 * s, (p[3] + 256) / 2 * s, 3, 0, 6.2832); mctx.fill(); }
-    const cx = (cam[0] + 256) / 2 * s, cz = (cam[2] + 256) / 2 * s;
+    for (let i = 0; i < saves.length; i++) { const p = saves[i]; mctx.beginPath(); mctx.arc((p[1] + 2500) * (512 / 5000) * s, (p[3] + 2500) * (512 / 5000) * s, 3, 0, 6.2832); mctx.fill(); }
+    const cx = (cam[0] + 2500) * (512 / 5000) * s, cz = (cam[2] + 2500) * (512 / 5000) * s;
     mctx.setTransform(Math.cos(cam[3]), Math.sin(cam[3]), -Math.sin(cam[3]), Math.cos(cam[3]), cx, cz);
     mctx.fillStyle = '#fff'; mctx.beginPath(); mctx.moveTo(0, -9); mctx.lineTo(6, 7); mctx.lineTo(-6, 7); mctx.closePath(); mctx.fill();
   }
 
   // scripted fly-through (Catmull-Rom through waypoints, 60 s)
+  // route: home kelp forest -> plains -> the galleon (in through the bow, along the gun deck, out the stern) -> onward
+  // world points are [x, z, height above seabed]; ship-local points are flagged with 1e9
   const WPL = [
-    -10, -26, 48, -14, -29, 18, -24, -32, -14, -25, -31, -50, -17, -30, -79, -10, -28, -58, 4, -12, -42, 32, -9, -20, 104, -20, -12,
-    107, -36, 14, 112, -36, 42, 116, -15, 70, 60, -6, 84, -18, -24, 62,
-    // galleon leg, ship-local (flag 1e9): over the bow, down the main hatch, aft along the gun deck, up the companionway, out over the stern
+    0, 30, 12, 20, -20, 10, 60, -110, 10, 120, -210, 14, 200, -320, 12, 290, -420, 10, 360, -500, 9,
     1e9, 38, 9, -4, 1e9, 21, 7.2, 1.7, 1e9, 9, 3.0, 1.3, 1e9, 5, -1.3, 0.9, 1e9, 1.5, -1.7, 1.2, 1e9, -6, -1.7, 0.9, 1e9, -9.4, -1.2, 0.5, 1e9, -9.6, 2.4, 0.2, 1e9, -15, 6.8, -2.5, 1e9, -30, 12, -9,
-    -66, -24, 70, -30, -27, 56, -10, -26, 48,
+    520, -660, 9, 600, -760, 8,
   ];
   const WPA = [];
   for (let i = 0; i < WPL.length;) {
     if (WPL[i] === 1e9) { V3[0] = WPL[i + 1]; V3[1] = WPL[i + 2]; V3[2] = WPL[i + 3]; toWorld(); WPA.push(V3[0], V3[1], V3[2]); i += 4; }
-    else { WPA.push(WPL[i], WPL[i + 1], WPL[i + 2]); i += 3; }
+    else { groundAt(WPL[i], WPL[i + 1]); WPA.push(WPL[i], Math.min(ST[6] + WPL[i + 2], -3), WPL[i + 1]); i += 3; }
   }
   const WP = new Float32Array(WPA);
   const NWP = WP.length / 3, FLY = 60;
@@ -468,6 +614,9 @@
     uf[32] = W; uf[33] = H; uf[34] = 1 / W; uf[35] = 1 / H;
     uf[36] = dt; uf[37] = DBGNAN; uf[38] = 2 * ty / H; uf[39] = TORCH[0];
     uf[40] = 1 / OW; uf[41] = 1 / OH; uf[42] = OW; uf[43] = OH;
+    uf[44] = WIN[0] * VOX; uf[45] = WIN[1] * VOX; uf[46] = (WIN[0] + VN) * VOX; uf[47] = (WIN[1] + VN) * VOX;
+    uf[48] = SHC[0]; uf[49] = SHC[1]; uf[50] = SHC[2]; uf[51] = 240;
+    for (let i = 0; i < 64; i++) uf[52 + i] = ANC[i];
     dev.queue.writeBuffer(ubuf, 0, uf);
   }
   const subArr = [null];
@@ -479,8 +628,29 @@
   const frameMs = new Float64Array(20000);
   const tsBench = new Uint8Array(TSF); // slot recorded during bench?
 
+  // wildlife anchors: schools (0-9) and rays (10-15) are relocated ahead of the camera when left far behind
+  const ANC = new Float32Array(64);
+  let ancSeed = 1;
+  function updAnchors(force) {
+    for (let a = 0; a < 16; a++) {
+      const o = a * 4, dx = ANC[o] - cam[0], dz = ANC[o + 2] - cam[2];
+      if (!force && dx * dx + dz * dz < 200 * 200 && ANC[o + 3] > 0) continue;
+      const h1 = Math.sin(ancSeed++ * 12.9898) * 43758.5453, r1 = h1 - Math.floor(h1);
+      const h2 = Math.sin(ancSeed++ * 78.233) * 43758.5453, r2 = h2 - Math.floor(h2);
+      const ang = cam[3] + (r1 - 0.5) * (force ? 6.28 : 2.6), dist = force ? 60 + r2 * 80 : 110 + r2 * 60;
+      const x = cam[0] + Math.sin(ang) * dist, z = cam[2] - Math.cos(ang) * dist;
+      groundAt(x, z);
+      const rad = a < 10 ? 16 + r2 * 18 : 28 + r1 * 25;
+      ANC[o] = x; ANC[o + 2] = z; ANC[o + 3] = rad;
+      ANC[o + 1] = Math.min(ST[6] + (a < 10 ? 5 + r1 * 10 : 10 + r2 * 12), -4);
+    }
+  }
   function encode() {
     const enc = dev.createCommandEncoder();
+    const full = ST[12] > 0; ST[12] = 0;
+    streamWindow(enc, full); encTiles(enc); encShadow(enc, full); encColBlock(enc);
+    updAnchors(full);
+    writeUniforms(frameNo);
     enc.copyBufferToBuffer(indTpl, 0, indB, 0, IND_STRIDE * NIND);
     if (TS) { const b = tsSlot * TSN; tsW[3].beginningOfPassWriteIndex = b; tsW[3].endOfPassWriteIndex = undefined; tsW[0].endOfPassWriteIndex = b + 1; tsW[1].endOfPassWriteIndex = b + 2; tsW[2].endOfPassWriteIndex = b + 3; }
     const cp = enc.beginComputePass(cpDesc);
@@ -504,7 +674,7 @@
     p.setPipeline(pSponge); p.setBindGroup(1, gPV[3]); p.drawIndirect(indB, 3 * IND_STRIDE);
     p.setPipeline(pCoral); p.setBindGroup(1, gPV[4]); p.drawIndirect(indB, 4 * IND_STRIDE);
     p.setPipeline(pFishR); p.setBindGroup(1, gFV); p.drawIndirect(indB, 5 * IND_STRIDE);
-    p.setPipeline(pManta); p.draw(22 * 12 * 6 + 24, 7);
+    p.setPipeline(pManta); p.draw(22 * 12 * 6 + 24, 6);
     p.setPipeline(pSail); p.draw(20 * 14 * 6, 3);
     p.setPipeline(pRope); p.draw(16 * 4 * 6, 29);
     p.setPipeline(pBladder); p.setBindGroup(1, gPV[0]); p.drawIndirect(ind3B, 0);
@@ -516,7 +686,7 @@
     if (!(SKIP & 8)) { p.setPipeline(pTerrain); p.setBindGroup(1, gTerrain); p.draw(3); }
     if (!(SKIP & 16)) {
     p.setPipeline(pSnow); p.draw(6, 26000);
-    p.setPipeline(pBubble); p.setBindGroup(1, gVent); p.draw(6, 16 * 160);
+    p.setPipeline(pBubble); p.setBindGroup(1, gVent); p.draw(6, NT * 160);
     }
     p.end();
     p = enc.beginRenderPass(dRays); if (!(SKIP & 32)) { p.setPipeline(pRays); p.setBindGroup(0, g0); p.setBindGroup(1, gRays); p.draw(3); } p.end();
@@ -537,6 +707,7 @@
     }
     subArr[0] = enc.finish();
     dev.queue.submit(subArr);
+    afterSubmit();
     if (readIdx >= 0) { tsPending = true; tsBatch++; const rb = qRead[readIdx]; const flags = tsBench.slice(0); rb.mapAsync(GPUMapMode.READ).then(() => onTimestamps(rb, flags)); }
   }
   function onTimestamps(rb, flags) {
@@ -588,18 +759,17 @@
       if (BENCH_ON.n > 0 || bt > 0) { if (BENCH_ON.n < frameMs.length) frameMs[BENCH_ON.n] = rdt * 1000; BENCH_ON.n++; }
       if (bt >= FLY) finishBench(); else { ST[8] = bt; flyCam(); }
     } else if (!BENCH_ON.armed) {
-      const sp = keys[7] ? 26 : 7;
+      const sp = keys[7] ? 30 : 7;
       const cy = Math.cos(cam[3]), sy = Math.sin(cam[3]), cp = Math.cos(cam[4]), spp = Math.sin(cam[4]);
       const f = keys[1] - keys[3], s = keys[4] - keys[2], v = keys[5] - keys[6];
       const tx = (sy * cp * f + cy * s) * sp, ty = (spp * f + v) * sp, tz = (-cy * cp * f + sy * s) * sp;
       const k = 1 - Math.exp(-rdt * 3.5);
       cam[5] += (tx - cam[5]) * k; cam[6] += (ty - cam[6]) * k; cam[7] += (tz - cam[7]) * k;
       cam[0] += cam[5] * rdt; cam[1] += cam[6] * rdt; cam[2] += cam[7] * rdt;
-      const r = Math.max(Math.abs(cam[0]), Math.abs(cam[2]));
-      if (r > 172) { const s2 = 172 / r; cam[0] *= s2; cam[2] *= s2; }
+      cam[0] = Math.max(-2380, Math.min(2380, cam[0])); cam[2] = Math.max(-2380, Math.min(2380, cam[2]));
       shipCollide();
-      groundAt(cam[0], cam[2]); const g = ST[6] + (ST[11] ? 0.25 : 1.6);
-      if (cam[1] < g) { cam[1] += (g - cam[1]) * Math.min(1, rdt * 10); if (cam[6] < 0) cam[6] = 0; }
+      if (CBO[3]) terrainCollide();
+      else { groundAt(cam[0], cam[2]); const g = ST[6] + 2; if (cam[1] < g) cam[1] = g; }
       if (cam[1] > -1.5) cam[1] = -1.5;
     }
     ST[7] = rdt;
@@ -613,8 +783,18 @@
   if (CAPTURE) {
     // deterministic hooks for verification renders
     const simStep = () => submit((e) => { const p = e.beginComputePass(); p.setBindGroup(0, g0); p.setPipeline(pFish); p.setBindGroup(1, gFish); p.dispatchWorkgroups(NFISH / 64); p.end(); });
+    const primeWorld = (full) => {
+      for (let i = 0; i < 5; i++) {
+        const e = dev.createCommandEncoder();
+        streamWindow(e, full && i === 0); if (i === 0) encShadow(e, full); encTiles(e);
+        writeUniforms(0);
+        dev.queue.submit([e.finish()]);
+      }
+      ST[12] = 0;
+    };
     window.__shot = async (x, y, z, yaw, pitch, time, warm) => {
       cam[0] = x; cam[1] = y; cam[2] = z; cam[3] = yaw; cam[4] = pitch;
+      primeWorld(true); updAnchors(true);
       const steps = warm || 0;
       for (let i = 0; i < steps; i++) { ST[1] = time - (steps - i) / 30; ST[7] = 1 / 30; writeUniforms(i); simStep(); }
       ST[1] = time; ST[7] = 1 / 30; writeUniforms(steps); encode();
@@ -628,9 +808,11 @@
       capB.unmap();
       return btoa(s);
     };
-    window.__fly = async (t, dt, sim) => { ST[8] = t; flyCam(); ST[1] = t; ST[7] = dt; writeUniforms(0); if (sim) { simStep(); await dev.queue.onSubmittedWorkDone(); return null; } encode(); return readCap(); };
+    window.__fly = async (t, dt, sim) => { ST[8] = t; flyCam(); ST[1] = t; ST[7] = dt; if (sim) { primeWorld(false); updAnchors(false); writeUniforms(0); simStep(); await dev.queue.onSubmittedWorkDone(); return null; } encode(); return readCap(); };
     window.__poi = (i, time, warm) => { const p = POI[i]; return window.__shot(p[1], p[2], p[3], p[4], p[5], time, warm); };
     window.__pois = () => POI;
+    window.__map = () => mapBg.toDataURL();
+    window.__gnd = (x, z) => (groundAt(x, z), ST[6]);
     window.__ground = (x, z) => (groundAt(x, z), ST[6]);
     window.__dbg = { dev, ctx, encode, writeUniforms, indTpl, indB, ind2B };
     window.__ready = true;

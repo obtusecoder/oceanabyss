@@ -3,7 +3,7 @@ const { chromium } = require('playwright'); const fs = require('fs');
 (async () => {
   const R = (n) => fs.readFileSync(__dirname + '/../src/wgsl/' + n + '.wgsl', 'utf8');
   const c = R('common');
-  const mods = { bake: c + R('bake'), scene: c + R('scene'), post: c + R('post') };
+  const wd = R('world'); const mods = { bake: c + wd + R('bake'), scene: c + wd + R('scene'), post: c + wd + R('post') };
   const b = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader'] });
   const p = await b.newPage(); await p.goto('http://localhost:8124/src/shell.html');
   const out = await p.evaluate(async (mods) => {

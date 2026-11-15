@@ -7,8 +7,8 @@ const wgslMin = (s) => s.replace(/\/\/[^\n]*/g, '').replace(/\s+/g, ' ')
 (async () => {
   const dev = process.argv.includes('--dev');
   const W = {};
-  for (const n of ['common', 'bake', 'scene', 'post']) W[n] = dev ? R(`src/wgsl/${n}.wgsl`) : wgslMin(R(`src/wgsl/${n}.wgsl`));
-  let js = `const WGSL_COMMON=${JSON.stringify(W.common + '\n')},WGSL_BAKE=${JSON.stringify(W.bake)},WGSL_SCENE=${JSON.stringify(W.scene)},WGSL_POST=${JSON.stringify(W.post)};\n` + R('src/main.js');
+  for (const n of ['common', 'world', 'bake', 'scene', 'post']) W[n] = dev ? R(`src/wgsl/${n}.wgsl`) : wgslMin(R(`src/wgsl/${n}.wgsl`));
+  let js = `const WGSL_COMMON=${JSON.stringify(W.common + '\n')},WGSL_WORLD=${JSON.stringify(W.world + '\n')},WGSL_BAKE=${JSON.stringify(W.bake)},WGSL_SCENE=${JSON.stringify(W.scene)},WGSL_POST=${JSON.stringify(W.post)};\n` + R('src/main.js');
   if (!dev) js = (await minify(js, { ecma: 2020, compress: { passes: 2 }, mangle: true })).code;
   let html = R('src/shell.html').replace('/*JS*/', () => js);
   if (!dev) html = html.replace(/\n/g, '').replace(/>\s+</g, '><');

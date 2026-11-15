@@ -1,5 +1,4 @@
 // ---------- startup bakes + per-frame compute ----------
-const SD = vec3u(640u, 125u, 640u);   // sdf grid (0.8 m voxels)
 const NSCHOOL = 10u;
 const PER_SCHOOL = 448u;
 
@@ -47,10 +46,6 @@ fn worley(p: vec3f) -> vec2f {
 
 // ===== galleon =====
 const SDIM = vec3u(512u, 304u, 160u);
-fn shipFoot(xz: vec2f) -> f32 { // horizontal distance to the keel line
-  let q = shipLocal(vec3f(xz.x, SHIP_C.y, xz.y));
-  return length(vec2f(max(abs(q.x) - 26.0, 0.0), q.z));
-}
 fn hb(x: f32, y: f32) -> f32 { // half beam of the hull at station x, height y
   let t = x / 28.0;
   var plan = 6.4 * (1.0 - pow(sat(t), 1.8));
@@ -73,7 +68,7 @@ fn cylY(q: vec3f, c: vec3f, r: f32, h: f32) -> f32 { let d = vec2f(length(q.xz -
 // transverse bulkhead at x=xc spanning y0..y1 with a doorway |z-dz|<dw, 2.3 m high
 fn bulk(q: vec3f, xc: f32, y0: f32, y1: f32, dz: f32, dw: f32) -> f32 {
   let w = bx(q, vec3f(xc - 0.11, y0, -8.0), vec3f(xc + 0.11, y1, 8.0));
-  return max(w, -bx(q, vec3f(xc - 0.5, y0 - 0.2, dz - dw), vec3f(xc + 0.5, y0 + 2.3, dz + dw)));
+  return max(w, -bx(q, vec3f(xc - 0.5, y0 - 0.2, dz - dw), vec3f(xc + 0.5, y0 + min(y1 - y0 - 0.35, 2.6), dz + dw)));
 }
 fn rep(x: f32, s: f32, lo: f32, hi: f32) -> f32 { return x - clamp(round(x / s), lo, hi) * s; }
 fn shipSDF(q: vec3f) -> f32 {
@@ -142,18 +137,18 @@ fn shipSDF(q: vec3f) -> f32 {
   d = min(d, max(max(min(decks, beams), ho), -hatch));
   // ---- bulkheads / rooms
   var walls = 1e3;
-  walls = min(walls, bulk(q, 14.0, 0.0, 2.8, 0.0, 0.8));          // forecastle
-  walls = min(walls, bulk(q, -12.0, 0.0, 3.2, 0.0, 0.8));         // wardroom front
+  walls = min(walls, bulk(q, 14.0, 0.0, 2.8, 0.0, 1.1));          // forecastle
+  walls = min(walls, bulk(q, -12.0, 0.0, 3.2, 0.0, 1.1));         // wardroom front
   walls = max(walls, -sdBox(vec3f(q.x + 12.0, q.y - 1.8, az - 3.0), vec3f(0.5, 0.5, 0.55)));
-  walls = min(walls, bulk(q, -20.0, 0.0, 3.2, 0.0, 0.9));         // great cabin
-  walls = min(walls, bulk(q, -20.0, 3.2, 6.1, 0.0, 0.7));         // poop cabin
-  walls = min(walls, bulk(q, -14.0, -3.3, 0.0, 0.0, 0.9));        // gun deck aft
-  walls = min(walls, bulk(q, 13.0, -3.3, 0.0, 0.0, 0.9));         // gun deck fore
-  walls = min(walls, bulk(q, -12.0, -6.3, -3.3, 0.0, 0.9));       // hold aft
-  walls = min(walls, bulk(q, 12.0, -6.3, -3.3, 0.0, 0.9));        // hold fore
+  walls = min(walls, bulk(q, -20.0, 0.0, 3.2, 0.0, 1.1));         // great cabin
+  walls = min(walls, bulk(q, -20.0, 3.2, 6.1, 0.0, 1.1));         // poop cabin
+  walls = min(walls, bulk(q, -14.0, -3.3, 0.0, 0.0, 1.1));        // gun deck aft
+  walls = min(walls, bulk(q, 13.0, -3.3, 0.0, 0.0, 1.1));         // gun deck fore
+  walls = min(walls, bulk(q, -12.0, -6.3, -3.3, 0.0, 1.1));       // hold aft
+  walls = min(walls, bulk(q, 12.0, -6.3, -3.3, 0.0, 1.1));        // hold fore
   // aft gun-deck corridor with four cabins
   var corr = max(abs(az - 1.4) - 0.1, max(q.x + 14.0, max(-27.5 - q.x, max(abs(q.y + 1.65) - 1.65, 0.0))));
-  corr = max(corr, -sdBox(vec3f(rep(q.x + 17.5, 6.0, -1.0, 0.0), q.y + 2.15, az - 1.4), vec3f(0.65, 1.15, 0.5)));
+  corr = max(corr, -sdBox(vec3f(rep(q.x + 17.5, 6.0, -1.0, 0.0), q.y + 2.15, az - 1.4), vec3f(0.85, 1.2, 0.5)));
   walls = min(walls, corr);
   walls = min(walls, max(bx(q, vec3f(-20.8, -3.3, -8.0), vec3f(-20.6, 0.0, 8.0)), 1.4 - az));
   d = min(d, max(walls, ho));
@@ -274,162 +269,76 @@ fn shipSDF(q: vec3f) -> f32 {
   colOut[id.x + id.y * dim.x + id.z * dim.x * dim.y] = textureSampleLevel(shipT, smpC, (vec3f(id) + 0.5) / vec3f(dim), 0.0).r;
 }
 
-// ===== terrain field =====
-fn fbm3(p: vec3f, oct: i32) -> f32 {
-  var s = 0.0; var a = 0.5; var q = p;
-  for (var i = 0; i < oct; i++) { s += (nz(q).r - 0.5) * 2.0 * a; q = q * 2.03 + vec3f(5.3, 1.7, 9.1); a *= 0.5; }
-  return s;
+// ===== streamed terrain volume =====
+// A slab is a box of voxel columns [ox, ox+sx) x [oz, oz+sz) in world voxel coordinates.
+// Pass 1 evaluates the raw field (with a 1-voxel border) into a scratch buffer, pass 2
+// normalises it by its gradient (a good distance estimate) and stores it toroidally.
+struct Slab { o: vec4i, };   // ox, oz, sx, sz
+@group(1) @binding(0) var<storage, read_write> rawS: array<f32>;
+@group(1) @binding(1) var<uniform> sl: Slab;
+@group(1) @binding(2) var sdfOut: texture_storage_3d<r32float, write>;
+@compute @workgroup_size(8, 8, 1) fn slabRaw(@builtin(global_invocation_id) id: vec3u) {
+  let bxs = u32(sl.o.z) + 2u; let bzs = u32(sl.o.w) + 2u;
+  if (id.x >= bxs || id.y >= bzs) { return; }
+  let wx = (f32(sl.o.x + i32(id.x) - 1) + 0.5) * VOX;
+  let wz = (f32(sl.o.y + i32(id.y) - 1) + 0.5) * VOX;
+  let w = worldH(vec2f(wx, wz));
+  let base = (id.x + id.y * bxs) * u32(VNY);
+  for (var y = 0u; y < u32(VNY); y++) {
+    let wy = VY0 + (f32(y) + 0.5) * VOX;
+    var d = wy - w.h;
+    if (abs(d) < 24.0 || length(vec2f(wx, wz) - GROTTO_C.xz) < 70.0 || length(vec2f(wx, wz) - SEAMT_C) < 150.0) { d = terrainField(vec3f(wx, wy, wz), w); }
+    rawS[base + y] = clamp(d, -40.0, 40.0);
+  }
 }
-fn canyonX(z: f32) -> f32 { return 98.0 + 22.0 * sin(z * 0.011) + 9.0 * sin(z * 0.029 + 1.3); }
-struct Col { h: f32, rock: f32, strata: f32, };
-fn column(xz: vec2f) -> Col {
-  var h = -44.0 + 7.0 * fbm3(vec3f(xz * 0.006, 3.5), 4) + 2.5 * fbm3(vec3f(xz * 0.025, 11.5), 2);
-  h += 0.35 * sin(dot(xz, vec2f(0.31, 0.17)) + 2.0 * fbm3(vec3f(xz * 0.05, 7.0), 1));
-  let cx = xz.x - canyonX(xz.y);
-  let w = 12.0 + 5.0 * sin(xz.y * 0.017 + 0.5);
-  let ax = abs(cx);
-  let mesa = smoothstep(w, w + 16.0, ax) * (1.0 - smoothstep(50.0, 85.0, ax));
-  let floorC = 1.0 - smoothstep(w - 6.0, w + 2.0, ax);
-  h += mesa * 26.0 - floorC * 7.0;
-  let bx = max(abs(xz.x), abs(xz.y));
-  let rim = smoothstep(176.0, 236.0, bx + 12.0 * fbm3(vec3f(xz * 0.02, 1.0), 2));
-  h += rim * 85.0;
-  let fs = 1.0 - smoothstep(12.0, 30.0, shipFoot(xz));
-  h = mix(h, SHIP_C.y - 6.6, fs);
-  h += 1.6 * (1.0 - smoothstep(4.5, 13.0, shipFoot(xz))) * smoothstep(1.5, 5.0, shipFoot(xz));
-  let ff = 1.0 - smoothstep(10.0, 24.0, length(xz - FLUKE_C.xz));
-  h = mix(h, FLUKE_C.y - 3.2, ff);
-  var c: Col;
-  c.h = h;
-  c.rock = sat(mesa * 1.6 + rim + 0.16) * (1.0 - fs) * (1.0 - ff);
-  c.strata = sat(mesa * 2.0 + rim);
-  return c;
+fn rawAtS(x: i32, y: i32, z: i32) -> f32 {
+  let bxs = sl.o.z + 2;
+  let yy = clamp(y, 0, i32(VNY) - 1);
+  return rawS[u32((x + z * bxs) * i32(VNY) + yy)];
 }
-const ARCH0 = vec4f(108.0, -40.0, 12.0, 24.0);
-fn features(p: vec3f, d0: f32) -> f32 {
-  var d = d0;
-  // pillars / sea stacks (x, z, top, radius)
-  var P = array<vec4f, 5>(vec4f(-40.0, 40.0, -14.0, 4.5), vec4f(10.0, -40.0, -20.0, 3.5), vec4f(-130.0, 100.0, -8.0, 6.0), vec4f(-95.0, -125.0, -12.0, 5.0), vec4f(30.0, 95.0, -24.0, 3.0));
-  for (var i = 0; i < 5; i++) {
-    let q = P[i];
-    if (abs(p.x - q.x) < q.w + 14.0 && abs(p.z - q.y) < q.w + 14.0) {
-      let r = q.w * (1.0 + 0.25 * sin(p.y * 0.25 + f32(i))) ;
-      let c = sdCapsule(p, vec3f(q.x, -70.0, q.y), vec3f(q.x, q.z, q.y), r) + fbm3(p * 0.11, 3) * 3.0;
-      d = smin(d, c, 5.0);
-    }
-  }
-  // mushroom overhang
-  {
-    let c = vec3f(-128.0, -30.0, 18.0);
-    let q = p - c;
-    let stem = sdCapsule(q, vec3f(0.0, -30.0, 0.0), vec3f(0.0, 0.0, 0.0), 3.2);
-    let cap = sdEll(q - vec3f(0.0, 2.0, 0.0), vec3f(13.0, 3.5, 11.0));
-    let m = smin(stem, cap, 3.0) + fbm3(p * 0.12, 3) * 2.2;
-    d = smin(d, m, 4.0);
-  }
-  // great arch over the canyon (spans x)
-  {
-    let q = p - ARCH0.xyz;
-    let t = vec2f(length(q.xy) - ARCH0.w, q.z * 0.8);
-    let a = length(t) - 4.6 + fbm3(p * 0.09, 3) * 3.0;
-    d = smin(d, a, 3.0);
-  }
-  // freestanding arch on the plain
-  {
-    var q = p - vec3f(-108.0, -48.0, -22.0);
-    let r = rot2(0.7) * q.xz; q = vec3f(r.x, q.y, r.y);
-    let t = vec2f(length(q.xy) - 11.0, q.z);
-    let a = length(t) - 2.6 + fbm3(p * 0.15, 3) * 1.6;
-    d = smin(d, a, 2.5);
-  }
-  // floating boulders
-  let BC = vec3f(-58.0, -22.0, -30.0);
-  if (length(p - BC) < 40.0) {
-    for (var i = 0u; i < 11u; i++) {
-      let h = hashu(i * 31u + 7u);
-      let c = BC + vec3f(rnd(h) * 2.0 - 1.0, (rnd(h + 1u) * 2.0 - 1.0) * 0.45, rnd(h + 2u) * 2.0 - 1.0) * vec3f(22.0, 12.0, 22.0);
-      let r = 1.6 + rnd(h + 3u) * 4.2;
-      if (length(p - c) < r + 6.0) {
-        var b = sdEll(p - c, vec3f(r, r * 0.75, r * 1.1)) + fbm3(p * 0.3 + f32(i), 3) * r * 0.3;
-        b += (abs(fract((p.y - c.y) * 0.9 + fbm3(p * 0.2, 1)) - 0.5) - 0.25) * 0.35;          // strata ledges
-        b = smax(b, (c.y - r * 0.35) - p.y - fbm3(p * 0.5, 2) * r * 0.25, 0.6) ;              // flat-ish fractured base
-        b = min(b, sdEll(p - c - vec3f(0.0, -r * 0.5, 0.0), vec3f(r * 0.45, r * 0.9, r * 0.45)) + fbm3(p * 0.6, 2) * 0.6); // hanging root cone
-        d = min(d, b);
-      }
-    }
-  }
-  return d;
-}
-fn terrainRawAt(p: vec3f, c: Col) -> f32 {
-  var d = (p.y - c.h) * 0.85;
-  if (abs(d) < 16.0) {
-    d += fbm3(p * 0.045, 3) * 10.0 * c.rock;
-    d += sin(p.y * 0.85 + fbm3(p * 0.08, 2) * 2.5) * 0.9 * c.strata;
-  }
-  return features(p, d);
+@compute @workgroup_size(4, 8, 4) fn slabNorm(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= u32(sl.o.z) || id.y >= u32(VNY) || id.z >= u32(sl.o.w)) { return; }
+  let x = i32(id.x) + 1; let y = i32(id.y); let z = i32(id.z) + 1;
+  let f = rawAtS(x, y, z);
+  let g = vec3f(rawAtS(x + 1, y, z) - rawAtS(x - 1, y, z), rawAtS(x, y + 1, z) - rawAtS(x, y - 1, z), rawAtS(x, y, z + 1) - rawAtS(x, y, z - 1)) / (2.0 * VOX);
+  let d = clamp(f / max(length(g), 0.35), -16.0, 16.0);
+  let tx = ((sl.o.x + i32(id.x)) % i32(VNX) + i32(VNX)) % i32(VNX);
+  let tz = ((sl.o.y + i32(id.z)) % i32(VNX) + i32(VNX)) % i32(VNX);
+  textureStore(sdfOut, vec3i(tx, y, tz), vec4f(d, 0.0, 0.0, 0.0));
 }
 
-@group(1) @binding(0) var<storage, read_write> rawB: array<u32>;
-@group(1) @binding(1) var<storage, read_write> outB: array<u32>;
-fn voxP(x: u32, y: u32, z: u32) -> vec3f { return WMIN + (vec3f(f32(x), f32(y), f32(z)) + 0.5) * (WSZ / vec3f(SD)); }
-
-@compute @workgroup_size(8, 8, 1) fn bakeRaw(@builtin(global_invocation_id) id: vec3u) {
-  let xp = id.x; let z = id.y;
-  if (xp >= SD.x / 2u || z >= SD.z) { return; }
-  let p0 = voxP(xp * 2u, 0u, z); let p1 = voxP(xp * 2u + 1u, 0u, z);
-  let c0 = column(p0.xz); let c1 = column(p1.xz);
-  for (var y = 0u; y < SD.y; y++) {
-    let yy = voxP(0u, y, 0u).y;
-    let a = clamp(terrainRawAt(vec3f(p0.x, yy, p0.z), c0), -60.0, 60.0);
-    let b = clamp(terrainRawAt(vec3f(p1.x, yy, p1.z), c1), -60.0, 60.0);
-    rawB[xp + y * (SD.x / 2u) + z * (SD.x / 2u) * SD.y] = pack2x16float(vec2f(a, b));
-  }
-}
-fn rawAt(x: i32, y: i32, z: i32) -> f32 {
-  let c = clamp(vec3i(x, y, z), vec3i(0), vec3i(SD) - 1);
-  let w = rawB[u32(c.x) / 2u + u32(c.y) * (SD.x / 2u) + u32(c.z) * (SD.x / 2u) * SD.y];
-  let v = unpack2x16float(w);
-  return select(v.x, v.y, (c.x & 1) == 1);
-}
-@compute @workgroup_size(8, 4, 4) fn bakeNorm(@builtin(global_invocation_id) id: vec3u) {
-  if (id.x >= SD.x / 2u || id.y >= SD.y || id.z >= SD.z) { return; }
-  var o: vec2f;
-  for (var k = 0; k < 2; k++) {
-    let x = i32(id.x * 2u) + k; let y = i32(id.y); let z = i32(id.z);
-    let f = rawAt(x, y, z);
-    let g = vec3f(rawAt(x + 1, y, z) - rawAt(x - 1, y, z), rawAt(x, y + 1, z) - rawAt(x, y - 1, z), rawAt(x, y, z + 1) - rawAt(x, y, z - 1)) / (2.0 * 0.8);
-    let d = clamp(f / max(length(g), 0.35), -16.0, 16.0);
-    o[k] = d;
-  }
-  outB[id.x + id.y * (SD.x / 2u) + id.z * (SD.x / 2u) * SD.y] = pack2x16float(o);
-}
-
-// ===== sun shadow map (light-space first-hit depth) =====
+// ===== sun shadow maps (light-space first-hit depth) =====
 @group(1) @binding(0) var shadowOut: texture_storage_2d<rgba16float, write>;
-fn shadowRay(uv: vec2f) -> f32 {
-  let ly = normalize(cross(LDIR, vec3f(1.0, 0.0, 0.0)));
-  let lx = cross(ly, LDIR);
-  var o = lx * uv.x * 620.0 + ly * uv.y * 620.0;
-  o += LDIR * ((19.0 - o.y) / LDIR.y);
+struct ShB { c: vec4f, r: vec4u, };   // light-space centre xyz, extent; rows [r.x, r.y)
+@group(1) @binding(1) var<uniform> shb: ShB;
+fn lightBasis() -> mat2x3f { let ly = normalize(cross(LDIR, vec3f(1.0, 0.0, 0.0))); return mat2x3f(cross(ly, LDIR), ly); }
+fn shadowRayFrom(o0: vec3f, shipOnly: bool) -> f32 {
+  var o = o0 + LDIR * ((8.0 - o0.y) / LDIR.y);
   var t = 0.0;
   for (var i = 0; i < 320; i++) {
     let p = o - LDIR * t;
-    if (p.y < -86.0) { break; }
-    let d = mapD(p);
+    if (p.y < VY0) { break; }
+    if (!shipOnly && (p.x < u.win.x + 2.0 || p.z < u.win.y + 2.0 || p.x > u.win.z - 2.0 || p.z > u.win.w - 2.0)) { break; }
+    var d: f32;
+    if (shipOnly) { d = sdShipL(shipLocal(p)); } else { d = mapD(p); }
     if (d < 0.02) { return dot(p, LDIR); }
     t += max(d * 0.8, 0.02);
   }
   return -1e4;
 }
 @compute @workgroup_size(8, 8, 1) fn bakeShadow(@builtin(global_invocation_id) id: vec3u) {
-  if (id.x >= 1024u || id.y >= 1024u) { return; }
-  textureStore(shadowOut, id.xy, vec4f(shadowRay((vec2f(id.xy) + 0.5) / 1024.0 - 0.5), 0.0, 0.0, 1.0));
+  let y = id.y + shb.r.x;
+  if (id.x >= 1024u || y >= shb.r.y) { return; }
+  let B = lightBasis();
+  let uv = (vec2f(f32(id.x), f32(y)) + 0.5) / 1024.0 - 0.5;
+  textureStore(shadowOut, vec2u(id.x, y), vec4f(shadowRayFrom(shb.c.xyz + B[0] * uv.x * SHE + B[1] * uv.y * SHE, false), 0.0, 0.0, 1.0));
 }
 @compute @workgroup_size(8, 8, 1) fn bakeShadow2(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= 2048u || id.y >= 2048u) { return; }
-  let lc = lightUV(SHIP_C + vec3f(0.0, 4.0, 0.0));
-  let uv = ((vec2f(id.xy) + 0.5) / 2048.0 - 0.5) * (SH2 / 620.0) + lc.xy - 0.5;
-  textureStore(shadowOut, id.xy, vec4f(shadowRay(uv), 0.0, 0.0, 1.0));
+  let B = lightBasis();
+  let uv = (vec2f(id.xy) + 0.5) / 2048.0 - 0.5;
+  let c = SHIP_C + vec3f(0.0, 4.0, 0.0);
+  textureStore(shadowOut, id.xy, vec4f(shadowRayFrom(c + B[0] * uv.x * SH2 + B[1] * uv.y * SH2, true), 0.0, 0.0, 1.0));
 }
 
 // ===== caustic texture (tileable) + mips =====
@@ -478,9 +387,10 @@ fn shadowRay(uv: vec2f) -> f32 {
   textureStore(mip3Dst, id, v * 0.125);
 }
 
-// ===== placement =====
+// ===== placement: 32 m tiles streamed around the camera =====
 struct Prop { p: vec4f, n: vec4f, };
-struct PlaceP { cls: u32, count: u32, seed: u32, pad: u32, };
+const TILE = 32.0; const TN = 9u;
+struct PlaceP { cls: u32, slots: u32, ntiles: u32, seed: u32, t: array<vec4i, 24>, };   // t: tile x, tile z
 @group(1) @binding(0) var<storage, read_write> props: array<Prop>;
 @group(1) @binding(1) var<uniform> pp: PlaceP;
 
@@ -491,69 +401,58 @@ fn gradD(p: vec3f) -> vec3f {
 fn groundBelow(x: f32, z: f32, y0: f32) -> vec4f {
   var p = vec3f(x, y0, z);
   if (mapD(p) < 0.3) { return vec4f(0.0, 0.0, 0.0, -1.0); }
-  for (var i = 0; i < 160; i++) {
+  for (var i = 0; i < 200; i++) {
     let d = mapD(p);
     if (d < 0.04) { return vec4f(p, 1.0); }
     p.y -= max(d * 0.8, 0.03);
-    if (p.y < -84.0) { break; }
+    if (p.y < VY0 + 2.0) { break; }
   }
   return vec4f(0.0, 0.0, 0.0, -1.0);
 }
 @compute @workgroup_size(64) fn place(@builtin(global_invocation_id) id: vec3u) {
-  let i = id.x;
-  if (i >= pp.count) { return; }
+  let ti = id.x / pp.slots; let k = id.x % pp.slots;
+  if (ti >= pp.ntiles) { return; }
+  let tc = pp.t[ti].xy;
+  let slotTile = u32(((tc.y % i32(TN)) + i32(TN)) % i32(TN)) * TN + u32(((tc.x % i32(TN)) + i32(TN)) % i32(TN));
+  let idx = slotTile * pp.slots + k;
   var out: Prop; out.p = vec4f(0.0); out.n = vec4f(0.0, 1.0, 0.0, 0.0);
-  var VENTS = array<vec3f, 16>(
-    vec3f(-62.0, 0.0, 50.0), vec3f(-80.0, 0.0, 66.0), vec3f(-27.0, 0.0, -88.0), vec3f(-40.0, 0.0, -96.0),
-    vec3f(-6.0, 0.0, 20.0), vec3f(-30.0, 0.0, 30.0), vec3f(12.0, 0.0, -12.0), vec3f(-45.0, 0.0, -10.0),
-    vec3f(102.0, 0.0, 6.0), vec3f(96.0, 0.0, 40.0), vec3f(-100.0, 0.0, -16.0), vec3f(-20.0, 0.0, 70.0),
-    vec3f(30.0, 0.0, 40.0), vec3f(-70.0, 0.0, -60.0), vec3f(-120.0, 0.0, 60.0), vec3f(55.0, 0.0, -30.0));
-  for (var a = 0u; a < 24u; a++) {
-    let h = hashu(i * 7919u + a * 104729u + pp.seed * 1299709u);
-    let r1 = rnd(h); let r2 = rnd(h + 1u); let r3 = rnd(h + 2u);
-    var xz: vec2f;
-    var maxR = 165.0;
-    switch (pp.cls) {
-      case 0u: { // kelp: two forests
-        // clumped: groups of 6 stipes share a holdfast cluster centre
-        let hc = hashu(i / 6u * 7919u + pp.seed + a / 6u * 31u);
-        let c3 = rnd(hc + 2u);
-        let f = select(vec2f(-12.0, 8.0), vec2f(-92.0, 92.0), c3 < 0.28);
-        let rr = select(88.0, 55.0, c3 < 0.28);
-        let cc = f + vec2f(cos(rnd(hc) * 6.2832), sin(rnd(hc) * 6.2832)) * sqrt(rnd(hc + 1u)) * rr;
-        xz = cc + vec2f(cos(r1 * 6.2832), sin(r1 * 6.2832)) * (0.6 + r2 * 3.2);
-      }
-      case 4u: { // coral reefs
-        let k = u32(r3 * 5.0);
-        var C = array<vec2f, 5>(vec2f(-48.0, -62.0), vec2f(-100.0, 38.0), vec2f(-58.0, 70.0), vec2f(92.0, -20.0), vec2f(8.0, 52.0));
-        xz = C[min(k, 4u)] + vec2f(cos(r1 * 6.2832), sin(r1 * 6.2832)) * sqrt(r2) * 22.0;
-      }
-      case 5u: { xz = VENTS[i % 16u].xz + vec2f(r1 - 0.5, r2 - 0.5) * 3.0; }
-      default: { xz = vec2f(cos(r1 * 6.2832), sin(r1 * 6.2832)) * sqrt(r2) * maxR + vec2f(-15.0, 0.0); }
+  let tseed = hashu((u32(tc.x + 4096) * 73856093u) ^ (u32(tc.y + 4096) * 19349663u) ^ (pp.cls * 83492791u));
+  let t0 = vec2f(tc) * TILE;
+  for (var a = 0u; a < 6u; a++) {
+    let h = hashu(tseed + k * 7919u + a * 104729u);
+    let r1 = rnd(h); let r2 = rnd(h + 1u); let r4 = rnd(h + 3u);
+    var xz = t0 + vec2f(r1, r2) * TILE;
+    if (pp.cls == 0u) {  // kelp grows in holdfast clumps of ~6 stipes
+      let hc = hashu(tseed + (k / 6u) * 31337u + a * 7u);
+      xz = t0 + vec2f(rnd(hc), rnd(hc + 1u)) * TILE + vec2f(cos(r1 * 6.2832), sin(r1 * 6.2832)) * (0.6 + r2 * 3.0);
     }
-    // masks
-    let dShip = shipFoot(xz) + 9.0; let dFl = length(xz - FLUKE_C.xz);
-    if (pp.cls != 5u && (dShip < 20.0 || dFl < 11.0)) { continue; }
-    let pmask = nz(vec3f(xz * 0.03, 6.0)).r;
-    if (pp.cls == 0u && (pmask < 0.47 || dShip < 52.0 || dFl < 24.0)) { continue; }
-    if (pp.cls == 2u && mossMask(vec3f(xz.x, 0.0, xz.y)) < 0.5) { continue; }
-    if (pp.cls == 1u && nz(vec3f(xz * 0.05, 13.0)).g < 0.5) { continue; }
-    if (pp.cls == 3u && nz(vec3f(xz * 0.04, 17.0)).r < 0.47) { continue; }
-    let g = groundBelow(xz.x, xz.y, -2.0);
+    let w = worldH(xz);
+    // biome gates
+    let dShip = shipFootW(xz); let dFl = length(xz - FLUKE_C.xz);
+    if (pp.cls != 5u && (dShip < 12.0 || dFl < 11.0)) { continue; }
+    let pm = rnd(h + 5u);
+    switch (pp.cls) {
+      case 0u: { if (pm > w.kelp * 1.2 || dShip < 30.0) { continue; } }
+      case 1u: { if (pm > 0.15 + 0.85 * w.rock * (1.0 - w.deep)) { continue; } }                    // sea fans on rock
+      case 2u: { if (pm > max(w.grass, 0.25 * w.shelf + 0.12 * (1.0 - w.sand))) { continue; } }      // seagrass / turf
+      case 3u: { if (pm > 0.1 + 0.5 * w.shelf + 0.3 * w.rock) { continue; } }                        // sponges
+      case 4u: { if (pm > w.shelf * 0.9 + 0.08) { continue; } }                                     // coral on the shelves
+      case 5u: { if (pm > 0.05 + w.rock * 0.12 + w.deep * 0.4) { continue; } }                      // bubble vents
+      default: {}
+    }
+    let g = groundBelow(xz.x, xz.y, min(w.h + 30.0, -1.0));
     if (g.w < 0.0) { continue; }
     let n = gradD(g.xyz);
-    var minNy = array<f32, 6>(0.8, 0.45, 0.6, 0.55, 0.55, 0.3);
+    var minNy = array<f32, 6>(0.75, 0.3, 0.6, 0.5, 0.5, 0.3);
     if (n.y < minNy[min(pp.cls, 5u)]) { continue; }
     var s = 1.0;
-    let r4 = rnd(h + 3u);
     if (pp.cls == 0u) {
-      // headroom
       var q = g.xyz + vec3f(0.0, 2.0, 0.0);
       var top = -3.0;
-      for (var k = 0; k < 64; k++) { let d = mapD(q); if (d < 0.4) { top = q.y; break; } q.y += max(d, 0.3); if (q.y > -3.0) { break; } }
-      s = min(select(mix(13.0, 40.0, pow(r4, 0.7)), 60.0, r4 > 0.55), top - g.y - 1.5);
+      for (var j = 0; j < 64; j++) { let d = mapD(q); if (d < 0.4) { top = q.y; break; } q.y += max(d, 0.3); if (q.y > -3.0) { break; } }
+      s = min(select(mix(13.0, 40.0, pow(r4, 0.7)), 60.0, r4 > 0.5), top - g.y - 1.5);
       if (s < 6.0) { continue; }
-    } else if (pp.cls == 1u) { s = mix(0.6, 1.4, r4); }
+    } else if (pp.cls == 1u) { s = mix(0.6, 1.5, r4); }
     else if (pp.cls == 2u) { s = mix(0.6, 1.3, r4); }
     else if (pp.cls == 3u) { s = mix(0.9, 2.0, r4 * r4); }
     else if (pp.cls == 4u) { s = mix(0.6, 1.5, r4); }
@@ -561,17 +460,25 @@ fn groundBelow(x: f32, z: f32, y0: f32) -> vec4f {
     out.n = vec4f(n, rnd(h + 4u));
     break;
   }
-  props[i] = out;
+  props[idx] = out;
 }
 
-// ===== minimap heightmap (256^2) =====
-@group(1) @binding(0) var<storage, read_write> mapOut: array<f32>;
+// ===== 5 km overview map: height + biome per 10 m cell (512^2) =====
+@group(1) @binding(0) var<storage, read_write> mapOut: array<vec4f>;
 @compute @workgroup_size(8, 8, 1) fn bakeMap(@builtin(global_invocation_id) id: vec3u) {
-  if (id.x >= 256u || id.y >= 256u) { return; }
-  let xz = WMIN.xz + (vec2f(id.xy) + 0.5) * 2.0;
-  var y = 15.0;
-  for (var i = 0; i < 200; i++) { let d = sdfTex(vec3f(xz.x, y, xz.y)); if (d < 0.1) { break; } y -= max(d * 0.9, 0.1); if (y < -84.0) { break; } }
-  mapOut[id.x + id.y * 256u] = y;
+  if (id.x >= 512u || id.y >= 512u) { return; }
+  let xz = (vec2f(id.xy) + 0.5) / 512.0 * 2.0 * WORLD_R - WORLD_R;
+  let w = worldH(xz);
+  mapOut[id.x + id.y * 512u] = vec4f(w.h, w.rock, w.kelp, w.grass + w.shelf * 2.0);
+}
+// ===== collision block: 32^3 samples (0.8 m) of the streamed field around a point =====
+struct ColP { o: vec4f, };
+@group(1) @binding(0) var<storage, read_write> colOut2: array<f32>;
+@group(1) @binding(1) var<uniform> colp: ColP;
+@compute @workgroup_size(4, 4, 4) fn colBlock(@builtin(global_invocation_id) id: vec3u) {
+  if (any(id >= vec3u(32u))) { return; }
+  let p = colp.o.xyz + (vec3f(id) + 0.5) * VOX;
+  colOut2[id.x + id.y * 32u + id.z * 1024u] = mapD(p);
 }
 
 // ===== fish update + cull =====
@@ -582,11 +489,7 @@ struct Ind { vc: u32, ic: atomic<u32>, fv: u32, fi: u32, };
 @group(1) @binding(2) var<storage, read_write> find: Ind;
 
 fn schoolCenter(s: u32, t: f32) -> vec3f {
-  var C = array<vec4f, 10>(
-    vec4f(-12.0, -24.0, 10.0, 34.0), vec4f(-70.0, -34.0, 58.0, 22.0), vec4f(100.0, -40.0, 10.0, 28.0), vec4f(-40.0, -30.0, -90.0, 26.0),
-    vec4f(-55.0, -16.0, -30.0, 30.0), vec4f(10.0, -30.0, 50.0, 26.0), vec4f(-110.0, -32.0, -15.0, 22.0), vec4f(-90.0, -28.0, 95.0, 30.0),
-    vec4f(20.0, -18.0, -45.0, 30.0), vec4f(-25.0, -36.0, 35.0, 18.0));
-  let c = C[s];
+  let c = u.anc[s];
   let w = (0.035 + f32(s % 3u) * 0.008) * select(1.0, -1.0, (s & 1u) == 1u);
   let a = t * w + f32(s) * 1.7;
   return c.xyz + vec3f(cos(a) * c.w, sin(a * 2.3) * 3.0, sin(a) * c.w * 0.75);
@@ -605,6 +508,10 @@ fn schoolCenter(s: u32, t: f32) -> vec3f {
   let t = u.cam.w;
   var f = fish[i];
   let s = i / PER_SCHOOL;
+  if (distance(f.p.xyz, u.anc[s].xyz) > u.anc[s].w + 60.0) {
+    let hh = hashu(i * 13u + 3u);
+    f.p = vec4f(u.anc[s].xyz + (vec3f(rnd(hh), rnd(hh + 1u), rnd(hh + 2u)) - 0.5) * vec3f(10.0, 4.0, 10.0), f.p.w);
+  }
   let h = hashu(i * 13u + 3u);
   let ang = t * (0.15 + rnd(h + 9u) * 0.1);
   var o = (vec3f(rnd(h + 4u), rnd(h + 5u), rnd(h + 6u)) - 0.5) * vec3f(9.0, 3.5, 9.0);

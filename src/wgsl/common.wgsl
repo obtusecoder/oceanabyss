@@ -8,6 +8,9 @@ struct U {
   res: vec4f,    // w h 1/w 1/h
   misc: vec4f,   // dt, nan-debug, pixAngle, torch
   outr: vec4f,   // 1/outW, 1/outH, outW, outH
+  win: vec4f,    // streamed terrain window: min x, min z, max x, max z (world m)
+  shc: vec4f,    // shadow-map light-space centre xyz
+  anc: array<vec4f, 16>, // wildlife anchors: 0-9 fish schools, 10-15 rays (xyz, radius)
 };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var smp: sampler;   // linear repeat, mips
@@ -21,19 +24,20 @@ struct U {
 @group(0) @binding(9) var shadow2T: texture_2d<f32>;
 
 const PI = 3.14159265;
-const WMIN = vec3f(-256.0, -84.0, -256.0);
-const WSZ = vec3f(512.0, 100.0, 512.0);
+// streamed terrain volume: 400 x 256 x 400 voxels of 0.8 m, toroidally addressed in x/z
+const VOX = 0.8; const VNX = 400.0; const VNY = 256.0; const VY0 = -198.0;
+const SHE = 240.0;  // extent (m) of the camera-following sun shadow map
 const LDIR = vec3f(0.2873, 0.9387, 0.1915);          // toward sun (refracted)
 const KABS = vec3f(0.04, 0.022, 0.016);               // sunlight absorption per metre
-const SIG = vec3f(0.04, 0.019, 0.0155);              // view extinction per metre
+const SIG = vec3f(0.055, 0.026, 0.021);              // view extinction per metre
 const SUNC = vec3f(1.0, 0.93, 0.80) * 7.0;
-const SHIP_C = vec3f(-80.0, -38.3, 66.0);
+const SHIP_C = vec3f(420.0, -38.3, -560.0);
 const SHIP_YAW = 0.6; const SHIP_ROLL = 0.11; const SHIP_PITCH = -0.03;
 const SMIN = vec3f(-34.0, -8.5, -10.5);
 const SSZ = vec3f(68.0, 40.0, 21.0);
 const SH2 = 84.0;   // extent (m) of the high-resolution ship shadow cascade
-const FLUKE_C = vec3f(-30.0, -41.0, -95.0);
-const FAR = 230.0;
+const FLUKE_C = vec3f(-700.0, -41.0, 820.0);
+const FAR = 160.0;
 
 fn hash11(n: f32) -> f32 { return fract(sin(n * 127.1) * 43758.5453); }
 fn hash12(p: vec2f) -> f32 { let q = fract(p * vec2f(123.34, 456.21)); let r = q + dot(q, q + 45.32); return fract(r.x * r.y); }
@@ -69,6 +73,10 @@ fn shipWorld(l: vec3f) -> vec3f {
   return SHIP_C + vec3f(w.x, b.y, w.y);
 }
 // galleon: baked 0.125 m distance volume in ship-local space (see bake.wgsl: shipSDF)
+fn shipFootW(xz: vec2f) -> f32 { // horizontal distance to the keel line
+  let q = shipLocal(vec3f(xz.x, SHIP_C.y, xz.y));
+  return length(vec2f(max(abs(q.x) - 26.0, 0.0), q.z));
+}
 fn sdShipL(q: vec3f) -> f32 {
   let uvw = (q - SMIN) / SSZ;
   let o = max(abs(uvw - 0.5) - 0.5, vec3f(0.0)) * SSZ;
@@ -117,9 +125,18 @@ fn sdFluke(p: vec3f) -> vec2f {
 
 // ---------- baked terrain sampling ----------
 fn sdfTex(p: vec3f) -> f32 {
-  let uvw = (p - WMIN) / WSZ;
-  let o = max(abs(uvw - 0.5) - 0.5, vec3f(0.0)) * WSZ;
-  return textureSampleLevel(sdfT, smpC, uvw, 0.0).r + length(o);
+  let yv = (p.y - VY0) / (VOX * VNY);
+  let cy = clamp(yv, 0.5 / VNY, 1.0 - 0.5 / VNY);
+  let d = textureSampleLevel(sdfT, smp, vec3f(p.x / (VOX * VNX), cy, p.z / (VOX * VNX)), 0.0).r;
+  return d + (yv - cy) * (VOX * VNY);
+}
+// distance along ray (ro, rd) to leaving the streamed window (minus a margin)
+fn winExit(ro: vec3f, rd: vec3f) -> f32 {
+  let lo = u.win.xy + 4.0; let hi = u.win.zw - 4.0;
+  let inv = 1.0 / select(rd.xz, vec2f(1e-6), abs(rd.xz) < vec2f(1e-6));
+  let t1 = (lo - ro.xz) * inv; let t2 = (hi - ro.xz) * inv;
+  let tm = max(t1, t2);
+  return max(min(tm.x, tm.y), 0.0);
 }
 fn detail(p: vec3f) -> f32 {
   let a = nz(p * 0.55).g;
@@ -146,7 +163,8 @@ fn mapD(p: vec3f) -> f32 { return mapS(p).x; }
 fn lightUV(p: vec3f) -> vec3f {
   let ly = normalize(cross(LDIR, vec3f(1.0, 0.0, 0.0)));
   let lx = cross(ly, LDIR);
-  return vec3f(dot(p, lx) / 620.0 + 0.5, dot(p, ly) / 620.0 + 0.5, dot(p, LDIR));
+  let q = p - u.shc.xyz;
+  return vec3f(dot(q, lx) / SHE + 0.5, dot(q, ly) / SHE + 0.5, dot(p, LDIR));
 }
 fn shadowAt(p: vec3f) -> f32 {
   let l = lightUV(p);
@@ -157,7 +175,7 @@ fn shadowAt(p: vec3f) -> f32 {
 fn shadowN(p: vec3f, n: vec3f) -> f32 {
   let lc = lightUV(SHIP_C + vec3f(0.0, 4.0, 0.0));
   let l0 = lightUV(p + n * 0.1 + LDIR * 0.08);
-  let u2 = (l0.xy - lc.xy) * (620.0 / SH2) + 0.5;
+  let u2 = (l0.xy - lc.xy) * (SHE / SH2) + 0.5;
   let e2 = max(abs(u2.x - 0.5), abs(u2.y - 0.5));
   var s2 = 1.0;
   if (e2 < 0.5) {
@@ -182,7 +200,7 @@ fn shadowN(p: vec3f, n: vec3f) -> f32 {
 fn shadowV(p: vec3f) -> f32 {
   let l = lightUV(p);
   let lc = lightUV(SHIP_C + vec3f(0.0, 4.0, 0.0));
-  let u2 = (l.xy - lc.xy) * (620.0 / SH2) + 0.5;
+  let u2 = (l.xy - lc.xy) * (SHE / SH2) + 0.5;
   if (max(abs(u2.x - 0.5), abs(u2.y - 0.5)) < 0.5) { return smoothstep(-0.5, 0.0, l.z - textureSampleLevel(shadow2T, smpC, u2, 0.0).r); }
   return smoothstep(-2.2, 0.2, l.z - textureSampleLevel(shadowT, smpC, l.xy, 0.0).r);
 }
@@ -304,11 +322,7 @@ fn mossMask(p: vec3f) -> f32 {
   let b = nz(vec3f(p.xz * 0.11, 5.0)).g;
   return smoothstep(0.5, 0.75, a + (b - 0.5) * 0.25);
 }
-fn kelpZone(p: vec3f) -> f32 {
-  let a = 1.0 - smoothstep(60.0, 95.0, length(p.xz - vec2f(-12.0, 8.0)));
-  let b = 1.0 - smoothstep(35.0, 60.0, length(p.xz - vec2f(-92.0, 92.0)));
-  return max(a, b);
-}
+fn kelpZone(p: vec3f) -> f32 { return worldH(p.xz).kelp; }
 
 fn badf(x: f32) -> bool { return (bitcast<u32>(x) & 0x7f800000u) == 0x7f800000u; }
 fn bad3(c: vec3f) -> bool { return badf(c.x) || badf(c.y) || badf(c.z); }

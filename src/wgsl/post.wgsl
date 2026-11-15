@@ -15,7 +15,7 @@ fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.0671105
   let cz = dot(rd, u.fwd.xyz);
   var tEnd = select(FAR, u.fwd.w / d / cz, d > 0.0);
   if (rd.y > 0.0) { tEnd = min(tEnd, -ro.y / rd.y); }
-  tEnd = min(tEnd, 110.0);
+  tEnd = min(min(tEnd, 110.0), winExit(ro, rd));
   let N = 28;
   let dt = tEnd / f32(N);
   let j = ign(fc.xy);
