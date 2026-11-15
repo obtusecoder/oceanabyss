@@ -4,9 +4,9 @@ const { chromium } = require('playwright');
   const b = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader'] });
   const p = await b.newPage({ viewport: { width: 320, height: 180 } });
   p.on('pageerror', (e) => console.log('pageerror', e.message));
-  await p.goto('http://localhost:8124/dev.html?offscreen&w=128&h=72&nots');
+  await p.goto('http://localhost:8124/dev.html?offscreen&w=128&h=72&nots' + (process.argv[2] || ''));
   await p.waitForFunction(() => document.getElementById('msg').style.display === 'none', null, { timeout: 600000 });
-  await p.evaluate(() => new Promise((r) => { let n = 0; const k = () => (++n < 900 ? requestAnimationFrame(k) : r()); requestAnimationFrame(k); })); // JIT warm-up
+  await p.evaluate(() => new Promise((r) => { let n = 0; const k = () => (++n < 7000 ? requestAnimationFrame(k) : r()); requestAnimationFrame(k); })); // JIT warm-up (long enough for V8 to fully tier up the per-frame functions)
   const c = await p.context().newCDPSession(p);
   await c.send('HeapProfiler.enable');
   await c.send('HeapProfiler.collectGarbage');

@@ -46,7 +46,7 @@ fn worley(p: vec3f) -> vec2f {
 }
 
 // ===== galleon =====
-const SDIM = vec3u(512u, 224u, 144u);
+const SDIM = vec3u(512u, 304u, 160u);
 fn shipFoot(xz: vec2f) -> f32 { // horizontal distance to the keel line
   let q = shipLocal(vec3f(xz.x, SHIP_C.y, xz.y));
   return length(vec2f(max(abs(q.x) - 26.0, 0.0), q.z));
@@ -123,9 +123,8 @@ fn shipSDF(q: vec3f) -> f32 {
   hatch = min(hatch, bx(q, vec3f(-24.6, 2.6, -1.0), vec3f(-22.4, 3.8, 1.0)));         // skylight over great cabin
   hatch = min(hatch, sdEll(q - vec3f(20.0, 2.8, 2.2), vec3f(2.4, 1.2, 2.0)) + n2 * 1.6); // collapsed forecastle deck
   hatch = min(hatch, sdEll(q - vec3f(-4.0, 0.0, -3.4), vec3f(2.2, 0.8, 1.6)) + n2 * 1.5); // rotted weather deck
-  // missing planks
-  let pid = floor(q.z / 0.3); let pseg = floor(q.x / 5.0);
-  if (hash12(vec2f(pid, pseg)) > 0.93) { hatch = min(hatch, sdBox(vec3f(q.x - (pseg + 0.5) * 5.0, q.y, q.z - (pid + 0.5) * 0.3), vec3f(2.0, 0.6, 0.13))); }
+  // rotted-through deck patches (continuous field, no per-cell discontinuities)
+  hatch = min(hatch, max((0.62 - nz(q * vec3f(0.35, 0.0, 1.1) + 3.0).r) * 2.2, abs(q.y - 1.4) - 2.0) + 0.0 * abs(q.y));
   var decks = 1e3;
   decks = min(decks, abs(q.y + 6.3) - 0.12);
   decks = min(decks, abs(q.y + 3.3) - 0.12);
@@ -172,14 +171,18 @@ fn shipSDF(q: vec3f) -> f32 {
     d = min(d, min(sdBox(lq - vec3f(0.0, 0.45, 0.0), vec3f(0.07, 0.45, 0.07)), sdBox(lq - vec3f(0.0, 1.25, 0.0), vec3f(0.3, 0.38, 0.3)) - 0.05));
   }
   // ---- masts, tops, yards, bowsprit
-  d = min(d, sdCapsule(q, vec3f(0.0, -7.0, 0.0), vec3f(0.0, 19.9, 0.0), 0.52 - 0.012 * (q.y + 7.0)));
-  d = min(d, max(sdCapsule(q, vec3f(16.0, -6.5, 0.0), vec3f(16.7, 16.0, 0.0), 0.44 - 0.01 * (q.y + 6.5)), q.y - 15.2 - n1 * 2.5));
-  d = min(d, max(sdCapsule(q, vec3f(-16.0, -3.3, 0.0), vec3f(-16.0, 9.5, 0.0), 0.36), q.y - 8.6 - n1 * 2.0));
-  d = min(d, sdCapsule(q, vec3f(-15.6, 8.4, 0.3), vec3f(-5.0, 1.5, 5.6), 0.3));                 // fallen mizzen top
-  d = min(d, cylY(q, vec3f(0.0, 13.6, 0.0), 1.6, 0.14));
-  d = min(d, cylY(q, vec3f(16.45, 11.4, 0.0), 1.3, 0.13));
-  d = min(d, sdCapsule(q, vec3f(0.0, 11.0, -7.9), vec3f(0.6, 12.6, 7.9), 0.25));
-  d = min(d, sdCapsule(q, vec3f(16.4, 9.9, -6.6), vec3f(16.2, 8.4, 6.6), 0.21));
+  d = min(d, max(sdCapsule(q, vec3f(0.0, -7.0, 0.0), vec3f(0.0, 31.0, 0.0), 0.6 - 0.011 * (q.y + 7.0)), q.y - 29.5 - n1 * 1.5));
+  d = min(d, max(sdCapsule(q, vec3f(16.0, -6.5, 0.0), vec3f(16.9, 26.0, 0.0), 0.52 - 0.01 * (q.y + 6.5)), q.y - 23.0 - n1 * 2.5));
+  d = min(d, max(sdCapsule(q, vec3f(-16.0, -3.3, 0.0), vec3f(-16.0, 20.0, 0.0), 0.42 - 0.007 * (q.y + 3.3)), q.y - 18.5 - n1 * 2.0));
+  d = min(d, sdCapsule(q, vec3f(-15.6, 18.4, 0.3), vec3f(-4.0, 6.5, 6.8), 0.26));                // fallen mizzen topmast leaning on the main yard
+  d = min(d, cylY(q, vec3f(0.0, 17.5, 0.0), 1.9, 0.16));
+  d = min(d, cylY(q, vec3f(0.0, 26.5, 0.0), 1.1, 0.12));
+  d = min(d, cylY(q, vec3f(16.6, 15.0, 0.0), 1.6, 0.15));
+  d = min(d, cylY(q, vec3f(-16.0, 12.5, 0.0), 1.3, 0.13));
+  d = min(d, sdCapsule(q, vec3f(0.0, 15.0, -9.5), vec3f(0.6, 16.4, 9.5), 0.3));
+  d = min(d, sdCapsule(q, vec3f(0.2, 24.0, -6.5), vec3f(0.0, 24.6, 6.5), 0.2));
+  d = min(d, sdCapsule(q, vec3f(16.5, 13.5, -8.0), vec3f(16.4, 12.0, 8.0), 0.26));
+  d = min(d, sdCapsule(q, vec3f(-16.0, 10.5, -6.0), vec3f(-15.8, 9.2, 6.0), 0.2));
   d = min(d, sdCapsule(q, vec3f(4.0, 0.4, -4.2), vec3f(12.5, 0.36, 3.2), 0.2));                 // yard fallen on deck
   d = min(d, sdCapsule(q, vec3f(24.5, 1.5, 0.0), vec3f(33.4, 5.0, 0.0), 0.42 - 0.02 * (q.x - 24.5)));
   d = min(d, max(max(az - 1.7 * (1.0 - sat((q.x - 26.0) / 6.0)), abs(q.y - 0.9 - (q.x - 26.0) * 0.25) - 0.3), max(26.0 - q.x, q.x - 31.5)));
@@ -529,7 +532,7 @@ fn groundBelow(x: f32, z: f32, y0: f32) -> vec4f {
     let dShip = shipFoot(xz) + 9.0; let dFl = length(xz - FLUKE_C.xz);
     if (pp.cls != 5u && (dShip < 20.0 || dFl < 11.0)) { continue; }
     let pmask = nz(vec3f(xz * 0.03, 6.0)).r;
-    if (pp.cls == 0u && (pmask < 0.47 || dShip < 36.0 || dFl < 24.0)) { continue; }
+    if (pp.cls == 0u && (pmask < 0.47 || dShip < 52.0 || dFl < 24.0)) { continue; }
     if (pp.cls == 2u && mossMask(vec3f(xz.x, 0.0, xz.y)) < 0.5) { continue; }
     if (pp.cls == 1u && nz(vec3f(xz * 0.05, 13.0)).g < 0.5) { continue; }
     if (pp.cls == 3u && nz(vec3f(xz * 0.04, 17.0)).r < 0.47) { continue; }
@@ -545,11 +548,11 @@ fn groundBelow(x: f32, z: f32, y0: f32) -> vec4f {
       var q = g.xyz + vec3f(0.0, 2.0, 0.0);
       var top = -3.0;
       for (var k = 0; k < 64; k++) { let d = mapD(q); if (d < 0.4) { top = q.y; break; } q.y += max(d, 0.3); if (q.y > -3.0) { break; } }
-      s = min(mix(13.0, 44.0, pow(r4, 0.7)), top - g.y - 1.5);
+      s = min(select(mix(13.0, 40.0, pow(r4, 0.7)), 60.0, r4 > 0.55), top - g.y - 1.5);
       if (s < 6.0) { continue; }
     } else if (pp.cls == 1u) { s = mix(0.6, 1.4, r4); }
     else if (pp.cls == 2u) { s = mix(0.6, 1.3, r4); }
-    else if (pp.cls == 3u) { s = mix(0.5, 1.6, r4 * r4); }
+    else if (pp.cls == 3u) { s = mix(0.9, 2.0, r4 * r4); }
     else if (pp.cls == 4u) { s = mix(0.6, 1.5, r4); }
     out.p = vec4f(g.xyz, s);
     out.n = vec4f(n, rnd(h + 4u));

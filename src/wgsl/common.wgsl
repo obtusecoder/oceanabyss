@@ -24,13 +24,13 @@ const PI = 3.14159265;
 const WMIN = vec3f(-256.0, -84.0, -256.0);
 const WSZ = vec3f(512.0, 100.0, 512.0);
 const LDIR = vec3f(0.2873, 0.9387, 0.1915);          // toward sun (refracted)
-const KABS = vec3f(0.05, 0.024, 0.017);               // sunlight absorption per metre
+const KABS = vec3f(0.04, 0.022, 0.016);               // sunlight absorption per metre
 const SIG = vec3f(0.04, 0.019, 0.0155);              // view extinction per metre
 const SUNC = vec3f(1.0, 0.93, 0.80) * 7.0;
 const SHIP_C = vec3f(-80.0, -38.3, 66.0);
 const SHIP_YAW = 0.6; const SHIP_ROLL = 0.11; const SHIP_PITCH = -0.03;
-const SMIN = vec3f(-34.0, -8.5, -9.0);
-const SSZ = vec3f(68.0, 28.0, 18.0);
+const SMIN = vec3f(-34.0, -8.5, -10.5);
+const SSZ = vec3f(68.0, 40.0, 21.0);
 const SH2 = 84.0;   // extent (m) of the high-resolution ship shadow cascade
 const FLUKE_C = vec3f(-30.0, -41.0, -95.0);
 const FAR = 230.0;
@@ -129,8 +129,8 @@ fn mapT(p: vec3f) -> f32 {
 // full scene map: x = distance, y = material (1 rock, 2 ship, 3 fluke)
 fn mapS(p: vec3f) -> vec2f {
   var r = vec2f(mapT(p), 1.0);
-  let qs = p - SHIP_C - vec3f(0.0, 5.5, 0.0);
-  if (dot(qs, qs) < 40.0 * 40.0) { let s = sdShipL(shipLocal(p)); if (s < r.x) { r = vec2f(s, 2.0); } }
+  let qs = p - SHIP_C - vec3f(0.0, 11.0, 0.0);
+  if (dot(qs, qs) < 42.0 * 42.0) { let s = sdShipL(shipLocal(p)); if (s < r.x) { r = vec2f(s, 2.0); } }
   let qf = p - FLUKE_C - vec3f(0.0, 11.0, 0.0);
   if (dot(qf, qf) < 24.0 * 24.0) { let s = sdFluke(p); if (s.x < r.x) { r = s; } }
   return r;
@@ -200,14 +200,14 @@ fn caustic(p: vec3f, foot: f32) -> vec3f {
 
 fn sunAt(y: f32) -> vec3f { return SUNC * exp(-KABS * max(-y, 0.0) / LDIR.y); }
 fn ambAt(y: f32, ny: f32) -> vec3f {
-  let up = vec3f(0.17, 0.40, 0.47) * exp(y * vec3f(0.04, 0.024, 0.019)) * 1.5;
+  let up = vec3f(0.22, 0.40, 0.46) * exp(y * vec3f(0.03, 0.023, 0.019)) * 1.5;
   let dn = vec3f(0.02, 0.04, 0.07) * exp(y * 0.012);
   return mix(dn, up, ny * 0.5 + 0.5);
 }
 
 // inscatter colour seen along direction rd from camera height y
 fn fogCol(y: f32, rd: vec3f) -> vec3f {
-  let near = vec3f(0.04, 0.34, 0.44);
+  let near = vec3f(0.05, 0.4, 0.48);
   let deep = vec3f(0.002, 0.016, 0.075);
   let h = exp(min(y, 0.0) * 0.04 + rd.y * 1.7 - 0.85);
   var c = mix(deep, near, sat(h));
@@ -227,7 +227,31 @@ fn applyFog(col: vec3f, ro: vec3f, rd: vec3f, t: f32) -> vec3f {
 
 // generic lit surface; returns radiance before fog
 fn lightSurf(p: vec3f, n: vec3f, alb: vec3f, ao: f32, foot: f32, trans: f32) -> vec3f {
-  let sh = shadowN(p, n);
+  return lightSurfS(p, n, alb, ao, foot, trans, shadowN(p, n));
+}
+// raymarched soft shadow through the scene SDF (contact-hardening penumbra), blended
+// into the baked cascades with distance from the camera; used for terrain/ship/fluke
+fn softShadow(p: vec3f, n: vec3f) -> f32 {
+  let dc = length(p - u.cam.xyz);
+  let far = shadowN(p, n);
+  if (dc > 55.0) { return far; }
+  let o = p + n * 0.05;
+  var res = 1.0; var t = 0.06; var ph = 1e10;
+  for (var i = 0; i < 40; i++) {
+    let h = mapD(o + LDIR * t);
+    let y = h * h / (2.0 * ph);
+    let d = sqrt(max(h * h - y * y, 0.0));
+    res = min(res, 9.0 * d / max(t - y, 1e-3));
+    ph = h;
+    t += clamp(h * 0.9, 0.04, 3.0);
+    if (res < 0.002 || t > 45.0) { break; }
+  }
+  res = smoothstep(0.0, 1.0, sat(res));
+  // occluders beyond the march range (mesas, canyon walls) come from the cascade at the march end
+  let endv = shadowV(o + LDIR * min(t, 45.0));
+  return mix(res * endv, far, smoothstep(40.0, 55.0, dc));
+}
+fn lightSurfS(p: vec3f, n: vec3f, alb: vec3f, ao: f32, foot: f32, trans: f32, sh: f32) -> vec3f {
   let ndl = dot(n, LDIR);
   let sun = sunAt(p.y) * sh;
   let cau = caustic(p, foot);
@@ -236,15 +260,16 @@ fn lightSurf(p: vec3f, n: vec3f, alb: vec3f, ao: f32, foot: f32, trans: f32) -> 
   return alb * (sun * diff * 0.6 + amb + torch(p, n));
 }
 // diver's torch: camera-mounted spot, inverse-square, two-way water absorption
+fn torchPos() -> vec3f { return u.cam.xyz + u.right.xyz * 0.32 - u.up.xyz * 0.22; }
 fn torchAt(p: vec3f) -> vec3f {
-  let tv = p - u.cam.xyz; let d2 = dot(tv, tv); let d = sqrt(d2);
-  let ca = dot(tv / max(d, 1e-3), u.fwd.xyz);
-  let cone = smoothstep(0.55, 0.97, ca) * smoothstep(0.55, 0.97, ca) + 0.04 * smoothstep(0.0, 0.6, ca);
-  return vec3f(1.0, 0.94, 0.82) * (u.misc.w * 7.0 * cone / (2.6 + d2 * 0.22)) * exp(-SIG * 2.0 * d);
+  let tv = p - torchPos(); let d2 = dot(tv, tv); let d = sqrt(d2);
+  let ca = dot(tv / max(d, 1e-3), normalize(u.fwd.xyz + u.up.xyz * 0.03 - u.right.xyz * 0.015));
+  let cone = smoothstep(0.86, 0.985, ca) * 0.85 + smoothstep(0.6, 0.9, ca) * 0.15;
+  return vec3f(1.0, 0.93, 0.8) * (u.misc.w * 26.0 * cone / (1.0 + d2)) * exp(-SIG * 2.0 * d);
 }
 fn torch(p: vec3f, n: vec3f) -> vec3f {
   if (u.misc.w <= 0.0) { return vec3f(0.0); }
-  let tv = normalize(u.cam.xyz - p);
+  let tv = normalize(torchPos() - p);
   return torchAt(p) * max(dot(n, tv), 0.0);
 }
 

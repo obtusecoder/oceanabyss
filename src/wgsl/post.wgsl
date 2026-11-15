@@ -19,7 +19,8 @@ fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.0671105
   let N = 28;
   let dt = tEnd / f32(N);
   let j = ign(fc.xy);
-  var acc = vec3f(0.0);
+  var acc = vec3f(0.0); var tacc = vec3f(0.0);
+  let tdir = normalize(u.fwd.xyz + u.up.xyz * 0.03 - u.right.xyz * 0.015);
   let tm = u.cam.w;
   for (var i = 0; i < N; i++) {
     let t = (f32(i) + j) * dt;
@@ -34,7 +35,15 @@ fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.0671105
   let mu = dot(rd, LDIR);
   let g = 0.6;
   let hg = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5) / (4.0 * PI);
-  return vec4f(acc * (hg * 0.04 + 0.0006), 1.0);
+  if (u.misc.w > 0.0) {
+    let te = min(tEnd, 22.0); let tdt = max(te - 0.6, 0.0) / 14.0;
+    for (var i = 0; i < 14; i++) { let t = 0.6 + (f32(i) + j) * tdt; tacc += torchAt(ro + rd * t) * (tdt * exp(-SIG * t)); }
+  }
+  // torch beam: forward-peaked phase relative to the beam axis
+  let tmu = dot(rd, tdir);
+  let tg = 0.75;
+  let thg = (1.0 - tg * tg) / pow(1.0 + tg * tg - 2.0 * tg * tmu, 1.5) / (4.0 * PI);
+  return vec4f(acc * (hg * 0.04 + 0.0006) + tacc * (thg * 0.0035 + 0.0004) * mix(1.0, 0.2, shipVis(ro) * smoothstep(-60.0, -10.0, ro.y)), 1.0);
 }
 
 // bloom
