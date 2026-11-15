@@ -65,18 +65,25 @@ fn sdShip(p: vec3f) -> vec2f {
   // keel
   shell = min(shell, sdBox(q - vec3f(0.0, -4.4, 0.0), vec3f(13.0, 0.5, 0.25)));
   // breach hole with ribs left standing
-  let hole = sdEll(q - vec3f(-2.0, -1.2, 4.6), vec3f(4.2, 2.4, 2.4));
+  let hole = sdEll(q - vec3f(-2.0, -1.2, 4.6), vec3f(4.2, 2.4, 2.4)) + (nz(q * 0.9).g - 0.5) * 1.6;
   let ribs = abs(fract(q.x / 1.35) - 0.5) * 1.35 - 0.16;
   let ribShell = max(max(abs(outer + 0.1) - 0.32, deckCut), ribs);
   shell = max(shell, -hole);
   shell = min(shell, max(ribShell, hole - 0.4));
   // deck planks (broken)
   let deck = max(sdBox(q - vec3f(0.5, 1.75, 0.0), vec3f(12.0, 0.12, 3.6)), outer + 0.15);
-  let deckBroken = max(deck, -(sdEll(q - vec3f(-1.0, 1.8, 1.8), vec3f(2.8, 1.0, 1.6))));
+  let deckBroken = max(deck, -(sdEll(q - vec3f(-1.0, 1.8, 1.8), vec3f(2.8, 1.0, 1.6)) + (nz(q * vec3f(1.4, 0.5, 1.4)).r - 0.5) * 1.8));
   shell = min(shell, deckBroken);
   // stern castle
-  let castle = max(sdBox(q - vec3f(-11.0, 3.4, 0.0), vec3f(3.2, 1.6, 3.0)), -sdBox(q - vec3f(-11.0, 3.6, 0.0), vec3f(2.9, 1.5, 2.7)));
-  shell = min(shell, max(castle, -sdBox(q - vec3f(-9.0, 3.5, 0.0), vec3f(3.0, 0.7, 0.6))));
+  var castle = max(sdBox(q - vec3f(-11.0, 3.4, 0.0), vec3f(3.2, 1.6, 3.0)), -sdBox(q - vec3f(-11.0, 3.4, 0.0), vec3f(2.9, 1.4, 2.7)));
+  castle = min(castle, max(sdBox(q - vec3f(-11.0, 5.2, 0.0), vec3f(3.5, 0.6, 3.3)), dot(vec2f(abs(q.z), q.y - 5.6), vec2f(0.32, 0.95)) - 0.05)); // pitched roof
+  let win = sdBox(vec3f(abs(abs(q.x + 11.0) - 1.6) - 0.0, q.y - 3.6, q.z), vec3f(0.45, 0.55, 3.4));         // stern windows
+  castle = max(castle, -win);
+  castle = max(castle, -(sdEll(q - vec3f(-12.5, 5.5, 1.5), vec3f(1.8, 1.2, 1.6)) + (nz(q * 1.7).r - 0.5) * 0.8)); // collapsed roof corner
+  shell = min(shell, castle);
+  // rail posts along the gunwale
+  let rq = vec3f(q.x - clamp(round(q.x / 1.3) * 1.3, -9.0, 10.0), q.y - 2.6, abs(q.z) - 3.9 * (1.0 - 0.35 * sat(q.x / 15.0)));
+  shell = min(shell, sdBox(rq, vec3f(0.07, 0.45, 0.07)));
   // broken masts
   shell = min(shell, sdCapsule(q, vec3f(3.0, 1.5, 0.0), vec3f(3.6, 10.5, 0.4), 0.38));
   shell = min(shell, sdCapsule(q, vec3f(-5.0, 1.5, 0.0), vec3f(-5.3, 6.0, 0.2), 0.34));
@@ -154,6 +161,18 @@ fn shadowAt(p: vec3f) -> f32 {
   let w = textureSampleLevel(shadowT, smpC, l.xy, 0.0).r;
   return smoothstep(-2.2, 0.2, l.z - w);
 }
+// normal-offset, 4-tap PCF version for lit surfaces (avoids texel blocks on faces parallel to the light)
+fn shadowN(p: vec3f, n: vec3f) -> f32 {
+  let l = lightUV(p + n * 0.7 + LDIR * 0.4);
+  let o = 0.9 / 1024.0;
+  var s = 0.0;
+  for (var k = 0; k < 4; k++) {
+    let d = vec2f(select(-o, o, (k & 1) == 1), select(-o, o, k > 1)) * vec2f(1.0, 0.6) + vec2f(select(0.0, 0.4 * o, (k & 1) == 0), 0.0);
+    let w = textureSampleLevel(shadowT, smpC, l.xy + d, 0.0).r;
+    s += smoothstep(-3.0, 0.4, l.z - w);
+  }
+  return s * 0.25;
+}
 
 // ---------- caustics ----------
 fn caustic(p: vec3f, foot: f32) -> vec3f {
@@ -198,7 +217,7 @@ fn applyFog(col: vec3f, ro: vec3f, rd: vec3f, t: f32) -> vec3f {
 
 // generic lit surface; returns radiance before fog
 fn lightSurf(p: vec3f, n: vec3f, alb: vec3f, ao: f32, foot: f32, trans: f32) -> vec3f {
-  let sh = shadowAt(p);
+  let sh = shadowN(p, n);
   let ndl = dot(n, LDIR);
   let sun = sunAt(p.y) * sh;
   let cau = caustic(p, foot);
@@ -220,3 +239,7 @@ fn kelpZone(p: vec3f) -> f32 {
   let b = 1.0 - smoothstep(35.0, 60.0, length(p.xz - vec2f(-92.0, 92.0)));
   return max(a, b);
 }
+
+fn badf(x: f32) -> bool { return (bitcast<u32>(x) & 0x7f800000u) == 0x7f800000u; }
+fn bad3(c: vec3f) -> bool { return badf(c.x) || badf(c.y) || badf(c.z); }
+fn fin3(c: vec3f) -> vec3f { return select(c, vec3f(0.0), bad3(c)); }

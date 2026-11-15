@@ -120,7 +120,10 @@ fn features(p: vec3f, d0: f32) -> f32 {
       let c = BC + vec3f(rnd(h) * 2.0 - 1.0, (rnd(h + 1u) * 2.0 - 1.0) * 0.45, rnd(h + 2u) * 2.0 - 1.0) * vec3f(22.0, 12.0, 22.0);
       let r = 1.6 + rnd(h + 3u) * 4.2;
       if (length(p - c) < r + 6.0) {
-        let b = sdEll(p - c, vec3f(r, r * 0.8, r * 1.1)) + fbm3(p * 0.35 + f32(i), 2) * r * 0.32;
+        var b = sdEll(p - c, vec3f(r, r * 0.75, r * 1.1)) + fbm3(p * 0.3 + f32(i), 3) * r * 0.3;
+        b += (abs(fract((p.y - c.y) * 0.9 + fbm3(p * 0.2, 1)) - 0.5) - 0.25) * 0.35;          // strata ledges
+        b = smax(b, (c.y - r * 0.35) - p.y - fbm3(p * 0.5, 2) * r * 0.25, 0.6) ;              // flat-ish fractured base
+        b = min(b, sdEll(p - c - vec3f(0.0, -r * 0.5, 0.0), vec3f(r * 0.45, r * 0.9, r * 0.45)) + fbm3(p * 0.6, 2) * 0.6); // hanging root cone
         d = min(d, b);
       }
     }
@@ -274,9 +277,13 @@ fn groundBelow(x: f32, z: f32, y0: f32) -> vec4f {
     var maxR = 165.0;
     switch (pp.cls) {
       case 0u: { // kelp: two forests
-        let f = select(vec2f(-12.0, 8.0), vec2f(-92.0, 92.0), r3 < 0.28);
-        let rr = select(88.0, 55.0, r3 < 0.28);
-        xz = f + vec2f(cos(r1 * 6.2832), sin(r1 * 6.2832)) * sqrt(r2) * rr;
+        // clumped: groups of 6 stipes share a holdfast cluster centre
+        let hc = hashu(i / 6u * 7919u + pp.seed + a / 6u * 31u);
+        let c3 = rnd(hc + 2u);
+        let f = select(vec2f(-12.0, 8.0), vec2f(-92.0, 92.0), c3 < 0.28);
+        let rr = select(88.0, 55.0, c3 < 0.28);
+        let cc = f + vec2f(cos(rnd(hc) * 6.2832), sin(rnd(hc) * 6.2832)) * sqrt(rnd(hc + 1u)) * rr;
+        xz = cc + vec2f(cos(r1 * 6.2832), sin(r1 * 6.2832)) * (0.6 + r2 * 3.2);
       }
       case 4u: { // coral reefs
         let k = u32(r3 * 5.0);
@@ -306,7 +313,7 @@ fn groundBelow(x: f32, z: f32, y0: f32) -> vec4f {
       var q = g.xyz + vec3f(0.0, 2.0, 0.0);
       var top = -3.0;
       for (var k = 0; k < 64; k++) { let d = mapD(q); if (d < 0.4) { top = q.y; break; } q.y += max(d, 0.3); if (q.y > -3.0) { break; } }
-      s = min(mix(22.0, 40.0, r4), top - g.y - 1.5);
+      s = min(mix(13.0, 44.0, pow(r4, 0.7)), top - g.y - 1.5);
       if (s < 6.0) { continue; }
     } else if (pp.cls == 1u) { s = mix(0.6, 1.4, r4); }
     else if (pp.cls == 2u) { s = mix(0.6, 1.3, r4); }

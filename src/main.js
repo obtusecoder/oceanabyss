@@ -4,7 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const cv = $('c'), msg = $('msg'), hud = $('hud');
   const Q = new URLSearchParams(location.search);
-  const CAPTURE = Q.has('capture'), OFF = Q.has('offscreen'), BENCH = Q.has('bench'), SKIP = +Q.get('skip') || 0;
+  const CAPTURE = Q.has('capture'), OFF = Q.has('offscreen'), BENCH = Q.has('bench'), SKIP = +Q.get('skip') || 0, DBGNAN = Q.has('nan') ? 1 : 0;
   const fail = (m) => { msg.textContent = m; msg.style.display = 'block'; throw new Error(m); };
   if (!navigator.gpu) fail('WebGPU is not available in this browser.');
   const ad = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
@@ -372,7 +372,7 @@
     uf[24] = ux; uf[25] = uy; uf[26] = uz; uf[27] = ty;
     uf[28] = fx; uf[29] = fy; uf[30] = fz; uf[31] = n;
     uf[32] = W; uf[33] = H; uf[34] = 1 / W; uf[35] = 1 / H;
-    uf[36] = dt; uf[37] = frame; uf[38] = 2 * ty / H; uf[39] = 0;
+    uf[36] = dt; uf[37] = frame; uf[38] = 2 * ty / H; uf[39] = DBGNAN;
     dev.queue.writeBuffer(ubuf, 0, uf);
   }
   const subArr = [null];

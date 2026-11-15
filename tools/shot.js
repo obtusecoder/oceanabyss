@@ -19,7 +19,7 @@ const fs = require('fs');
     const t1 = Date.now();
     let b64;
     if (ps.fly !== undefined) {
-      for (let k = ps.pre || 0; k > 0; k--) await p.evaluate((a) => window.__fly(a[0], a[1], 1), [ps.fly - k * (ps.dt || 1 / 30), ps.dt || 1 / 30]);
+      for (let k = ps.pre ?? 90; k > 0; k--) await p.evaluate((a) => window.__fly(a[0], a[1], 1), [ps.fly - k * (ps.dt || 1 / 30), ps.dt || 1 / 30]);
       b64 = await p.evaluate((a) => window.__fly(a[0], a[1], 0), [ps.fly, ps.dt || 1 / 30]);
     } else b64 = await p.evaluate((a) => window.__shot(...a), [ps.x, ps.y, ps.z, ps.yaw, ps.pitch, ps.t || 20, ps.warm ?? 60]);
     const raw = `${out}/${ps.name}.rgba`;

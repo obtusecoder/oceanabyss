@@ -56,7 +56,7 @@ fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.0671105
   var acc = vec3f(0.0); var wsum = 0.0;
   for (var k = 0; k < 4; k++) {
     let o = vec2f(f32(k & 1) * 2.0 - 1.0, f32(k >> 1) * 2.0 - 1.0) * ts;
-    let c = textureSampleLevel(srcT, smpC, uv + o, 0.0).rgb;
+    let c = min(fin3(textureSampleLevel(srcT, smpC, uv + o, 0.0).rgb), vec3f(6e4));
     let w = 1.0 / (1.0 + max(c.r, max(c.g, c.b)));
     acc += c * w; wsum += w;
   }
@@ -85,7 +85,9 @@ fn sat3(x: vec3f) -> vec3f { return clamp(x, vec3f(0.0), vec3f(1.0)); }
 fn srgb(c: vec3f) -> vec3f { return select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c < vec3f(0.0031308)); }
 @fragment fn fsComposite(@builtin(position) fc: vec4f) -> @location(0) vec4f {
   let ip = vec2i(fc.xy);
-  var c = textureLoad(hdrT, ip, 0).rgb;
+  let c0 = textureLoad(hdrT, ip, 0).rgb;
+  if (u.misc.w > 0.5 && bad3(c0)) { return vec4f(1.0, 0.0, 1.0, 1.0); }
+  var c = fin3(c0);
   let rs = 1.0 / vec2f(textureDimensions(raysT));
   let ru = fc.xy * u.res.zw;
   var r = textureSampleLevel(raysT, smpC, ru + vec2f(-0.75, -0.75) * rs, 0.0).rgb;

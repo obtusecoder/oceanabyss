@@ -7,7 +7,7 @@ const { chromium } = require('playwright'); const fs = require('fs'); const cp =
   const b = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader'] });
   const p = await b.newPage({ viewport: { width: 640, height: 360 } });
   p.on('console', (m) => { if (m.type() === 'error') console.log('console:', m.text().slice(0, 200)); });
-  await p.goto(`http://localhost:8124/${pg}?capture&w=${w}&h=${h}`);
+  await p.goto(`http://localhost:8124/${pg}?capture&w=${w}&h=${h}${process.env.QS || ''}`);
   await p.waitForFunction(() => window.__ready || window.__err, null, { timeout: 900000, polling: 500 });
   const dt = 1 / +fps; let n = 0;
   for (const s of segs.split(',')) {
