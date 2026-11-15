@@ -38,8 +38,8 @@
   const BG = (layout, o) => dev.createBindGroup({ layout, entries: Object.keys(o).map((k) => ({ binding: +k, resource: res(o[k]) })) });
 
   // ---------------- shared resources ----------------
-  const ubuf = buf(464, GU.UNIFORM | GU.COPY_DST);
-  const uf = new Float32Array(116);
+  const ubuf = buf(720, GU.UNIFORM | GU.COPY_DST);
+  const uf = new Float32Array(180);
   const smp = dev.createSampler({ addressModeU: 'repeat', addressModeV: 'repeat', addressModeW: 'repeat', magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' });
   const smpC = dev.createSampler({ magFilter: 'linear', minFilter: 'linear' });
   const noiseT = tex({ size: [128, 128, 128], dimension: '3d', format: 'rgba8unorm', mipLevelCount: 8, usage: TU.STORAGE_BINDING | TU.TEXTURE_BINDING });
@@ -66,8 +66,10 @@
     { binding: 7, visibility: VFC, texture: { viewDimension: '3d' } },
     { binding: 8, visibility: VFC, texture: { viewDimension: '3d' } },
     { binding: 9, visibility: VFC, texture: {} },
+    { binding: 10, visibility: VFC, buffer: {} },
   ] });
-  const g0s = shVs.map((v) => BG(G0L, { 0: ubuf, 1: smp, 2: nV, 3: sdfV, 4: v, 5: cauV, 6: smpC, 7: spV, 8: saV, 9: sh2V }));
+  const monU = buf(128, GU.UNIFORM | GU.COPY_DST);
+  const g0s = shVs.map((v) => BG(G0L, { 0: ubuf, 1: smp, 2: nV, 3: sdfV, 4: v, 5: cauV, 6: smpC, 7: spV, 8: saV, 9: sh2V, 10: monU }));
   let g0 = g0s[0];
   const ent = (b, vis, o) => Object.assign({ binding: b, visibility: vis }, o);
   const ro = { buffer: { type: 'read-only-storage' } }, rw = { buffer: { type: 'storage' } };
@@ -100,6 +102,10 @@
     }
   });
   await chk('noise');
+  { // monument ground heights
+    const pMon = CP(PL(L_MAP), 'monInit'), monB = buf(128, GU.STORAGE | GU.COPY_SRC);
+    submit((e) => { pass(e, pMon, [g0, BG(L_MAP, { 0: monB })], 1); e.copyBufferToBuffer(monB, 0, monU, 0, 128); });
+  }
   const shipB = buf(SHD[0] * SHD[1] * SHD[2] * 2, GU.STORAGE | GU.COPY_SRC);
   const pShip = CP(PL(L_MAP), 'bakeShip'), pShipA = CP('auto', 'bakeShipA'), pCol = CP(PL(L_MAP), 'bakeCol');
   const colN = 256 * 152 * 80;
@@ -119,7 +125,7 @@
   await chk('sdf');
   const pShadow = CP('auto', 'bakeShadow'), pShadow2 = CP('auto', 'bakeShadow2'), pCaus = CP('auto', 'bakeCaustic');
   submit((e) => {
-    pass(e, pShadow2, [BG(pShadow2.getBindGroupLayout(0), { 0: ubuf, 1: smp, 2: nV, 3: sdfV, 6: smpC, 7: spV }), BG(pShadow2.getBindGroupLayout(1), { 0: sh2V })], 256, 256);
+    pass(e, pShadow2, [BG(pShadow2.getBindGroupLayout(0), { 0: ubuf, 1: smp, 2: nV, 3: sdfV, 6: smpC, 7: spV, 10: monU }), BG(pShadow2.getBindGroupLayout(1), { 0: sh2V })], 256, 256);
     pass(e, pCaus, [BG(pCaus.getBindGroupLayout(0), { 1: smp, 2: nV }), BG(pCaus.getBindGroupLayout(1), { 0: causT.createView({ mipLevelCount: 1 }) })], 64, 64);
     for (let l = 1, s = 256; l < 10; l++, s >>= 1) {
       pass(e, pMip2, [BG(pMip2.getBindGroupLayout(0), {}), BG(pMip2.getBindGroupLayout(1), { 0: causT.createView({ baseMipLevel: l - 1, mipLevelCount: 1 }), 1: causT.createView({ baseMipLevel: l, mipLevelCount: 1 }) })], Math.ceil(s / 8), Math.ceil(s / 8));
@@ -283,9 +289,9 @@
     primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: MS },
   });
   const plPV = PL(L_PV), pl0 = PL();
-  const [pStalk, pBlade, pFrond, pTuft, pSponge, pCoral, pFishR, pManta, pSail, pRope, pBladder] = await Promise.all([
+  const [pStalk, pBlade, pFrond, pTuft, pSponge, pCoral, pFishR, pManta, pSail, pRope, pBladder, pCreature] = await Promise.all([
     ['vsStalk', 'fsKelp', plPV], ['vsBlade', 'fsKelp', plPV], ['vsFrond', 'fsClump', plPV], ['vsTuft', 'fsClump', plPV],
-    ['vsSponge', 'fsSponge', plPV], ['vsCoral', 'fsCoral', plPV], ['vsFish', 'fsFish', plPV], ['vsManta', 'fsManta', pl0], ['vsSail', 'fsSail', pl0], ['vsRope', 'fsRope', pl0], ['vsBladder', 'fsBladder', plPV],
+    ['vsSponge', 'fsSponge', plPV], ['vsCoral', 'fsCoral', plPV], ['vsFish', 'fsFish', plPV], ['vsManta', 'fsManta', pl0], ['vsSail', 'fsSail', pl0], ['vsRope', 'fsRope', pl0], ['vsBladder', 'fsBladder', plPV], ['vsCreature', 'fsCreature', pl0],
   ].map((a) => opaque(...a)));
   const pTerrain = await RP({ layout: PL(L_T), vertex: { module: mScene, entryPoint: 'vsFull' }, fragment: { module: mScene, entryPoint: 'fsTerrain', targets: [{ format: HDR }] },
     depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'greater-equal' }, multisample: { count: MS } });
@@ -498,6 +504,12 @@
   poi('Seamount Sea Cave', -1410, -1030, 5, -1300, 5, -1035);
   poi('The Drop-off', 520, 950, 14, 900, -30, 950);
   poi('Arch Plains', 160, 290, 6, 160, 6, 240);
+  poi('Sunken Temple', -222, 552, 7, -250, 4, 520);
+  poi('Fighter Wreck', 664, 194, 4, 650, 1, 180);
+  poi('Submarine', -918, -322, 9, -950, 3, -350);
+  poi('Whale Fall', 196, -886, 4, 180, 1, -900);
+  poi('Anchor & Cannons', 494, -452, 5, 480, 1, -462);
+  poi('Hydrothermal Vents', 1456, 1034, 9, 1430, 6, 1010);
   // ship places are authored in ship-local space: [name, x, y, z, look x, y, z]
   [['The Galleon', 35, 6.5, 31, -0.74, -0.1, -0.66], ['Galleon: Main Deck', 12.6, 1.8, 2.2, -1, 0.1, -0.12], ['Galleon: Gun Deck', 8.6, -1.6, 1.1, -1, 0, -0.03],
     ["Galleon: Captain's Cabin", -20.8, 1.7, 0, -1, -0.05, 0], ['Galleon: Cargo Hold', 9, -4.6, 0.75, -1, 0, -0.02]].forEach((s, i) => {
@@ -622,7 +634,7 @@
     uf[40] = 1 / OW; uf[41] = 1 / OH; uf[42] = OW; uf[43] = OH;
     uf[44] = WIN[0] * VOX; uf[45] = WIN[1] * VOX; uf[46] = (WIN[0] + VN) * VOX; uf[47] = (WIN[1] + VN) * VOX;
     uf[48] = SHC[0]; uf[49] = SHC[1]; uf[50] = SHC[2]; uf[51] = 240;
-    for (let i = 0; i < 64; i++) uf[52 + i] = ANC[i];
+    for (let i = 0; i < 128; i++) uf[52 + i] = ANC[i];
     dev.queue.writeBuffer(ubuf, 0, uf);
   }
   const subArr = [null];
@@ -635,27 +647,37 @@
   const tsBench = new Uint8Array(TSF); // slot recorded during bench?
 
   // wildlife anchors: schools (0-9) and rays (10-15) are relocated ahead of the camera when left far behind
-  const ANC = new Float32Array(64);
+  const ANC = new Float32Array(128);
   let ancSeed = 1;
   function updAnchors(force) {
-    for (let a = 0; a < 16; a++) {
+    for (let a = 0; a < 32; a++) {
       const o = a * 4, dx = ANC[o] - cam[0], dz = ANC[o + 2] - cam[2];
-      if (!force && dx * dx + dz * dz < 200 * 200 && ANC[o + 3] > 0) continue;
+      const keep = a === 22 ? 420 : 200;   // the humpback roams a wider circle
+      if (!force && dx * dx + dz * dz < keep * keep && ANC[o + 3] > 0) continue;
       const h1 = Math.sin(ancSeed++ * 12.9898) * 43758.5453, r1 = h1 - Math.floor(h1);
       const h2 = Math.sin(ancSeed++ * 78.233) * 43758.5453, r2 = h2 - Math.floor(h2);
       const ang = cam[3] + (r1 - 0.5) * (force ? 6.28 : 2.6), dist = force ? 60 + r2 * 80 : 110 + r2 * 60;
       const x = cam[0] + Math.sin(ang) * dist, z = cam[2] - Math.cos(ang) * dist;
       groundAt(x, z);
-      const rad = a < 10 ? 16 + r2 * 18 : 28 + r1 * 25;
+      // per slot: orbit radius and height above the seabed
+      let rad = a < 10 ? 16 + r2 * 18 : 28 + r1 * 25, up = a < 10 ? 5 + r1 * 10 : 10 + r2 * 12;
+      if (a >= 16) {
+        const c = a - 16;
+        if (c < 4) { rad = 20 + r2 * 25; up = 3 + r1 * 8; }               // sharks cruise near the bottom
+        else if (c < 6) { rad = 12 + r2 * 12; up = 1.5 + r1 * 5; }        // turtles
+        else if (c === 6) { rad = 80 + r2 * 40; up = 14 + r1 * 8; }       // humpback
+        else if (c < 10) { rad = 30 + r2 * 20; up = 8 + r1 * 12; }        // dolphins
+        else { rad = 0; up = 4 + r1 * 18; }                               // jellyfish drift in place
+      }
       ANC[o] = x; ANC[o + 2] = z; ANC[o + 3] = rad;
-      ANC[o + 1] = Math.min(ST[6] + (a < 10 ? 5 + r1 * 10 : 10 + r2 * 12), -4);
+      ANC[o + 1] = Math.min(ST[6] + up, -4);
     }
   }
   function encode() {
     const enc = dev.createCommandEncoder();
     const full = ST[12] > 0; ST[12] = 0;
     streamWindow(enc, full); encTiles(enc); encShadow(enc, full); encColBlock(enc);
-    updAnchors(full);
+    if (!window.__pin) updAnchors(full);
     writeUniforms(frameNo);
     enc.copyBufferToBuffer(indTpl, 0, indB, 0, IND_STRIDE * NIND);
     if (TS) { const b = tsSlot * TSN; tsW[3].beginningOfPassWriteIndex = b; tsW[3].endOfPassWriteIndex = undefined; tsW[0].endOfPassWriteIndex = b + 1; tsW[1].endOfPassWriteIndex = b + 2; tsW[2].endOfPassWriteIndex = b + 3; }
@@ -681,6 +703,7 @@
     p.setPipeline(pCoral); p.setBindGroup(1, gPV[4]); p.drawIndirect(indB, 4 * IND_STRIDE);
     p.setPipeline(pFishR); p.setBindGroup(1, gFV); p.drawIndirect(indB, 5 * IND_STRIDE);
     p.setPipeline(pManta); p.draw(22 * 12 * 6 + 24, 6);
+    p.setPipeline(pCreature); p.draw(960 + 36, 16);
     p.setPipeline(pSail); p.draw(20 * 14 * 6, 3);
     p.setPipeline(pRope); p.draw(16 * 4 * 6, 29);
     p.setPipeline(pBladder); p.setBindGroup(1, gPV[0]); p.drawIndirect(ind3B, 0);
@@ -801,7 +824,7 @@
     };
     window.__shot = async (x, y, z, yaw, pitch, time, warm) => {
       cam[0] = x; cam[1] = y; cam[2] = z; cam[3] = yaw; cam[4] = pitch;
-      primeWorld(true); updAnchors(true);
+      primeWorld(true); if (!window.__pin) updAnchors(true);
       // capture poses: lift the camera out of any rock the coarse map missed
       for (let k = 0; k < 6; k++) {
         CBO[3] = 0; cbPending = false;
@@ -828,6 +851,7 @@
     window.__fly = async (t, dt, sim) => { ST[8] = t; flyCam(); ST[1] = t; ST[7] = dt; if (sim) { primeWorld(false); updAnchors(false); writeUniforms(0); simStep(); await dev.queue.onSubmittedWorkDone(); return null; } encode(); return readCap(); };
     window.__poi = (i, time, warm) => { const p = POI[i]; return window.__shot(p[1], p[2], p[3], p[4], p[5], time, warm); };
     window.__pois = () => POI;
+    window.__anc = (i, x, y, z, r) => { ANC[i * 4] = x; ANC[i * 4 + 1] = y; ANC[i * 4 + 2] = z; ANC[i * 4 + 3] = r; };
     window.__cb = () => [Array.from(CBO), Array.from(CB)];
     window.__map = () => mapBg.toDataURL();
     window.__gnd = (x, z) => (groundAt(x, z), ST[6]);

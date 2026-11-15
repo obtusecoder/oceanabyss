@@ -23,7 +23,10 @@ fn fbm3(p: vec3f, oct: i32) -> f32 {
 
 struct WH { h: f32, rock: f32, sand: f32, deep: f32, shelf: f32, kelp: f32, grass: f32, chan: f32, ridge: f32, };
 
-fn worldH(P: vec2f) -> WH {
+// monument sites: x, z, flatten radius, yaw (ground heights are measured at startup into mon.m)
+const MONS = array<vec4f, 6>(vec4f(-250.0, 520.0, 36.0, 0.35), vec4f(650.0, 180.0, 16.0, 1.9), vec4f(-950.0, -350.0, 40.0, 0.7), vec4f(180.0, -900.0, 22.0, 2.4), vec4f(480.0, -470.0, 24.0, 0.9), vec4f(1430.0, 1010.0, 0.0, 0.0));
+fn worldH(P: vec2f) -> WH { return worldHx(P, true); }
+fn worldHx(P: vec2f, useMon: bool) -> WH {
   var w: WH;
   let wp = P + vec2f(fb2(P / 700.0, 1.3, 2), fb2(P / 700.0 + 9.7, 2.1, 2)) * 170.0;     // domain warp
   // broad rolling seabed: wide flat plains at -28..-46 m
@@ -70,6 +73,13 @@ fn worldH(P: vec2f) -> WH {
   let ff = 1.0 - smoothstep(10.0, 24.0, length(P - FLUKE_C.xz));
   h = mix(h, FLUKE_C.y - 3.2, ff);
   rock *= (1.0 - fs) * (1.0 - ff);
+  if (useMon) {
+    for (var i = 0; i < 5; i++) {
+      let mf = 1.0 - smoothstep(MONS[i].z * 0.55, MONS[i].z, length(P - MONS[i].xy));
+      h = mix(h, mon.m[i].y - 0.2, mf);
+      rock *= 1.0 - mf;
+    }
+  }
   // world boundary: cliffs rising through the surface
   let bx = max(abs(P.x), abs(P.y)) + 40.0 * fb2(P / 160.0, 14.5, 2);
   let edge = smoothstep(2330.0, 2470.0, bx);

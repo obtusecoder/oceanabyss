@@ -390,6 +390,7 @@ fn mantaLocal(uu: f32, vv: f32, t: f32, ph: f32) -> vec3f {
     ln = vec3f(0.0, 1.0, 0.0); uv = vec2f(0.0, 1.2);
   }
   var o: VO;
+  lp *= select(1.0, 0.42, ii >= 3u);   // instances 3-5 are spotted eagle rays
   o.wp = pos + rt * lp.x + upv * lp.y + fw * lp.z;
   o.n = rt * ln.x + upv * ln.y + fw * ln.z;
   o.pos = clip(o.wp); o.uv = uv; o.k = vec4f(f32(ii), 0.0, 0.0, 0.0);
@@ -404,7 +405,8 @@ fn mantaLocal(uu: f32, vv: f32, t: f32, ph: f32) -> vec3f {
   if (topSide) {
     alb = vec3f(0.05, 0.06, 0.08);
     let sh = smoothstep(0.3, 0.0, length(vec2f(ax - 0.3, i.uv.y - 0.32))) ;
-    alb = mix(alb, vec3f(0.6, 0.65, 0.7), sh * 0.8);
+    alb = mix(alb, vec3f(0.6, 0.65, 0.7), sh * 0.8 * select(1.0, 0.0, i.k.x > 2.5));
+    if (i.k.x > 2.5) { alb = mix(vec3f(0.07, 0.07, 0.08), vec3f(0.75, 0.75, 0.72), smoothstep(0.82, 0.88, 1.0 - nz(vec3f(i.uv * 9.0, i.k.x)).b)); }
   } else {
     alb = mix(vec3f(0.85, 0.88, 0.9), vec3f(0.12, 0.13, 0.15), smoothstep(0.6, 0.95, ax + i.uv.y * 0.2));
     let spots = smoothstep(0.62, 0.7, nz(vec3f(i.uv * 6.0, i.k.x * 3.0)).b * -1.0 + 1.0);
@@ -589,6 +591,7 @@ fn surfaceCol(ro: vec3f, rd: vec3f, ts: f32) -> vec3f {
 }
 fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
   let foot = t * u.misc.z;
+  var vent = vec3f(0.0);
   let l1 = max(log2(foot * 4.0 * 0.12), 0.0);
   let l2 = max(log2(foot * 4.0 * 0.5), 0.0);
   let l3 = max(log2(foot * 4.0 * 0.3), 0.0);
@@ -650,6 +653,19 @@ fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
     alb = mix(alb, vec3f(0.42, 0.24, 0.26), smoothstep(0.66, 0.76, nzl(p * 0.5 + 21.0, l2).r) * smoothstep(0.5, 0.9, vis) * 0.3);       // coralline crust
     alb = mix(alb, vec3f(0.22, 0.21, 0.18) * (0.8 + 0.4 * b.g), smoothstep(0.55, 0.95, n.y) * smoothstep(0.25, 0.6, a.r + 0.3) * 0.75); // silt
     alb *= mix(0.6, 1.0, smoothstep(0.1, 0.6, vis));                                                // grime away from openings
+  } else if (m > 3.5) {
+    // monuments: marble, corroded aluminium, steel, bone, iron, vent rock
+    let k = u32(m - 4.0 + 0.5);
+    let fine = nzl(p * 2.2, max(log2(foot * 4.0 * 2.2), 0.0)).r;
+    var C = array<vec3f, 6>(vec3f(0.62, 0.6, 0.55), vec3f(0.4, 0.42, 0.4), vec3f(0.17, 0.17, 0.17), vec3f(0.64, 0.6, 0.5), vec3f(0.16, 0.12, 0.1), vec3f(0.12, 0.11, 0.1));
+    alb = C[min(k, 5u)] * (0.8 + 0.3 * a.r + 0.12 * (fine - 0.5));
+    // rust bloom on metal, mineral staining on the vents
+    if (k == 1u || k == 2u || k == 4u) { alb = mix(alb, vec3f(0.36, 0.17, 0.08), smoothstep(0.5, 0.78, b.r + (1.0 - n.y) * 0.1) * 0.6); }
+    if (k == 5u) { alb = mix(alb, vec3f(0.55, 0.42, 0.25), smoothstep(0.55, 0.8, b.g) * 0.6); alb = mix(alb, vec3f(0.75, 0.72, 0.65), smoothstep(0.6, 0.85, w.r) * smoothstep(0.3, 0.8, n.y) * 0.5); }
+    // marine growth and silt on everything that has lain here for decades
+    alb = mix(alb, vec3f(0.18, 0.22, 0.12) * (0.8 + 0.4 * b.r), smoothstep(0.45, 0.75, a.g + n.y * 0.25) * 0.55);
+    alb = mix(alb, vec3f(0.5, 0.33, 0.33), smoothstep(0.6, 0.8, nzl(p * 0.5 + 21.0, l2).r) * 0.35);
+    alb = mix(alb, vec3f(0.5, 0.47, 0.4), smoothstep(0.6, 0.95, n.y) * 0.45);
   } else {
     let fine = nzl(p * 2.2, max(log2(foot * 4.0 * 2.2), 0.0)).r;
     alb = vec3f(0.5, 0.48, 0.43) * (0.82 + 0.22 * a.r + 0.12 * (fine - 0.5));
@@ -673,6 +689,11 @@ fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
     let gg = vec3f(gx, gy, gz) / (2.0 * e);
     nn = normalize(nn - (gg - n * dot(gg, n)) * 0.3 * bf);
   }
+  if (m > 8.5) {   // hot, mineral-laden water shimmering at the vent throats
+    var gl = 0.0;
+    for (var k = 0; k < 4; k++) { let v = VENTP[k]; gl += exp(-length(p - (mon.m[5].xyz + vec3f(v.x, 1.5 + v.w, v.z))) * 1.2); }
+    vent = vec3f(1.0, 0.42, 0.12) * gl * 0.5;
+  }
   // ambient occlusion from the distance field
   var occ = 0.0;
   occ += (0.6 - mapD(p + n * 0.6)) * 0.5;
@@ -685,7 +706,7 @@ fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
   // soft wet sheen
   let h = normalize(LDIR - rd);
   c += sunAt(p.y) * sh * pow(max(dot(nn, h), 0.0), 24.0) * 0.04 * ao;
-  return c;
+  return c + vent;
 }
 @fragment fn fsTerrain(@builtin(position) fc: vec4f) -> FO {
   let ro = u.cam.xyz;
@@ -812,4 +833,153 @@ const BPER = 160u;
   var dm = 1.0;
   for (var s = 0; s < 4; s++) { dm = min(dm, textureLoad(dms, c, s)); }
   return vec4f(select(1e6, u.fwd.w / dm, dm > 0.0), 0.0, 0.0, 1.0);
+}
+
+// ================= large wildlife: sharks, turtles, a humpback, dolphins, jellyfish =================
+// species by instance: 0-3 shark, 4-5 turtle, 6 humpback, 7-9 dolphin, 10-15 jellyfish
+const CR_RING = 16u; const CR_SIDE = 10u; const CR_BODY = 960u;
+fn crSpecies(ii: u32) -> u32 { return select(select(select(select(4u, 3u, ii < 10u), 2u, ii < 7u), 1u, ii < 6u), 0u, ii < 4u); }
+fn crLen(sp: u32) -> f32 { var L = array<f32, 5>(3.0, 1.1, 13.5, 2.4, 0.45); return L[sp]; }
+fn crSpeed(sp: u32) -> f32 { var V = array<f32, 5>(1.6, 0.55, 1.4, 3.2, 0.05); return V[sp]; }
+fn crPath(ii: u32, t: f32) -> vec3f {
+  let a = u.anc[16u + ii];
+  let sp = crSpecies(ii);
+  let R = a.w;
+  let ph = f32(ii) * 2.399;
+  if (sp == 4u) { return a.xyz + vec3f(sin(t * 0.05 + ph) * 2.0, sin(t * 0.21 + ph) * 0.8 + t * 0.0, cos(t * 0.04 + ph) * 2.0); }
+  let ang = t * crSpeed(sp) / R * select(1.0, -1.0, (ii & 1u) == 1u) + ph;
+  let bob = select(sin(ang * 1.7) * 1.5, sin(ang * 3.0) * 2.5, sp == 3u);
+  return a.xyz + vec3f(cos(ang) * R, bob, sin(ang) * R * 0.8);
+}
+// body radius profile (s: 0 tail .. 1 nose), returns (half height, half width)
+fn crProfile(sp: u32, s: f32, L: f32) -> vec2f {
+  switch (sp) {
+    case 0u: { let r = 0.11 * L * pow(max(sin(3.14159 * pow(s, 0.62)), 0.0), 0.85); return vec2f(r * 1.05, r * 0.82); }
+    case 1u: { let r = pow(max(sin(3.14159 * s), 0.0), 0.55); return vec2f(0.16 * L * r, 0.36 * L * r); }
+    case 2u: { let r = 0.1 * L * pow(max(sin(3.14159 * pow(s, 0.75)), 0.0), 0.7); return vec2f(r * 0.95, r * 1.05); }
+    case 3u: { let r = 0.11 * L * pow(max(sin(3.14159 * pow(s, 0.68)), 0.0), 0.8) * (1.0 - 0.55 * smoothstep(0.9, 1.0, s)); return vec2f(r, r * 0.9); }
+    default: { let r = 0.5 * L * sqrt(max(1.0 - pow(1.0 - s, 2.0), 0.0)); return vec2f(r, r); }
+  }
+}
+// fins as quads: (root front, root back, tip back, tip front) in units of L, mirrored when k is odd
+fn crFin(sp: u32, k: u32) -> array<vec3f, 4> {
+  var f = array<vec3f, 4>(vec3f(0.0), vec3f(0.0), vec3f(0.0), vec3f(0.0));
+  if (sp == 0u) {
+    if (k == 0u) { f = array<vec3f, 4>(vec3f(0.12, 0.08, 0.0), vec3f(-0.05, 0.06, 0.0), vec3f(-0.06, 0.24, 0.0), vec3f(0.0, 0.25, 0.0)); }      // dorsal
+    else if (k < 3u) { f = array<vec3f, 4>(vec3f(0.18, -0.06, 0.06), vec3f(0.05, -0.06, 0.06), vec3f(-0.02, -0.12, 0.3), vec3f(0.02, -0.12, 0.3)); } // pectorals
+    else if (k == 3u) { f = array<vec3f, 4>(vec3f(-0.44, 0.02, 0.0), vec3f(-0.5, 0.0, 0.0), vec3f(-0.66, 0.24, 0.0), vec3f(-0.6, 0.22, 0.0)); }  // upper caudal
+    else if (k == 4u) { f = array<vec3f, 4>(vec3f(-0.44, -0.02, 0.0), vec3f(-0.5, 0.0, 0.0), vec3f(-0.6, -0.14, 0.0), vec3f(-0.56, -0.13, 0.0)); }
+  } else if (sp == 1u) {
+    if (k < 2u) { f = array<vec3f, 4>(vec3f(0.22, -0.02, 0.28), vec3f(0.12, -0.02, 0.3), vec3f(0.02, -0.03, 0.75), vec3f(0.1, -0.03, 0.7)); }        // fore flippers
+    else if (k < 4u) { f = array<vec3f, 4>(vec3f(-0.3, -0.02, 0.18), vec3f(-0.4, -0.02, 0.16), vec3f(-0.5, -0.03, 0.34), vec3f(-0.42, -0.03, 0.36)); } // hind
+    else if (k == 4u) { f = array<vec3f, 4>(vec3f(0.62, 0.02, -0.07), vec3f(0.45, 0.02, -0.08), vec3f(0.45, 0.02, 0.08), vec3f(0.62, 0.02, 0.07)); }  // head
+  } else if (sp == 2u) {
+    if (k < 2u) { f = array<vec3f, 4>(vec3f(0.24, -0.06, 0.08), vec3f(0.18, -0.06, 0.08), vec3f(-0.02, -0.18, 0.38), vec3f(0.02, -0.17, 0.38)); }     // long pectorals
+    else if (k < 4u) { f = array<vec3f, 4>(vec3f(-0.42, 0.0, 0.0), vec3f(-0.48, 0.0, 0.0), vec3f(-0.56, 0.0, 0.17), vec3f(-0.5, 0.0, 0.16)); }        // flukes
+    else if (k == 4u) { f = array<vec3f, 4>(vec3f(-0.12, 0.08, 0.0), vec3f(-0.18, 0.06, 0.0), vec3f(-0.2, 0.1, 0.0), vec3f(-0.15, 0.11, 0.0)); }
+  } else if (sp == 3u) {
+    if (k == 0u) { f = array<vec3f, 4>(vec3f(0.05, 0.08, 0.0), vec3f(-0.1, 0.07, 0.0), vec3f(-0.13, 0.2, 0.0), vec3f(-0.08, 0.19, 0.0)); }
+    else if (k < 3u) { f = array<vec3f, 4>(vec3f(0.2, -0.05, 0.06), vec3f(0.12, -0.05, 0.06), vec3f(0.05, -0.09, 0.18), vec3f(0.09, -0.09, 0.18)); }
+    else if (k < 5u) { f = array<vec3f, 4>(vec3f(-0.42, 0.0, 0.0), vec3f(-0.46, 0.0, 0.0), vec3f(-0.54, 0.0, 0.14), vec3f(-0.48, 0.0, 0.13)); }
+  } else {
+    // jellyfish: k-th tentacle hangs from the bell rim (handled in the vertex shader)
+    f = array<vec3f, 4>(vec3f(0.0), vec3f(0.0), vec3f(0.0), vec3f(0.0));
+  }
+  return f;
+}
+@vertex fn vsCreature(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VO {
+  let sp = crSpecies(ii);
+  let L = crLen(sp) * mix(0.85, 1.15, hash11(f32(ii) * 3.7));
+  let t = u.cam.w;
+  let pos = crPath(ii, t);
+  var fw = normalize(crPath(ii, t + 0.3) - pos + vec3f(1e-4, 0.0, 0.0));
+  if (sp == 4u) { fw = vec3f(0.0, 1.0, 0.0); }
+  let rt = normalize(cross(fw, select(vec3f(0.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0), sp == 4u)));
+  let upv = cross(rt, fw);
+  let ph = t * select(select(select(5.0, 2.0, sp == 2u || sp == 1u), 3.0, sp == 3u), 1.6, sp == 4u) + f32(ii);
+  var lp: vec3f; var ln: vec3f; var part = 0.0; var s = 0.0; var side = 0.0;
+  if (vi < CR_BODY) {
+    let q = vi / 6u; let c = qc(vi % 6u);
+    let ring = q / CR_SIDE; let sd = q % CR_SIDE;
+    s = (f32(ring) + c.y) / f32(CR_RING);
+    let a = (f32(sd) + c.x) / f32(CR_SIDE) * 6.2832;
+    if (sp == 4u) {
+      // bell: dome of height 0.5L, pulsing; s runs from the rim (0) to the apex (1)
+      let pulse = 1.0 + 0.12 * sin(ph);
+      let r = 0.5 * L * pulse * sin(1.5708 * (1.0 - s) + 0.1);
+      let y = 0.42 * L * (1.0 - pow(1.0 - s, 2.0)) / pulse;
+      lp = vec3f(y, cos(a) * r, sin(a) * r);
+      ln = normalize(vec3f(0.6 + s, cos(a), sin(a)));
+    } else {
+      let pr = crProfile(sp, s, L);
+      lp = vec3f((s - 0.55) * L, cos(a) * pr.x, sin(a) * pr.y);
+      ln = normalize(vec3f(0.0, cos(a) / max(pr.x, 1e-3), sin(a) / max(pr.y, 1e-3)));
+      side = cos(a);
+    }
+  } else {
+    part = 1.0;
+    let k = (vi - CR_BODY) / 6u; let c = qc((vi - CR_BODY) % 6u);
+    if (sp == 4u) {
+      // tentacles: thin ribbons trailing below the bell
+      let ta = f32(k) * 1.047;
+      let rim = vec3f(0.0, cos(ta), sin(ta)) * 0.45 * L;
+      let len = L * 2.4;
+      let w = 0.015;
+      let yy = -c.y * len;
+      let sway = vec3f(0.0, sin(t * 0.8 + f32(k) + c.y * 3.0), cos(t * 0.6 + f32(k) * 2.0 + c.y * 2.5)) * 0.12 * c.y * L;
+      lp = vec3f(yy, rim.y, rim.z) + sway + vec3f(0.0, cos(ta + 1.57), sin(ta + 1.57)) * (c.x - 0.5) * w;
+      ln = vec3f(0.0, cos(ta), sin(ta)); s = 0.0;
+    } else {
+      let f = crFin(sp, k);
+      let mir = select(1.0, -1.0, (k == 2u && sp != 3u) || (k == 3u && sp == 1u) || (k == 2u && sp == 3u) || (k == 1u && sp == 2u) || (k == 3u && sp == 2u) || (k == 4u && sp == 3u));
+      // corners: c.x along the root (front->back), c.y root->tip
+      let a0 = mix(f[0], f[1], c.x); let a1 = mix(f[3], f[2], c.x);
+      var fp = mix(a0, a1, c.y);
+      fp.z *= mir;
+      // flapping: turtle flippers and whale pectorals stroke; tails beat
+      if (sp == 1u && k < 4u) { fp.y += sin(ph + f32(k / 2u)) * 0.25 * c.y * abs(fp.z); }
+      if (sp == 2u && k < 2u) { fp.y += sin(ph * 0.5) * 0.15 * c.y; }
+      lp = fp * L;
+      ln = normalize(cross(f[1] - f[0], f[3] - f[0]) * vec3f(1.0, 1.0, mir) + vec3f(0.0, 1e-3, 0.0));
+      s = 0.3; side = 0.0;
+    }
+  }
+  // body wave: sharks/fish beat sideways, cetaceans up and down
+  let xn = lp.x / L;
+  if (sp == 0u) { lp.z += sin(ph - xn * 4.0) * 0.1 * L * pow(sat(0.3 - xn), 1.5); }
+  if (sp == 2u || sp == 3u) { lp.y += sin(ph - xn * 3.0) * 0.08 * L * pow(sat(0.2 - xn), 1.5); }
+  var o: VO;
+  o.wp = pos + fw * lp.x + upv * lp.y + rt * lp.z;
+  o.n = fw * ln.x + upv * ln.y + rt * ln.z;
+  o.pos = clip(o.wp); o.uv = vec2f(s, lp.y / L); o.k = vec4f(f32(sp), part, side, f32(ii));
+  return o;
+}
+@fragment fn fsCreature(i: VO) -> @location(0) vec4f {
+  let sp = u32(i.k.x + 0.5);
+  let topY = i.uv.y;
+  var alb: vec3f; var emis = vec3f(0.0); var spec = 0.25;
+  switch (sp) {
+    case 0u: { alb = mix(vec3f(0.72, 0.72, 0.7), vec3f(0.24, 0.26, 0.28), smoothstep(-0.03, 0.04, topY)); }
+    case 1u: {
+      let sc = nz(i.wp * 3.5).b;
+      alb = mix(vec3f(0.14, 0.11, 0.07), vec3f(0.26, 0.19, 0.1), smoothstep(0.1, 0.4, sc));
+      alb = mix(alb, vec3f(0.6, 0.55, 0.4), smoothstep(0.0, -0.06, topY));
+      if (i.k.y > 0.5) { alb = vec3f(0.35, 0.3, 0.2) * (0.7 + 0.5 * smoothstep(0.3, 0.6, nz(i.wp * 9.0).b)); }
+    }
+    case 2u: {
+      alb = mix(vec3f(0.55, 0.56, 0.56), vec3f(0.08, 0.085, 0.09), smoothstep(-0.02, 0.03, topY));
+      if (i.k.y > 0.5) { alb = vec3f(0.62, 0.63, 0.62); }
+      alb = mix(alb, vec3f(0.6, 0.6, 0.55), smoothstep(0.6, 0.75, nz(i.wp * 0.8).b) * 0.4);   // barnacle scars
+    }
+    case 3u: { alb = mix(vec3f(0.7, 0.72, 0.74), vec3f(0.26, 0.29, 0.33), smoothstep(-0.02, 0.05, topY)); spec = 0.6; }
+    default: {
+      // moon jelly: faintly pink, translucent-looking rim and four gonad rings
+      let v = normalize(u.cam.xyz - i.wp);
+      let rim = pow(1.0 - abs(dot(normalize(i.n), v)), 2.0);
+      alb = vec3f(0.03, 0.035, 0.04);
+      emis = (vec3f(0.5, 0.55, 0.62) * rim * 0.45 + vec3f(0.55, 0.3, 0.45) * smoothstep(0.55, 0.75, i.uv.x) * 0.06) * ambAt(i.wp.y, 1.0) * 3.0;
+      spec = 0.05;
+    }
+  }
+  return finish(i.wp, i.n, alb, 1.0, select(0.15, 0.9, sp == 4u), emis, spec);
 }

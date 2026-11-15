@@ -463,6 +463,14 @@ fn groundBelow(x: f32, z: f32, y0: f32) -> vec4f {
   props[idx] = out;
 }
 
+// ===== monument ground heights (natural terrain, before levelling) =====
+@group(1) @binding(0) var<storage, read_write> monOut: array<vec4f>;
+@compute @workgroup_size(8) fn monInit(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= 8u) { return; }
+  if (id.x >= 6u) { monOut[id.x] = vec4f(0.0, -1e4, 0.0, 0.0); return; }
+  let m = MONS[id.x];
+  monOut[id.x] = vec4f(m.x, worldHx(m.xy, false).h, m.y, m.w);
+}
 // ===== 5 km overview map: height + biome per 10 m cell (512^2) =====
 @group(1) @binding(0) var<storage, read_write> mapOut: array<vec4f>;
 @compute @workgroup_size(8, 8, 1) fn bakeMap(@builtin(global_invocation_id) id: vec3u) {

@@ -17,6 +17,7 @@ const fs = require('fs');
   console.log('ready in', (Date.now() - t0) / 1000, 's');
   for (const ps of poses) {
     const t1 = Date.now();
+    if (ps.pre_js) await p.evaluate(ps.pre_js);
     let b64;
     if (ps.fly !== undefined) {
       for (let k = ps.pre ?? 90; k > 0; k--) await p.evaluate((a) => window.__fly(a[0], a[1], 1), [ps.fly - k * (ps.dt || 1 / 30), ps.dt || 1 / 30]);
