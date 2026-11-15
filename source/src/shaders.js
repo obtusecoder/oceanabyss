@@ -322,7 +322,7 @@ fn side(p: vec3f, n: vec3f, open: f32, z: f32) -> vec3f { return mix(WCOL, PCOL,
 fn fog(c: vec3f, wp: vec3f, z: f32) -> vec3f {
   let v = wp - g.cam.xyz; let d = length(v); let rd = v / d;
   let tb = vec3f(.9, .84, .76) * g.mis.w * (ss(.86, .99, dot(rd, g.fwd.xyz)) * .7 + .3 * ss(.5, .95, dot(rd, g.fwd.xyz))) * atan(min(d, 30.) * .95) * .006;
-  return c * exp(-sg(z) * d) * ss(230., 185., d) + fogIn(g.cam.xyz, rd, d, z, g.sun.xyz) * (.58 + .42 * vol(g.cam.xyz + rd * min(d, 150.)).g) + tb;
+  return c * exp(-sg(z) * d) * ss(500., 420., d) + fogIn(g.cam.xyz, rd, d, z, g.sun.xyz) * (.58 + .42 * vol(g.cam.xyz + rd * min(d, 150.)).g) + tb;
 }
 fn qrot(q: vec4f, v: vec3f) -> vec3f { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 // diver's torch (strength g.mis.w): a spot held just below and right of the eye along the view; the water absorbs
@@ -812,7 +812,7 @@ struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f };
   return o;
 }
 @fragment fn fsB(i: VO) -> @location(0) vec4f {
-  let p = g.cam.xyz + normalize(i.wp - g.cam.xyz) * 240.;
+  let p = g.cam.xyz + normalize(i.wp - g.cam.xyz) * 600.;
   return fin(fog(vec3f(0.), p, zone(p)));
 }
 `;

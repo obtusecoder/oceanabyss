@@ -24,7 +24,7 @@ const { chromium } = require('playwright'); const fs = require('fs'); const cp =
       const y = ps.above !== undefined ? await p.evaluate((q) => window.__h(q[0], q[1]) + q[2], [ps.x, ps.z, ps.above]) : ps.y;
       const ty = await p.evaluate((q) => window.__h(q[0], q[1]) + q[2], [ps.tx, ps.tz, ps.ty]);
       const dx = ps.tx - ps.x, dy = ty - y, dz = ps.tz - ps.z; a = [ps.x, y, ps.z, Math.atan2(dx, -dz), Math.atan2(dy, Math.hypot(dx, dz))];
-    } else a = [ps.x, ps.y, ps.z, ps.yaw, ps.pitch];
+    } else a = [ps.x, ps.above !== undefined ? await p.evaluate((q) => window.__h(q[0], q[1]) + q[2], [ps.x, ps.z, ps.above]) : ps.y, ps.z, ps.yaw, ps.pitch];
     const b64 = await p.evaluate((a) => window.__shot(...a), [...a, ps.t ?? 30, ps.torch ?? 0]);
     const raw = `${out}/${ps.name}.rgba`; fs.writeFileSync(raw, Buffer.from(b64, 'base64'));
     cp.execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${w}x${h}`, '-i', raw, '-frames:v', '1', `${out}/${ps.name}.png`]);
