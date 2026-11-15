@@ -610,35 +610,47 @@
     mctx.setTransform(Math.cos(cam[3]), Math.sin(cam[3]), -Math.sin(cam[3]), Math.cos(cam[3]), cx, cz);
     mctx.fillStyle = '#fff'; mctx.strokeStyle = '#000'; mctx.beginPath(); mctx.moveTo(0, -10); mctx.lineTo(7, 8); mctx.lineTo(-7, 8); mctx.closePath(); mctx.fill(); mctx.stroke();
   }
-  // scripted fly-through (Catmull-Rom through waypoints, 60 s)
-  // route: home kelp forest -> plains -> the galleon (in through the bow, along the gun deck, out the stern) -> onward
-  // world points are [x, z, height above seabed]; ship-local points are flagged with 1e9
+  // scripted 120 s fly-through: the temple -> home kelp forest -> arch plains -> fighter wreck -> anchor & cannons
+  // -> through the galleon (bow, main hatch, gun deck, out over the stern) -> the whale fall.
+  // World points: [x, z, height above seabed, speed m/s]; ship-local points (flag 1e9): [x, y, z], swum at 3.5 m/s.
   const WPL = [
-    0, 30, 12, 20, -20, 10, 60, -110, 10, 120, -210, 14, 200, -320, 12, 290, -420, 10, 360, -500, 9,
+    -170, 660, 16, 10, -235, 560, 15, 6, -270, 470, 14, 7, -160, 300, 14, 30, -40, 120, 12, 22, 0, 20, 10, 10, 60, -10, 10, 12,
+    150, 300, 8, 18, 178, 278, 6, 7, 190, 200, 8, 10, 420, 205, 10, 35, 625, 215, 5, 8, 690, 160, 6, 8, 640, -60, 12, 35,
+    520, -420, 6, 9, 455, -480, 5, 7,
     1e9, 40, 9, -7, 1e9, 22, 7.2, 1.7, 1e9, 9, 3.0, 1.3, 1e9, 5, -1.3, 0.9, 1e9, 1.5, -1.7, 1.2, 1e9, -6, -1.7, 0.9, 1e9, -9.4, -1.2, 0.5, 1e9, -9.6, 2.4, 0.2, 1e9, -14, 6.0, -0.5, 1e9, -22, 10.5, -0.5, 1e9, -34, 12, -4, 1e9, -48, 10, -12,
-    520, -660, 9, 600, -760, 8,
+    330, -720, 12, 30, 210, -870, 4, 7, 160, -935, 5, 7, 110, -1010, 9, 10,
   ];
-  const WPA = [];
+  const WPA = [], WSP = [], WSH = [];
   for (let i = 0; i < WPL.length;) {
-    if (WPL[i] === 1e9) { V3[0] = WPL[i + 1]; V3[1] = WPL[i + 2]; V3[2] = WPL[i + 3]; toWorld(); WPA.push(V3[0], V3[1], V3[2]); i += 4; }
-    else { groundAt(WPL[i], WPL[i + 1]); WPA.push(WPL[i], Math.min(ST[6] + WPL[i + 2], -3), WPL[i + 1]); i += 3; }
+    if (WPL[i] === 1e9) { V3[0] = WPL[i + 1]; V3[1] = WPL[i + 2]; V3[2] = WPL[i + 3]; toWorld(); WPA.push(V3[0], V3[1], V3[2]); WSP.push(3.5); WSH.push(1); i += 4; }
+    else { groundAt(WPL[i], WPL[i + 1]); WPA.push(WPL[i], Math.min(ST[6] + WPL[i + 2], -3), WPL[i + 1]); WSP.push(WPL[i + 3]); WSH.push(0); i += 4; }
   }
-  const WP = new Float32Array(WPA);
-  const NWP = WP.length / 3, FLY = 60;
-  const fp = new Float32Array(6);
+  const WP = new Float32Array(WPA), WSHIP = new Uint8Array(WSH);
+  const NWP = WP.length / 3, FLY = 120;
+  // time at each waypoint from segment length and speed, scaled to FLY seconds
+  const WT = new Float64Array(NWP);
+  for (let i = 1; i < NWP; i++) {
+    const len = Math.hypot(WP[i * 3] - WP[i * 3 - 3], WP[i * 3 + 1] - WP[i * 3 - 2], WP[i * 3 + 2] - WP[i * 3 - 1]);
+    WT[i] = WT[i - 1] + len / (0.5 * (WSP[i] + WSP[i - 1]));
+  }
+  for (let i = 1; i < NWP; i++) WT[i] *= FLY / WT[NWP - 1];
   function pathAt(o) {
-    const u = Math.max(0, Math.min(0.99999, ST[9] / FLY)) * (NWP - 1), i = u | 0, f = u - i;
+    const t = Math.max(0, Math.min(FLY - 1e-4, ST[9]));
+    let i = 0; while (i < NWP - 2 && WT[i + 1] <= t) i++;
+    const f = (t - WT[i]) / (WT[i + 1] - WT[i]);
     for (let k = 0; k < 3; k++) {
       const p0 = WP[Math.max(i - 1, 0) * 3 + k], p1 = WP[i * 3 + k], p2 = WP[Math.min(i + 1, NWP - 1) * 3 + k], p3 = WP[Math.min(i + 2, NWP - 1) * 3 + k];
       o[k] = 0.5 * (2 * p1 + (-p0 + p2) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (-p0 + 3 * p1 - 3 * p2 + p3) * f * f * f);
     }
+    // outside the galleon, never dip below 5 m over the (coarse) seabed between waypoints
+    if (!WSHIP[i] && !WSHIP[Math.min(i + 1, NWP - 1)]) { groundAt(o[0], o[2]); if (o[1] < ST[6] + 5) o[1] = ST[6] + 5; }
   }
   const la = new Float32Array(3), lb = new Float32Array(3);
   function flyCam() {
     ST[9] = ST[8]; pathAt(la); ST[9] = ST[8] + 1.1; pathAt(lb);
     cam[0] = la[0]; cam[1] = la[1]; cam[2] = la[2];
     const dx = lb[0] - la[0], dy = lb[1] - la[1], dz = lb[2] - la[2];
-    cam[3] = Math.atan2(dx, -dz); cam[4] = Math.atan2(dy, Math.hypot(dx, dz)) * 0.7;
+    if (dx * dx + dz * dz > 1e-6) { cam[3] = Math.atan2(dx, -dz); cam[4] = Math.atan2(dy, Math.hypot(dx, dz)) * 0.7; }
   }
 
   // ---------------- per-frame ----------------
@@ -670,11 +682,11 @@
   }
   const subArr = [null];
   let frameNo = 0, tsSlot = 0, tsBatch = 0, tsPending = false;
-  const gpuMs = new Float64Array(16384), gpuOpq = new Float64Array(16384), gpuTer = new Float64Array(16384);
+  const gpuMs = new Float64Array(24000), gpuOpq = new Float64Array(24000), gpuTer = new Float64Array(24000);
   let gpuN = 0;
   const gpuLastA = new Float64Array(1);
   const BENCH_ON = { on: false, n: 0, armed: false };
-  const frameMs = new Float64Array(20000);
+  const frameMs = new Float64Array(24000);
   const tsBench = new Uint8Array(TSF); // slot recorded during bench?
 
   // wildlife anchors: schools (0-9) and rays (10-15) are relocated ahead of the camera when left far behind
@@ -788,7 +800,7 @@
   function startBench() {
     if (CAPTURE) return;
     BENCH_ON.on = false; BENCH_ON.n = 0; gpuN = 0; ST[5] = performance.now() + 1500; BENCH_ON.armed = true;
-    hud.style.display = 'none'; flash('Fly-through benchmark: 60 s');
+    hud.style.display = 'none'; flash('Fly-through benchmark: 120 s');
   }
   const pct = (arr, n, q) => { const s = Array.from(arr.subarray(0, n)).sort((x, y) => x - y); return s[Math.min(n - 1, Math.floor(q * (n - 1)))]; };
   function finishBench() {

@@ -600,7 +600,8 @@ fn surfaceCol(ro: vec3f, rd: vec3f, ts: f32) -> vec3f {
   return mix(deep, mix(sky, deep, F), tw);
 }
 fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
-  let foot = t * u.misc.z;
+  // pixel footprint on the surface: grows at grazing angles (filters detail that would otherwise sparkle)
+  let foot = t * u.misc.z / max(abs(dot(n, rd)), 0.2);
   var vent = vec3f(0.0);
   let l1 = max(log2(foot * 4.0 * 0.12), 0.0);
   let l2 = max(log2(foot * 4.0 * 0.5), 0.0);
@@ -658,7 +659,7 @@ fn terrainCol(p: vec3f, n: vec3f, t: f32, m: f32, rd: vec3f) -> vec3f {
       groove = mix(groove, 0.07, smoothstep(0.03, 0.12, fp));
       var butt = sat((0.004 - min(jx, 1.0 - jx)) / max(fj, 1e-5) + 0.5);
       butt = mix(butt, 0.008, smoothstep(0.004, 0.015, fj));
-      let grain = nzl(vec3f(q.x * 0.6, pc * 7.0, row * 3.1), max(log2(fe * 28.0), 0.0)).r;
+      let grain = mix(nzl(vec3f(q.x * 0.6, pc * 7.0, row * 3.1), max(log2(fe * 4.0 * 7.0 / pw), 0.0)).r, 0.5, smoothstep(0.02, 0.06, fe));
       let tone = mix(0.75 + 0.5 * hash11(row * 1.7 + floor(q.x / 5.5 + hash11(row * 0.37)) * 0.61), 1.0, smoothstep(0.15, 0.5, fp));
       alb += wgt * wbase * tone * (0.75 + 0.5 * grain) * (1.0 - 0.55 * max(groove, butt));
       bump += wgt * (smoothstep(0.035 + fp, 0.0, pf) - smoothstep(0.965 - fp, 1.0, pf)) * (1.0 - smoothstep(0.02, 0.07, fp));
