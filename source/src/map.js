@@ -1,74 +1,128 @@
 // ============================================================================
-// map overlay (M: area around you, M again: the whole 5 km, M again: off). Shaded relief of the seabed, numbered
-// places, where you are and which way you face, and the distance and compass bearing to every place.
+// map (M opens / closes it, the scroll wheel zooms): a sea chart of the whole 5 km ocean in the style of a game map.
+// Depth-tinted shaded relief with contours and a grid, a compass, an icon for every place, you with your view cone and
+// the trail you swam. The side list gives each place's distance and an arrow pointing to it from the way you face.
 // It only shows the way: there is no teleporting.
 // ============================================================================
-const MAPN = 384, mapEl = document.getElementById('mp'), mapCv = document.getElementById('mc'), mapLg = document.getElementById('ml'), mapCx = mapCv.getContext('2d');
-let mapMode = 0, mapWorld = null, mapLocal = null, mapT = 0;
-const MV = { x: 0, z: 0, w: 1 }; // view of the current base: corner x, z and width (m)
-// relief of the square (x0, z0, w) with labelled places, as a canvas
-function mapRender(x0, z0, w) {
-  const n = 192, H = new Float32Array(n * n), c = document.createElement('canvas');
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) H[i + n * j] = hAt(x0 + (i + 0.5) / n * w, z0 + (j + 0.5) / n * w);
-  c.width = c.height = n; const cx = c.getContext('2d'), im = cx.createImageData(n, n), px = w / n, ci = w > 2000 ? 20 : 5;
+const MAPN = 1024, mapEl = document.getElementById('mp'), mapCv = document.getElementById('mc'), mapLg = document.getElementById('ml'), mapCx = mapCv.getContext('2d');
+const MW0 = W0 + 40, MWW = -2 * W0 - 80; // charted square: corner and width (m)
+let mapOn = false, mapBase = null, mapDet = null, mapT = 0, mapZ = 1, mapZT = 1, mapDetKey = '';
+const MV = { x: MW0, z: MW0, w: MWW };
+// trail of where you have been: one point every 15 m, oldest overwritten
+const TRN = 4096, TRAIL = new Float32Array(TRN * 2); let trN = 0, trK = 0;
+// depth colour ramp: shallow sand-turquoise, mid teal, deep navy, abyss near-black blue
+const RAMP = [[-6, 168, 214, 205], [-25, 92, 178, 190], [-50, 40, 128, 162], [-80, 22, 84, 128], [-120, 12, 46, 86], [-160, 6, 20, 46]];
+function rampAt(h, o) {
+  let i = 0; while (i < RAMP.length - 2 && h < RAMP[i + 1][0]) i++;
+  const a = RAMP[i], b = RAMP[i + 1], t = clamp((h - a[0]) / (b[0] - a[0]), 0, 1);
+  o[0] = mix(a[1], b[1], t); o[1] = mix(a[2], b[2], t); o[2] = mix(a[3], b[3], t);
+}
+// shaded relief of the square (x0, z0, w) at n x n samples, drawn into a canvas of size px
+function relief(x0, z0, w, n, px) {
+  const H = new Float32Array((n + 2) * (n + 2)), c = document.createElement('canvas'), col = [0, 0, 0];
+  for (let j = -1; j <= n; j++) for (let i = -1; i <= n; i++) H[i + 1 + (n + 2) * (j + 1)] = hAt(x0 + (i + 0.5) / n * w, z0 + (j + 0.5) / n * w);
+  c.width = c.height = n; const cx = c.getContext('2d'), im = cx.createImageData(n, n), cell = w / n, ci = w > 2000 ? 10 : w > 600 ? 5 : 2;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const h = H[i + n * j], hx = H[min(i + 1, n - 1) + n * j] - H[max(i - 1, 0) + n * j], hz = H[i + n * min(j + 1, n - 1)] - H[i + n * max(j - 1, 0)];
-    // light from the north-west, slopes exaggerated so canyons read; shallow is light, deep is dark
-    const sh = clamp(0.62 + (-hx - hz) / (4 * px) * (w > 2000 ? 6 : 1.5), 0.15, 1.3), t = clamp((h + 150) / 140, 0, 1);
-    const ct = abs(((h % ci) + ci) % ci - ci / 2) > ci / 2 - ci * 0.06 ? 0.8 : 1, k = (i + n * j) * 4;
-    im.data[k] = mix(4, 140, t * t * t) * sh * ct; im.data[k + 1] = mix(14, 172, t * t) * sh * ct; im.data[k + 2] = mix(40, 160, t) * sh * ct; im.data[k + 3] = 255;
+    const k = i + 1 + (n + 2) * (j + 1), h = H[k], hx = (H[k + 1] - H[k - 1]) / (2 * cell), hz = (H[k + n + 2] - H[k - n - 2]) / (2 * cell);
+    // light from the north-west plus a little ambient occlusion from the slope
+    const nl = 1 / sqrt(hx * hx + hz * hz + 1), sh = clamp(0.55 + (-hx * 0.6 - hz * 0.6 + 0.55) * nl * 0.75, 0.25, 1.35);
+    rampAt(h, col);
+    // contours: thin lines every ci metres, a stronger one every 5
+    const f = (((h / ci) % 1) + 1) % 1, fw = max(abs(hx), abs(hz)) * cell / ci + 0.04, line = clamp(1 - min(f, 1 - f) / fw, 0, 1);
+    const major = abs(((h / (ci * 5)) % 1 + 1) % 1 - 0.5) > 0.5 - fw / 5 ? 1 : 0;
+    const lk = 1 - line * (major ? 0.32 : 0.16), o = (i + n * j) * 4;
+    im.data[o] = col[0] * sh * lk; im.data[o + 1] = col[1] * sh * lk; im.data[o + 2] = col[2] * sh * lk; im.data[o + 3] = 255;
   }
   cx.putImageData(im, 0, 0);
-  const b = document.createElement('canvas'); b.width = b.height = MAPN;
-  const bx = b.getContext('2d'); bx.imageSmoothingQuality = 'high'; bx.drawImage(c, 0, 0, MAPN, MAPN);
-  // north arrow and scale bar
-  bx.fillStyle = '#e8fbff'; bx.strokeStyle = '#e8fbff'; bx.lineWidth = 2; bx.font = '600 12px system-ui, sans-serif'; bx.textAlign = 'center';
-  bx.beginPath(); bx.moveTo(MAPN - 22, 12); bx.lineTo(MAPN - 28, 30); bx.lineTo(MAPN - 22, 26); bx.lineTo(MAPN - 16, 30); bx.closePath(); bx.fill();
-  bx.fillText('N', MAPN - 22, 44);
-  const sl = w > 2000 ? 1000 : 100, sb = sl / w * MAPN;
-  bx.beginPath(); bx.moveTo(12, MAPN - 14); bx.lineTo(12 + sb, MAPN - 14); bx.moveTo(12, MAPN - 18); bx.lineTo(12, MAPN - 10); bx.moveTo(12 + sb, MAPN - 18); bx.lineTo(12 + sb, MAPN - 10); bx.stroke();
-  bx.textAlign = 'left'; bx.fillText(sl >= 1000 ? '1 km' : '100 m', 18 + sb, MAPN - 10);
-  // numbered markers; names go where they overlap nothing else (otherwise the number alone, the list names it)
-  const P = (x) => (x - x0) / w * MAPN, Pz = (z) => (z - z0) / w * MAPN;
-  const rects = [[MAPN - 40, 0, 40, 50], [0, MAPN - 26, 90, 26]], vis = [];
-  const hit = (a) => a[0] < 2 || a[1] < 2 || a[0] + a[2] > MAPN - 2 || a[1] + a[3] > MAPN - 2 || rects.some((r) => a[0] < r[0] + r[2] && r[0] < a[0] + a[2] && a[1] < r[1] + r[3] && r[1] < a[1] + a[3]);
-  bx.font = '600 11px system-ui, sans-serif';
-  PLACES.forEach((p, k) => { const x = P(p[1]), y = Pz(p[2]); if (x > -8 && y > -8 && x < MAPN + 8 && y < MAPN + 8) { vis.push(k); rects.push([x - 8, y - 8, 16, 16]); } });
-  for (const k of vis) {
-    const p = PLACES[k], x = P(p[1]), y = Pz(p[2]), tw = bx.measureText(p[0]).width + 6, th = 15;
-    bx.fillStyle = '#ffd36b'; bx.beginPath(); bx.arc(x, y, 7, 0, TAU); bx.fill();
-    bx.fillStyle = '#062433'; bx.textAlign = 'center'; bx.fillText(String(k + 1), x, y + 4);
-    for (const [ox, oy] of [[10, -7], [-10 - tw, -7], [-tw / 2, -24], [-tw / 2, 9], [8, 4], [-8 - tw, 4], [8, -18], [-8 - tw, -18]]) {
-      const r = [x + ox, y + oy, tw, th]; if (hit(r)) continue;
-      rects.push(r); bx.fillStyle = '#03131cc0'; bx.fillRect(r[0], r[1], tw, th);
-      bx.fillStyle = '#e8fbff'; bx.textAlign = 'left'; bx.fillText(p[0], r[0] + 3, r[1] + 11.5); break;
-    }
-  }
+  const b = document.createElement('canvas'); b.width = b.height = px;
+  const bx = b.getContext('2d'); bx.imageSmoothingQuality = 'high'; bx.drawImage(c, 0, 0, px, px);
   return b;
 }
-const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-function mapDraw() {
-  const cx = F[CX], cz = F[CZ], yaw = F[YAW];
-  let base;
-  if (mapMode === 2) { base = mapWorld ||= mapRender(W0 + 40, W0 + 40, -2 * W0 - 80); MV.x = W0 + 40; MV.z = W0 + 40; MV.w = -2 * W0 - 80; }
-  else {
-    // the area map follows you in 200 m steps
-    const sx = round(cx / 200) * 200 - 600, sz = round(cz / 200) * 200 - 600;
-    if (!mapLocal || sx !== MV.lx || sz !== MV.lz) { mapLocal = mapRender(sx, sz, 1200); MV.lx = sx; MV.lz = sz; }
-    base = mapLocal; MV.x = sx; MV.z = sz; MV.w = 1200;
-  }
-  const c = mapCx, x = (cx - MV.x) / MV.w * MAPN, y = (cz - MV.z) / MV.w * MAPN;
-  c.drawImage(base, 0, 0);
-  // you: an arrow pointing the way you face
-  c.save(); c.translate(x, y); c.rotate(yaw); c.fillStyle = '#ff5a4f'; c.strokeStyle = '#fff'; c.lineWidth = 1.5;
-  c.beginPath(); c.moveTo(0, -11); c.lineTo(7, 8); c.lineTo(0, 4); c.lineTo(-7, 8); c.closePath(); c.fill(); c.stroke(); c.restore();
-  let s = `You: ${(-F[CY]).toFixed(0)} m deep, facing ${COMPASS[round(((yaw * 180 / PI) % 360 + 360) % 360 / 45) % 8]}\n${mapMode === 2 ? 'Whole ocean (5 km)' : 'Area around you (1.2 km)'} · M to switch\n\n`;
-  PLACES.forEach((p, k) => {
-    const dx = p[1] - cx, dz = p[2] - cz, d = hypot(dx, dz), b = ((atan2(dx, -dz) * 180 / PI) + 360) % 360;
-    s += `${String(k + 1).padStart(2)}  ${p[0].padEnd(19)} ${d < 15 ? '  here' : `${d >= 1000 ? (d / 1000).toFixed(1).padStart(4) + ' km' : d.toFixed(0).padStart(4) + ' m '} ${COMPASS[round(b / 45) % 8].padEnd(2)} ${b.toFixed(0).padStart(3)}°`}\n`;
-  });
-  mapLg.textContent = s;
+const ICON = { wreck: '#e8b04a', ruin: '#d8c9a0', nature: '#5fd0a8', deep: '#7aa8ff' };
+const kindOf = (name) => /Galleon|wreck|Submarine|Anchor/.test(name) ? 'wreck' : /ruins|fluke|arch|pillar|Tunnel/i.test(name) ? 'ruin' : /Deep|vents/i.test(name) ? 'deep' : 'nature';
+function icon(c, kind, x, y, s) {
+  c.save(); c.translate(x, y);
+  c.shadowColor = '#000a'; c.shadowBlur = 6 * s;
+  c.fillStyle = '#071c28e6'; c.strokeStyle = ICON[kind]; c.lineWidth = 2 * s;
+  c.beginPath(); c.moveTo(0, -11 * s); c.lineTo(9 * s, 0); c.lineTo(0, 11 * s); c.lineTo(-9 * s, 0); c.closePath(); c.fill(); c.stroke();
+  c.shadowBlur = 0; c.fillStyle = ICON[kind]; c.beginPath();
+  if (kind === 'wreck') { c.moveTo(-5 * s, 1 * s); c.lineTo(5 * s, 1 * s); c.lineTo(3 * s, 4 * s); c.lineTo(-3 * s, 4 * s); c.closePath(); c.fillRect(-0.7 * s, -5 * s, 1.4 * s, 6 * s); }
+  else if (kind === 'ruin') { c.fillRect(-4.5 * s, -4 * s, 2 * s, 7 * s); c.fillRect(2.5 * s, -4 * s, 2 * s, 7 * s); c.fillRect(-5 * s, -5 * s, 10 * s, 1.5 * s); }
+  else if (kind === 'deep') { c.arc(0, 0, 3.5 * s, 0, TAU); }
+  else { c.moveTo(0, -5 * s); c.quadraticCurveTo(4 * s, 0, 0, 5 * s); c.quadraticCurveTo(-4 * s, 0, 0, -5 * s); }
+  c.fill(); c.restore();
 }
-function mapKey() { mapMode = (mapMode + 1) % 3; mapEl.hidden = !mapMode; if (mapMode) mapDraw(); }
-// called every frame: redraws ten times a second while the map is open
-function mapTick(dt) { if (mapMode && (mapT += dt) > 0.1) { mapT = 0; mapDraw(); } }
+function mapDraw() {
+  const c = mapCx, N = MAPN, cx = F[CX], cz = F[CZ], yaw = F[YAW];
+  mapBase ||= relief(MW0, MW0, MWW, 512, N);
+  // view: the whole ocean at zoom 1, centred on you (kept inside the chart) when zoomed in
+  mapZ += (mapZT - mapZ) * 0.35; if (abs(mapZ - mapZT) < 0.002) mapZ = mapZT;
+  const w = MWW / mapZ; let x0 = cx - w / 2, z0 = cz - w / 2;
+  x0 = clamp(x0, MW0, MW0 + MWW - w); z0 = clamp(z0, MW0, MW0 + MWW - w);
+  MV.x = x0; MV.z = z0; MV.w = w;
+  const P = (x) => (x - x0) / w * N, Pz = (z) => (z - z0) / w * N, s = N / 720;
+  c.fillStyle = '#04121b'; c.fillRect(0, 0, N, N);
+  c.imageSmoothingQuality = 'high';
+  c.drawImage(mapBase, (x0 - MW0) / MWW * N, (z0 - MW0) / MWW * N, w / MWW * N, w / MWW * N, 0, 0, N, N);
+  // zoomed in: a sharper chart of just this area once the wheel settles
+  if (mapZ === mapZT && mapZ > 2.5) {
+    const q = w / 8, key = `${round(x0 / q)},${round(z0 / q)},${round(w)}`;
+    if (key !== mapDetKey && mapT === 0) { mapDetKey = key; mapDet = { x0, z0, w, img: relief(x0 - w * 0.25, z0 - w * 0.25, w * 1.5, 384, N * 1.5) }; }
+  }
+  if (mapDet && mapZ > 2.5) { const d = mapDet, k = N / w; c.drawImage(d.img, (d.x0 - d.w * 0.25 - x0) * k, (d.z0 - d.w * 0.25 - z0) * k, d.w * 1.5 * k, d.w * 1.5 * k); }
+  // grid every km (every 100 m close in), labelled like a chart
+  const gs = w > 1500 ? 1000 : w > 600 ? 250 : 100;
+  c.strokeStyle = '#cfefff22'; c.lineWidth = 1 * s; c.fillStyle = '#cfefff88'; c.font = `600 ${11 * s}px system-ui, sans-serif`; c.textAlign = 'left';
+  for (let g = Math.ceil(x0 / gs) * gs; g < x0 + w; g += gs) { const p = P(g); c.beginPath(); c.moveTo(p, 0); c.lineTo(p, N); c.stroke(); c.fillText(`${g >= 0 ? 'E' : 'W'} ${abs(g) >= 1000 ? abs(g / 1000) + ' km' : abs(g) + ' m'}`, p + 4 * s, N - 8 * s); }
+  for (let g = Math.ceil(z0 / gs) * gs; g < z0 + w; g += gs) { const p = Pz(g); c.beginPath(); c.moveTo(0, p); c.lineTo(N, p); c.stroke(); c.fillText(`${g <= 0 ? 'N' : 'S'} ${abs(g) >= 1000 ? abs(g / 1000) + ' km' : abs(g) + ' m'}`, 6 * s, p - 4 * s); }
+  // your trail
+  if (trN > 1) {
+    c.strokeStyle = '#ffffffaa'; c.lineWidth = 2 * s; c.setLineDash([3 * s, 5 * s]); c.beginPath();
+    const n = min(trN, TRN); for (let i = 0; i < n; i++) { const k = (trK - n + i + TRN) % TRN; const px = P(TRAIL[k * 2]), pz = Pz(TRAIL[k * 2 + 1]); i ? c.lineTo(px, pz) : c.moveTo(px, pz); }
+    c.lineTo(P(cx), Pz(cz)); c.stroke(); c.setLineDash([]);
+  }
+  // places, labels only where they fit
+  const rects = [];
+  const hit = (a) => a[0] < 4 || a[1] < 4 || a[0] + a[2] > N - 4 || a[1] + a[3] > N - 4 || rects.some((r) => a[0] < r[0] + r[2] && r[0] < a[0] + a[2] && a[1] < r[1] + r[3] && r[1] < a[1] + a[3]);
+  for (const p of PLACES) { const x = P(p[1]), y = Pz(p[2]); rects.push([x - 12 * s, y - 13 * s, 24 * s, 26 * s]); }
+  c.font = `600 ${13 * s}px system-ui, sans-serif`;
+  PLACES.forEach((p) => {
+    const x = P(p[1]), y = Pz(p[2]); if (x < -20 || y < -20 || x > N + 20 || y > N + 20) return;
+    icon(c, kindOf(p[0]), x, y, s);
+    const tw = c.measureText(p[0]).width + 12 * s, th = 20 * s;
+    for (const [ox, oy] of [[14, -10], [-14 - tw / s, -10], [-tw / 2 / s, -36], [-tw / 2 / s, 15]]) {
+      const r = [x + ox * s, y + oy * s, tw, th]; if (hit(r)) continue;
+      rects.push(r); c.fillStyle = '#071c28cc'; c.beginPath(); c.roundRect(r[0], r[1], tw, th, 5 * s); c.fill();
+      c.fillStyle = '#eaf8ff'; c.textAlign = 'left'; c.fillText(p[0], r[0] + 6 * s, r[1] + 14.5 * s); break;
+    }
+  });
+  // you: a view cone and an arrow
+  const px = P(cx), pz = Pz(cz);
+  c.save(); c.translate(px, pz); c.rotate(yaw);
+  const g = c.createRadialGradient(0, 0, 0, 0, 0, 90 * s); g.addColorStop(0, '#ffe9a066'); g.addColorStop(1, '#ffe9a000');
+  c.fillStyle = g; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 90 * s, -PI / 2 - 0.55, -PI / 2 + 0.55); c.closePath(); c.fill();
+  c.shadowColor = '#000'; c.shadowBlur = 8 * s; c.fillStyle = '#ff6a4d'; c.strokeStyle = '#fff'; c.lineWidth = 2 * s;
+  c.beginPath(); c.moveTo(0, -14 * s); c.lineTo(9 * s, 10 * s); c.lineTo(0, 5 * s); c.lineTo(-9 * s, 10 * s); c.closePath(); c.fill(); c.stroke(); c.restore();
+  // compass rose and scale bar
+  c.save(); c.translate(N - 62 * s, 62 * s); c.fillStyle = '#071c28cc'; c.beginPath(); c.arc(0, 0, 44 * s, 0, TAU); c.fill();
+  c.strokeStyle = '#cfefff66'; c.lineWidth = 1.5 * s; c.beginPath(); c.arc(0, 0, 38 * s, 0, TAU); c.stroke();
+  for (let k = 0; k < 4; k++) { c.rotate(PI / 2); c.fillStyle = k === 3 ? '#ff6a4d' : '#eaf8ff'; c.beginPath(); c.moveTo(0, -34 * s); c.lineTo(6 * s, 0); c.lineTo(-6 * s, 0); c.closePath(); c.fill(); }
+  c.fillStyle = '#eaf8ff'; c.font = `700 ${12 * s}px system-ui, sans-serif`; c.textAlign = 'center'; c.fillText('N', 0, -46 * s + 4 * s); c.restore();
+  const sl = w > 3000 ? 1000 : w > 1200 ? 500 : w > 500 ? 200 : 50, sb = sl / w * N, bx = 24 * s, by = N - 34 * s;
+  c.fillStyle = '#071c28cc'; c.beginPath(); c.roundRect(bx - 10 * s, by - 22 * s, sb + 80 * s, 34 * s, 6 * s); c.fill();
+  c.fillStyle = '#eaf8ff'; c.fillRect(bx, by, sb, 4 * s); c.fillRect(bx, by - 6 * s, 2 * s, 10 * s); c.fillRect(bx + sb - 2 * s, by - 6 * s, 2 * s, 10 * s);
+  c.font = `600 ${12 * s}px system-ui, sans-serif`; c.textAlign = 'left'; c.fillText(sl >= 1000 ? '1 km' : sl + ' m', bx + sb + 8 * s, by + 5 * s);
+  // side list: nearest first, an arrow showing which way to turn
+  const L = PLACES.map((p) => { const dx = p[1] - cx, dz = p[2] - cz; return [p[0], hypot(dx, dz), atan2(dx, -dz) - yaw]; }).sort((a, b) => a[1] - b[1]);
+  let h = `<div class=mh><b>Depth ${(-F[CY]).toFixed(0)} m</b><span>Scroll to zoom · M to close</span></div>`;
+  for (const [n, d, a] of L) h += `<div class=mr><i style="transform:rotate(${a - PI / 2}rad)">➤</i><span>${n}</span><em>${d < 15 ? 'here' : d >= 1000 ? (d / 1000).toFixed(1) + ' km' : d.toFixed(0) + ' m'}</em></div>`;
+  mapLg.innerHTML = h;
+}
+function mapKey() { mapOn = !mapOn; mapEl.hidden = !mapOn; if (mapOn) { mapT = 0; mapDraw(); } }
+addEventListener('wheel', (e) => { if (!mapOn) return; e.preventDefault(); mapZT = clamp(mapZT * (e.deltaY < 0 ? 1.25 : 0.8), 1, 12); mapT = 0.05; }, { passive: false });
+// called every frame: records the trail; redraws the open map ten times a second (more while the zoom glides)
+function mapTick(dt) {
+  const k = ((trK - 1) + TRN) % TRN;
+  if (!trN || hypot(F[CX] - TRAIL[k * 2], F[CZ] - TRAIL[k * 2 + 1]) > 15) { TRAIL[trK * 2] = F[CX]; TRAIL[trK * 2 + 1] = F[CZ]; trK = (trK + 1) % TRN; trN++; }
+  if (mapOn && ((mapT += dt) > 0.1 || mapZ !== mapZT)) { mapT = 0; mapDraw(); }
+}

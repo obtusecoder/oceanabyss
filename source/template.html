@@ -118,17 +118,24 @@ svg { width: 1.5em; height: 1.5em; fill: currentColor; }
   white-space: pre-wrap; text-shadow: 0 1px 4px #000; pointer-events: none;
 }
 #mp {
-  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); display: flex; gap: 1em; padding: 1em; border-radius: .7em;
-  background: #03131ce0; box-shadow: 0 .3em 2em #000a; pointer-events: none; color: #e8fbff;
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 1.4em; padding: 2em;
+  background: radial-gradient(ellipse at center, #04121bd0 0%, #020a10f2 75%); pointer-events: none; color: #eaf8ff;
 }
 #mp[hidden] { display: none; }
-#mc { width: min(70vh, 56vw); height: min(70vh, 56vw); border-radius: .4em; image-rendering: auto; }
-#ml { margin: 0; font: .78em/1.55 ui-monospace, Consolas, monospace; white-space: pre; }
+#mc { width: min(86vh, 62vw); height: min(86vh, 62vw); border-radius: 14px; box-shadow: 0 0 0 1px #7ff3ff55, 0 0 0 6px #04121b, 0 0 0 7px #7ff3ff33, 0 1.2em 3em #000c; }
+#ml { width: min(22em, 30vw); max-height: min(86vh, 62vw); overflow: hidden; font: 600 .9em/1 system-ui, sans-serif; letter-spacing: .02em; }
+#ml .mh { display: flex; flex-direction: column; gap: .45em; padding: 0 0 .9em .2em; margin-bottom: .5em; border-bottom: 1px solid #7ff3ff33; }
+#ml .mh b { font-size: 1.35em; letter-spacing: .06em; text-transform: uppercase; }
+#ml .mh span { opacity: .6; font-size: .85em; text-transform: uppercase; letter-spacing: .12em; }
+#ml .mr { display: grid; grid-template-columns: 1.6em 1fr auto; align-items: center; gap: .6em; padding: .5em .6em; margin: .22em 0; border-radius: 7px; background: #0a2533b0; }
+#ml .mr:first-of-type { background: #12384acc; box-shadow: inset 3px 0 #ffd36b; }
+#ml .mr i { font-style: normal; color: #ffd36b; text-align: center; display: inline-block; }
+#ml .mr em { font-style: normal; opacity: .8; font-variant-numeric: tabular-nums; }
 </style>
 </head>
 <body class=l>
 <canvas id=c></canvas>
-<div id=mp hidden><canvas id=mc width=384 height=384></canvas><pre id=ml></pre></div>
+<div id=mp hidden><canvas id=mc width=1024 height=1024></canvas><div id=ml></div></div>
 <div id=m>
   <h1>Ocean Abyss</h1>
   <div id=a>
