@@ -99,7 +99,7 @@ function puzzleTick(dt) {
   set(3, chW(c, 15.4, 0, 2.2), 9, [1, 0.78, 0.42], PZ.solved[c] && !RELGOT[24 + c] ? 7 : 0);
   // what is in reach and in view
   const vx = cos(F[PIT]) * sin(F[YAW]), vy = sin(F[PIT]), vz = -cos(F[PIT]) * cos(F[YAW]); let best = null, bd = 2.9; if (F[SUB] < 0.6) for (const it of PZ.items) if (it.c === c) { const x = it.p[0] - F[CX], y = it.p[1] - F[CY], z = it.p[2] - F[CZ], d = hypot(x, y, z); if (d < bd && (x * vx + y * vy + z * vz) / d > 0.72) { bd = d; best = it; } }
-  if (best !== PZ.prompt) { PZ.prompt = best; const e = $g('pr'); e.className = best ? 'on' : ''; if (best) e.innerHTML = `<b>R</b> ${best.label}`; }
+  if (best !== PZ.prompt) { PZ.prompt = best; const e = $g('pr'); e.className = best ? 'on' : ''; if (best) e.innerHTML = promptHtml(best.label); }
 }
 const puzzleUse = () => { if (PZ.prompt) PZ.prompt.use(); };
 // keeps the walker out of plinths, columns and machinery (upright cylinders)

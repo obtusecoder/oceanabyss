@@ -68,20 +68,26 @@ a:hover, a:focus-visible { opacity: 1; text-decoration: underline; text-underlin
 /* settings, sound, controls */
 #pn { position: absolute; right: max(6.2vw, 2em); top: 0; bottom: 0; width: min(33em, 44vw); display: flex; flex-direction: column; justify-content: safe center; gap: 1.6em; overflow: auto; scrollbar-width: none; font-size: 1.06em; }
 .l #pn, .g #pn, #pn [hidden] { display: none; }
-#op, #au { display: grid; grid-template-columns: 11.5em 1fr 3em; align-items: center; gap: min(1.25em, 3vh) 0; }
+#op, #au, #gp { display: grid; grid-template-columns: 11.5em 1fr 3em; align-items: center; gap: min(1.25em, 3vh) 0; }
 #pn output { text-align: right; font-variant-numeric: tabular-nums; }
-#q, #au p { display: flex; gap: 1.6em; grid-column: 2 / 4; }
-#q button, #au button { opacity: .65; padding: .2em 0; border-bottom: 2px solid #0000; }
-#q button:hover, #au button:hover { opacity: 1; }
+#q, #au p, #gp p { display: flex; gap: 1.6em; grid-column: 2 / 4; }
+#q button, #au button, #gp button { opacity: .65; padding: .2em 0; border-bottom: 2px solid #0000; }
+#q button:hover, #au button:hover, #gp button:hover { opacity: 1; }
 #q .on { opacity: 1; border-color: #ffd36b; pointer-events: none; }
-input[type=range] { font: inherit; -webkit-appearance: none; appearance: none; width: 100%; height: 1.8em; margin: 0; background: linear-gradient(#fff, #fff) 0 50% / var(--v, 50%) 2px no-repeat, linear-gradient(#ffffff40, #ffffff40) 0 50% / 100% 2px no-repeat; cursor: pointer; }
-input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 1em; height: 1em; border-radius: 50%; background: #fff; }
-input[type=range]::-moz-range-thumb { width: 1em; height: 1em; border: 0; border-radius: 50%; background: #fff; }
-#k { display: grid; grid-template-columns: auto auto; justify-content: end; gap: min(.75em, 1.8vh) 2em; }
-#k b { font-weight: 500; }
-#k span { opacity: .8; }
+input[type=range] { font: inherit; -webkit-appearance: none; appearance: none; width: 100%; height: 1.8em; margin: 0; background: linear-gradient(var(--t, #fff), var(--t, #fff)) 0 50% / var(--v, 50%) 2px no-repeat, linear-gradient(#ffffff40, #ffffff40) 0 50% / 100% 2px no-repeat; cursor: pointer; }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 1em; height: 1em; border-radius: 50%; background: var(--t, #fff); }
+input[type=range]::-moz-range-thumb { width: 1em; height: 1em; border: 0; border-radius: 50%; background: var(--t, #fff); }
+#k, #kp { display: grid; grid-template-columns: auto auto; justify-content: end; gap: min(.75em, 1.8vh) 2em; }
+#k b, #kp b { font-weight: 500; }
+#k span, #kp span { opacity: .8; }
 #h { display: none; }
-@media (pointer: coarse) { #k { display: none; } #h:not([hidden]) { display: block; } }
+@media (pointer: coarse) { #k { display: none; } html:not(.pad) #h:not([hidden]) { display: block; } }
+/* a controller: its own list of buttons while it is in use, its settings while it is connected, no mouse pointer */
+html:not(.pad) #kp, html:not(.pads) #gp, .pad #k { display: none; }
+#kp { grid-template-columns: 11.5em 1fr; justify-content: stretch; column-gap: 0; }
+.pad #pn :focus { outline: none; opacity: 1; color: #ffd36b; --t: #ffd36b; }
+.pad body, .pad #c, .pad button { cursor: none !important; }
+.pad #o { display: none !important; }
 @media (max-height: 30em) { #g > button { line-height: 1.75; } h1 { margin-bottom: .35em; } .m:not(.f) h1 { display: none; } #fo { bottom: 3vh; } #f { display: none; } .f #f { display: flex; } }
 
 /* in the scene: a small menu button (hidden while the mouse is captured, Esc does the same) and the stats line */
@@ -114,10 +120,10 @@ input[type=range]::-moz-range-thumb { width: 1em; height: 1em; border: 0; border
 #ml .mr i { font-style: normal; color: #ffd36b; text-align: center; display: inline-block; }
 #ml .mr em { font-style: normal; opacity: .8; font-variant-numeric: tabular-nums; }
 #ml .mr:first-of-type { background: #0a2533b0; box-shadow: none; }
-#ml .mr.on { background: #12384a; box-shadow: inset 3px 0 #ffd36b; }
+#ml .mr.on { scroll-margin: 6em 0; background: #12384a; box-shadow: inset 3px 0 #ffd36b; }
 #ml .mr s { color: #5fd0a8; text-decoration: none; }
 #ml .mr u { margin-left: .8em; font-size: .78em; font-weight: 500; opacity: .65; text-decoration: none; }
-#ml .mf { padding: .9em .2em 0; font-size: .75em; line-height: 1.6; opacity: .6; }
+#ml .mf { position: sticky; bottom: 0; padding: .7em .2em .2em; font-size: .75em; line-height: 1.6; color: #e8fbffb0; background: #03131c; }
 
 /* in the scene: compass, depth, progress, messages */
 #hd { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .8s; text-shadow: 0 1px 6px #001018; }
@@ -137,6 +143,8 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
 #ln { position: absolute; left: 1.7em; bottom: 5.4em; font-size: .85em; font-weight: 600; color: #ffb36b; }
 #pr { position: absolute; top: 58%; left: 0; right: 0; text-align: center; font-weight: 600; opacity: 0; transition: opacity .15s; }
 #pr.on { opacity: 1; }
+#pr b:before { content: "R"; }
+.pad #pr b:before { content: var(--px, "X"); }
 #pr b { display: inline-block; min-width: 1.3em; margin-right: .5em; padding: .15em .4em; border-radius: .3em; background: #e8fbff; color: #03222d; text-shadow: none; }
 </style>
 </head>
@@ -156,7 +164,7 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
         <button class=fr data-p="op au">Settings</button>
         <button class=pz data-p=op>View</button>
         <button class=pz data-p=au>Sound</button>
-        <button data-p="k h">Controls</button>
+        <button data-p="k kp gp h">Controls</button>
         <button id=lv class=pz>Leave dive</button>
       </div>
     </div>
@@ -190,6 +198,22 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
       <b>U</b><span>Mute</span>
       <b>H</b><span>Stats</span>
       <b>B</b><span>Benchmark</span>
+    </div>
+    <div id=kp hidden>
+      <b data-b="Left stick"></b><span>Swim</span>
+      <b data-b="Right stick"></b><span>Look</span>
+      <b data-b="{A} or {RB}"></b><span>Up. Jump, in the air chambers</span>
+      <b data-b="{B} or {LB}"></b><span>Down</span>
+      <b data-b="{RT}"></b><span>Scooter. Race up to leap out of the water</span>
+      <b data-b="{X}"></b><span>Clip on your line, use things in chambers</span>
+      <b data-b="{Y}"></b><span>Map</span>
+      <b data-b="D-pad up"></b><span>Torch</span>
+      <b data-b="{MENU}"></b><span>Pause</span>
+    </div>
+    <div id=gp hidden>
+      <label for=op-stick>Stick speed</label><input id=op-stick type=range min=.3 max=2 step=.05><output id=on-stick></output>
+      <label for=op-rum>Vibration</label><input id=op-rum type=range min=0 max=1 step=.05><output id=on-rum></output>
+      <span>Invert look</span><p><button id=iv>Off</button></p>
     </div>
     <p id=h hidden>Hold to swim forward, slide to steer, second finger to go faster</p>
   </div>

@@ -46,6 +46,22 @@ Mouse speed, field of view and camera motion are in the menu.
 
 The resolution adapts to hold your display's refresh rate (60 to 165 Hz). The benchmark always runs at full resolution, up to 2560x1440.
 
+### Controller
+
+Connect an Xbox, PlayStation or Switch Pro controller and press any button. It works alongside the keyboard and mouse, and the button names on screen follow whichever you used last.
+
+| | |
+|---|---|
+| Swim / look | Left stick / right stick |
+| Up / down | `A` or `RB` / `B` or `LB` |
+| Scooter (faster) | Hold `RT` |
+| Clip on or unclip your line, use things in the air chambers | `X` |
+| Torch on / off | D-pad up |
+| Map | `Y` or View. Left stick moves the pointer, right stick the chart, `LT` / `RT` zoom, `X` waypoint, `A` track a place, D-pad picks from the list, `B` closes |
+| Menu | Menu button. Stick or D-pad to move, `A` to choose, `B` to go back |
+
+Stick speed, vibration and inverted look are under Controls in the menu while a controller is connected.
+
 ## Building
 
 ```bash

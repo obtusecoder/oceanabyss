@@ -135,7 +135,7 @@ function mapDraw() {
     const p = PLACES[i], dx = p[1] - cx, dz = p[2] - cz, d = hypot(dx, dz); let rt = 0, rg = 0; for (let k = 0; k < NREL; k++) if (RELICS[k].place === p[0]) { rt++; rg += RELGOT[k]; }
     h += `<div class="mr${i === trackI ? ' on' : ''}" data-i=${i}><i style="transform:rotate(${atan2(dx, -dz) - yaw - PI / 2}rad)">➤</i><span>${p[0]}${FOUND[i] ? ' <s>✓</s>' : ''}${rt ? `<u>${rg}/${rt} relics</u>` : ''}</span><em>${d < 15 ? 'here' : d >= 1000 ? (d / 1000).toFixed(1) + ' km' : d.toFixed(0) + ' m'}</em></div>`;
   }
-  mapLg.innerHTML = h + '<div class=mf>Right-click: waypoint · Click: track a place<br>Scroll to zoom · Drag to move · M or Esc to close</div>';
+  mapLg.innerHTML = h + `<div class=mf>${say2('Right-click: waypoint · Click: track a place<br>Scroll to zoom · Drag to move · M or Esc to close', '{X}: waypoint · {A}: track a place<br>{LT} {RT}: zoom · Right stick: move<br>D-pad: pick from the list · {B}: close')}</div>`;
 }
 let mapOrd = [];
 // moves the tracked destination up or down the list; 0 clears it. The compass and the map point to it
@@ -158,14 +158,17 @@ function mapLabel() {
   let t = ''; if (MC.in) { const i = placeAt(), x = clamp(MV.x + MC.x * MV.w, -2500, 2500), z = clamp(MV.z + MC.y * MV.w, -2500, 2500); t = i >= 0 ? PLACES[i][0] : `${round(-hAt(x, z))} m deep · ${round(hypot(x - F[CX], z - F[CZ]))} m away`; } if (labEl.textContent !== t) labEl.textContent = t;
 }
 const track = (i) => { trackI = i; cmpYaw = 1e9; sfx |= 16; mapDraw(); gameSave(); };
+// set the waypoint under the pointer, or take it away by a click on its pin
+function mapPin() {
+  const x = clamp(MV.x + MC.x * MV.w, -2500, 2500), z = clamp(MV.z + MC.y * MV.w, -2500, 2500), px = (WPT[1] - MV.x) / MV.w - MC.x, pz = (WPT[2] - MV.z) / MV.w - MC.y;
+  if (trackI === WP && abs(px) < 0.017 && pz > -0.012 && pz < 0.045) track(-1); else { WPT[1] = x; WPT[2] = z; track(WP); }
+}
 addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('mousedown', (e) => { if (!mapOn || menu) return; e.preventDefault(); if (e.button === 0 && MC.in) { mapHold(); MC.down = 1; MC.moved = 0; } });
 addEventListener('mouseup', (e) => {
   if (!mapOn || menu) return; const drag = MC.moved > 5 && mapZ > 1; MC.down = MC.moved = 0;
-  if (e.button === 2 && MC.in) { // set the waypoint, or take it away by a click on its pin
-    const x = clamp(MV.x + MC.x * MV.w, -2500, 2500), z = clamp(MV.z + MC.y * MV.w, -2500, 2500), px = (WPT[1] - MV.x) / MV.w - MC.x, pz = (WPT[2] - MV.z) / MV.w - MC.y;
-    if (trackI === WP && abs(px) < 0.017 && pz > -0.012 && pz < 0.045) track(-1); else { WPT[1] = x; WPT[2] = z; track(WP); }
-  } else if (e.button === 0 && !drag) {
+  if (e.button === 2 && MC.in) mapPin();
+  else if (e.button === 0 && !drag) {
     let i = MC.in ? placeAt() : -1; if (!MC.in) for (const el of mapLg.querySelectorAll('.mr')) { const r = el.getBoundingClientRect(); if (curX >= r.left && curX <= r.right && curY >= r.top && curY <= r.bottom) i = +el.dataset.i; }
     if (i >= 0) track(i === trackI ? -1 : i);
   }

@@ -845,13 +845,14 @@ function step(dtr) {
       jx = jx > 1 ? 1 : jx < -1 ? -1 : jx; jy = jy > 1 ? 1 : jy < -1 ? -1 : jy;
       lkx += jx * 1.5 * dt; lky += jy * dt;
     }
+    if (padN) padTick(dt);
     // mouse look through two cascaded low-pass stages
     const kq = 1 - exp(-dt * 30); lkx += mdx * 0.0022; lky += mdy * 0.0022; mdx = 0; mdy = 0;
     const ax = lkx * kq, ay = lky * kq; lkx -= ax; lky -= ay; l2x += ax; l2y += ay;
     const dyw = l2x * kq, dpt = l2y * kq; l2x -= dyw; l2y -= dpt;
     const yaw = F[YAW] + dyw; let pitch = F[PIT] - dpt; pitch = pitch < -1.55 ? -1.55 : pitch > 1.55 ? 1.55 : pitch;
     F[YAW] = yaw; F[PIT] = pitch; if (F[AIR] && abs(dpt) > 0.003) AR.auto = 0; caveTick(dt);
-    if (front) frontPose(dt); else swim(dt, dyw, tId >= 0 ? 0.7 : kf - kb, kr - kl, ku - kd, ks || tN > 1 ? 1 : 0); airTick(dt);
+    if (front) frontPose(dt); else swim(dt, dyw, tId >= 0 ? 0.7 : kf - kb + pmf, kr - kl + pmr, ku - kd + pmu, ks || pbst || tN > 1 ? 1 : 0); airTick(dt);
     // torch: brighter the deeper it gets and inside the wreck, faint in the sunlit shallows
     shipL(F[CX], F[CY], F[CZ], _sl);
     inWreck = F[CVK] > 0.5 ? 0 : shullOuter(_sl[0], _sl[1], _sl[2]) < 0 && _sl[1] < stopY(_sl[0]) - 0.3 ? 1 : 0;
@@ -923,7 +924,7 @@ for (const n of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) canvas.a
 let menu = true, front = 0; // front: seconds spent on the front page
 const HOME = new Float64Array(6), bDive = $('d'), ITEMS = [...$('g').children], seen = (b) => !b.hidden && !b.classList.contains(front ? 'pz' : 'fr');
 const mark = (b) => { for (const x of ITEMS) x.classList.toggle('cur', x === b); };
-const panel = (b) => { const on = b && !b.classList.contains('on'); for (const x of ITEMS) x.classList.toggle('on', on && x === b); const P = on ? b.dataset.p.split(' ') : []; for (const k of ['op', 'au', 'k', 'h']) $(k).hidden = !P.includes(k); };
+const panel = (b) => { const on = b && !b.classList.contains('on'); for (const x of ITEMS) x.classList.toggle('on', on && x === b); const P = on ? b.dataset.p.split(' ') : []; for (const k of ['op', 'au', 'k', 'kp', 'gp', 'h']) $(k).hidden = !P.includes(k); };
 for (const b of ITEMS) { b.onmouseenter = b.onfocus = () => mark(b); if (b.dataset.p) b.onclick = () => panel(b); }
 $('g').onmouseleave = () => mark(ITEMS.find((b) => b.classList.contains('on')) || bDive);
 addEventListener('keydown', (e) => { // arrows walk the list
@@ -936,7 +937,7 @@ const whereAmI = () => {
 };
 const words = () => {
   const T = front ? ['Ocean', 'Abyss'] : whereAmI(); $('h1').replaceChildren(T[0], document.createElement('br'), T[1]); bDive.textContent = !front ? 'Resume' : foundN || nRel ? 'Continue dive' : 'Dive in'; $('nw').hidden = !(foundN || nRel);
-  $('ft').textContent = !front ? (mob ? '' : 'Esc to go back to the water') : foundN || nRel ? `${foundN} of ${PLACES.length} places found, ${nRel} of ${NREL} relics` : '';
+  $('ft').textContent = !front ? say2(mob ? '' : 'Esc to go back to the water', '{B} to go back to the water') : foundN || nRel ? `${foundN} of ${PLACES.length} places found, ${nRel} of ${NREL} relics` : '';
 };
 // off the galleon's bow, rocking a little
 const BOWV = bowView();
@@ -957,7 +958,7 @@ const go = () => {
   sound(); ui(false); dived = wantLock = true; hints();
   // phones: go fullscreen and ask for landscape; where that is refused the CSS rotation still applies
   if (mob) document.documentElement.requestFullscreen?.()?.then(() => screen.orientation.lock('landscape')).catch(() => 0);
-  if (!mob) capture();
+  if (padOn) padSound(); else if (!mob) capture();
 };
 bDive.onclick = go; $('o').onclick = () => ui(true); $('mm').onclick = () => { go(); if (!mapOn) mapKey(); };
 $('lv').onclick = () => { if (!CAP) gameSave(); if (mapOn) mapKey(); dived = false; toFront(); ui(true); };
@@ -999,6 +1000,7 @@ if (CAP) {
   window.__vel = (p, yaw, pitch) => { F[YAW] = yaw; F[PIT] = pitch; };
   window.__local = (x, y, z) => shipW(x, y, z); window.__solid = (x, y, z) => { const p = shipW(x, y, z); return bodyD(SHIP, p[0], p[1], p[2]); };
   window.__info = () => ({ life: LIFE.map((a) => Array.from(a.subarray(0, 40))), jel: Array.from(JEL.subarray(0, 8)), mantas: Array.from(Wd.mantas), rel: RELICS.map((r) => [r.p, max(...BODIES.map((b) => bodyD(b, r.p[0], r.p[1] + .35, r.p[2]))), hAt(r.p[0], r.p[2])]), places: PLACES, ship: SHIP.c });
+  window.__step = (n, dt) => { const rd = render; render = () => {}; for (let i = 0; i < n; i++) step(dt * 1e3); render = rd; }; window.__pad = () => ({ padOn, menu, mapOn, torchOn, mapZ, mapZT, MC: [MC.x, MC.y], MV: [MV.x, MV.z, MV.w], trackI, wp: Array.from(WPT).slice(1, 3), bst: F[BST], yaw: F[YAW], pitch: F[PIT], front, prompt: PZ.prompt && PZ.prompt.label });
   window.__front = () => front; window.__ui = ui; window.__home = HOME; window.__bow = BOWV;
   window.__cave = () => ({ len: CAVE.len, reach: CAVE.reach, chunks: CAVE.n, tris: CAVE.ni / 3, verts: CAVE.nv, ents: CAVE.ents, mouths: CAVE.mouths, ch: CAVE.ch, edges: CAVE.edges.map((P) => ({ ent: P.ent, P })) }); window.__cd = caveD; window.__great = GREAT; window.__reel = RL; window.__air = AR; window.__crit = CR_; window.__gt = (dt) => { menu = false; saveOff = false; caveTick(dt); gameTick(dt); }; window.__use = puzzleUse; window.__rload = reelLoad; window.__gW = gW; window.__nodes = CAVE.nodes; window.__chW = chW; window.__pz = PZ; window.__use = puzzleUse; window.__F = F; window.__got = () => Array.from(RELGOT);
   window.__fauna = (k) => ANIM.map((a, i) => ({ i, k: a.k, x: a.x, y: a.y, z: a.z, hx: a.hx, hy: a.hy, hz: a.hz, R: a.R, d: a.d, sp: a.sp, yaw: a.yaw, len: a.len, near: a.near, flee: a.flee, look: a.look, cap: a.K.cap, ell: a.K.ell })).filter((a) => k === undefined || a.k === k); window.__solidAt = solidAt; window.__anim = ANIM; window.__ftick = fauna;
