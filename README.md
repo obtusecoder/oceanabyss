@@ -12,7 +12,7 @@ This version is built on **[Abyssal Garden](https://github.com/Noniv/abyssal-gar
 - **Animals that notice you:** sharks circle and back off when you swim at them, dolphins race the scooter and play around a still diver, whales slow down to look, turtles and rays flee if rushed and come close if you stay calm, and rays gather over your torch. All of them are solid, and small fish part around you and around hunters.
 - **Sound levels** for the ocean, wildlife, diver, effects and music in the menu.
 - **Monuments** out in the open: temple ruins with a fallen colossal head, a fighter-plane wreck, a submarine, a whale fall, an anchor and cannon field, and hydrothermal vents in the deep basin.
-- **Wildlife:** sharks, dolphin pods, humpback whales, sea turtles, eagle rays, mantas, jellyfish and fish schools. Fish scatter as you come near and kelp bends around you.
+- **Wildlife:** sharks, dolphin pods, humpback whales, seals, sea turtles, eagle rays, mantas, squid, jellyfish and fish schools; octopuses, moray eels and crabs around rocky dens; blind fish in the caves. Octopuses and squid leave a cloud of ink when crowded. Fish scatter as you come near and kelp bends around you.
 - **A reason to explore:** 39 places to discover and 28 relics to recover, tracked on the map and compass. Your dive is saved in the browser.
 - **Swimming with weight:** thrust against water drag, glide, drift and swell, a scooter that spools up, and solid collision with rock, wrecks and the galleon's decks.
 - **A diver's torch.** It gets brighter the deeper you go and inside the wreck.

@@ -331,7 +331,7 @@ const SWI = meshes.length; for (const m of await buildLife()) meshes.push(m);
 const LIFE = makeLife(); faunaInit(LIFE, Wd.mantas); const JEL = makeJellies(), ibJel = buf(JEL, BU.VERTEX);
 // caves: rock, dripstone and crystals; guideline, chamber furniture and puzzle pieces in the galleon's vertex format
 await say('Hollowing out the caves…', 0.97, 1500);
-await buildCaves();
+await buildCaves(); critterInit();
 const CDI = meshes.length; meshes.push(meshLathe([[0, 1.5, .9], [.035, 1.44, .9], [.06, 1.1, .95], [.13, .62, 1], [.2, .25, .9], [.36, -.05, .7], [.5, -.3, .5]], 11, 0.5, 5).build(), meshLathe([[.13, -.2, .6], [.13, .72, 1], [.13, .72, 1], [0, .98, 1]], 6, 0, 0).build());
 dressCaves([CDI, 14, 15, CDI + 1]);
 const cavX = new Hard(); buildPuzzles(cavX); const cavXp = cavX.i.length; caveLine(cavX); caveTemple(cavX); reelInit();
@@ -640,13 +640,15 @@ let render = () => {
   }
   if (sea) {
   r.setPipeline(pFish); r.setVertexBuffer(1, ibFish); r.drawIndexed(FISH.ib.length, nFish, FISH.i0, FISH.v0, 0);
-  r.setVertexBuffer(1, ibAn); r.setPipeline(pSwim); let sw4 = false; // sharks to turtles, then the rays (fauna.js keeps this order)
+  r.setVertexBuffer(1, ibAn); r.setPipeline(pSwim); let sw4 = false;
   for (let i = 0; i < nearN; i++) {
     const a = NEARA[i], dx = a.x - cx, dy = a.y - cy, dz = a.z - cz; if (dx * dx + dz * dz > 230 * 230 || !inView(dx, dy, dz, a.len * 1.3)) continue;
-    if (a.k === 4 && !sw4) { sw4 = true; r.setPipeline(pManta); }
-    const m = a.k === 4 ? MANTA : meshes[SWI + a.k]; r.drawIndexed(m.ib.length, 1, m.i0, m.v0, a.o / 12);
+    if ((a.k === 4) !== sw4) { sw4 = !sw4; r.setPipeline(sw4 ? pManta : pSwim); }
+    const m = a.k === 4 ? MANTA : meshes[SWI + a.k - (a.k > 4 ? 1 : 0)]; r.drawIndexed(m.ib.length, 1, m.i0, m.v0, a.o / 12);
   }
+  crittersDraw(r, 0, 3);
   }
+  if (F[CVK] > 0.02) crittersDraw(r, 3, 4);
   // kelp and plants: 9-row blades up close, 5 rows mid-range, a decimated set far away
   if (!BARE && sea) {
   r.setPipeline(pLeaf); r.setVertexBuffer(0, ibBig); drawCells(r, Wd.big.start, Wd.big.lo, Wd.big.hi, 5, false, 18, 0, 24);
@@ -660,6 +662,7 @@ let render = () => {
     if (!sea || slotKey[s] === -1 || !tileVis(s, cx, cy, cz, 150)) continue;
     for (let k = 0; k < RK; k++) { const n = slotNR[s * RK + k], m = meshes[RMESH[k]]; if (n) r.drawIndexed(m.ib.length, n, m.i0, m.v0, (s * RK + k) * RCAP); }
   }
+  if (sea) lairsDraw(r, cx, cy, cz);
   r.setVertexBuffer(0, bOutL);
   for (let s = 0; s < NSLOT; s++) {
     if (!sea || slotKey[s] === -1 || !slotNL[s] || !tileVis(s, cx, cy, cz, 150)) continue;
@@ -855,7 +858,7 @@ function step(dtr) {
     let dk = (-F[CY] - 20) / 22; dk = dk < 0 ? 0 : dk > 1 ? 1 : dk; if (inWreck > dk) dk = inWreck; if (F[CVK] > dk) dk = F[CVK];
     F[TOR] += ((torchOn ? 6.5 * (0.12 + 0.88 * dk) + 7 * clamp((-F[CY] - 60) / 60, 0, 1) * (F[CVK] > 0.5 ? 0.85 : 1) : 0) - F[TOR]) * (1 - exp(-dt * 5));
   }
-  fauna(dt); gameTick(dt);
+  fauna(dt); critters(dt); gameTick(dt);
   if (F[CVK] < 0.985) tilesUpdate(F[CX], F[CZ]);
   render();
   mapTick(dt);
@@ -950,7 +953,7 @@ if (CAP) {
     F[CX] = x; F[CY] = y; F[CZ] = z; F[YAW] = yaw; F[PIT] = pitch; F[TIME] = t; F[TOR] = torch;
     F[ROL] = F[FEX] = F[FEY] = F[SPD] = 0; F[FOV] = 0.6; F[LGX] = x; F[LGY] = y; F[LGZ] = z;
     for (let i = 0; i < 60; i++) tilesUpdate(x, z);
-    F[S2X] = 1e9; caveTick(0.016); airTick(0); if (!window.__still) fauna(0.001);
+    F[S2X] = 1e9; caveTick(0.016); airTick(0); if (!window.__still) fauna(0.001); critters(0.001);
     render();
     const e = device.createCommandEncoder(); e.copyTextureToBuffer({ texture: capT }, { buffer: capB, bytesPerRow: W * 4 }, [W, H]); Q.submit([e.finish()]);
     await capB.mapAsync(GPUMapMode.READ); const u8 = new Uint8Array(capB.getMappedRange()); let s = '';
@@ -969,7 +972,7 @@ if (CAP) {
   window.__vel = (p, yaw, pitch) => { F[YAW] = yaw; F[PIT] = pitch; };
   window.__local = (x, y, z) => shipW(x, y, z); window.__solid = (x, y, z) => { const p = shipW(x, y, z); return bodyD(SHIP, p[0], p[1], p[2]); };
   window.__info = () => ({ life: LIFE.map((a) => Array.from(a.subarray(0, 40))), jel: Array.from(JEL.subarray(0, 8)), mantas: Array.from(Wd.mantas), rel: RELICS.map((r) => [r.p, max(...BODIES.map((b) => bodyD(b, r.p[0], r.p[1] + .35, r.p[2]))), hAt(r.p[0], r.p[2])]), places: PLACES, ship: SHIP.c });
-  window.__cave = () => ({ len: CAVE.len, reach: CAVE.reach, chunks: CAVE.n, tris: CAVE.ni / 3, verts: CAVE.nv, ents: CAVE.ents, mouths: CAVE.mouths, ch: CAVE.ch, edges: CAVE.edges.map((P) => ({ ent: P.ent, P })) }); window.__cd = caveD; window.__great = GREAT; window.__reel = RL; window.__air = AR; window.__gt = (dt) => { menu = false; saveOff = false; caveTick(dt); gameTick(dt); }; window.__use = puzzleUse; window.__rload = reelLoad; window.__gW = gW; window.__nodes = CAVE.nodes; window.__chW = chW; window.__pz = PZ; window.__use = puzzleUse; window.__F = F; window.__got = () => Array.from(RELGOT);
+  window.__cave = () => ({ len: CAVE.len, reach: CAVE.reach, chunks: CAVE.n, tris: CAVE.ni / 3, verts: CAVE.nv, ents: CAVE.ents, mouths: CAVE.mouths, ch: CAVE.ch, edges: CAVE.edges.map((P) => ({ ent: P.ent, P })) }); window.__cd = caveD; window.__great = GREAT; window.__reel = RL; window.__air = AR; window.__crit = CR_; window.__gt = (dt) => { menu = false; saveOff = false; caveTick(dt); gameTick(dt); }; window.__use = puzzleUse; window.__rload = reelLoad; window.__gW = gW; window.__nodes = CAVE.nodes; window.__chW = chW; window.__pz = PZ; window.__use = puzzleUse; window.__F = F; window.__got = () => Array.from(RELGOT);
   window.__fauna = (k) => ANIM.map((a, i) => ({ i, k: a.k, x: a.x, y: a.y, z: a.z, hx: a.hx, hy: a.hy, hz: a.hz, R: a.R, d: a.d, sp: a.sp, yaw: a.yaw, len: a.len, near: a.near, flee: a.flee, look: a.look, cap: a.K.cap, ell: a.K.ell })).filter((a) => k === undefined || a.k === k); window.__solidAt = solidAt; window.__anim = ANIM; window.__ftick = fauna;
   window.__map = mapKey; window.__save = gameSave;
   window.__levels = async (on) => { sound(); for (const k in VOLS) setLevel(k, k === 'all' || on.includes(k) ? 1 : 0); menu = false; F[SPD] = 1; const an = new AnalyserNode(AC, { fftSize: 2048 }); OUT.connect(an); await new Promise((r) => setTimeout(r, 900)); let e = 0, n = 0; const d = new Float32Array(2048); for (let i = 0; i < 30; i++) { if (i === 3) for (const k in VOLS) if (k !== 'all') preview(k); F[BST] = 1; await new Promise((r) => setTimeout(r, 60)); an.getFloatTimeDomainData(d); for (const v of d) { e += v * v; n++; } } OUT.disconnect(an); return sqrt(e / n); };

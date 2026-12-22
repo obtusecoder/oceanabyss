@@ -895,19 +895,37 @@ fn animF(r: vec3f) -> mat3x3f {
   var o: VO;
   let s = i.c.x; let k = i.c.y; let len = i.b.w; let P = i.a.xyz; let F = animF(i.b.xyz); let S = F[0]; let Up = F[1]; let T = F[2];
   let au = sat(i.p.z + .5); let ax = abs(i.p.x);
-  var l = i.p;
+  var l = i.p; var nn = i.n.xyz;
   let ph = i.a.w; let tail = pow(1. - au, 1.7) * i.c.z;
   if (k < .5) { l.x += sin(ph - au * 5.) * (tail * .15 + .012); }                            // sharks sweep the tail side to side
   else if (k < 2.5) {                                                                       // dolphins and whales beat it up and down
     l.y += sin(ph - au * 4.) * (tail * .13 + .008);
     l.y += sin(ph * .5) * max(ax - .11, 0.) * .3 * step(1.5, k);
+  } else if (k > 9.5) { l.x += sin(ph * 3. - au * 5.) * (tail * .2 + .01); }                // cave fish
+  else if (k > 8.5) {                                                                       // crabs: legs step in turn
+    let g1 = ss(.17, .44, ax) * step(l.z, .2); let q = ph + step(0., l.x) * 3.1 + floor((l.z + .3) * 9.) * 2.2; l.y += max(sin(q), 0.) * .09 * g1 * i.c.z; l.x += cos(q) * .05 * g1 * i.c.z; l.y += step(.2, l.z) * sin(ph * .3 + s * 9.) * .012;
+  } else if (k > 7.5) {                                                                     // moray: sways out of its den, head level, mouth working
+    l.x += sin(ph * .8 - au * 5.5) * .035 * ss(.3, .8, au); l.y -= pow(max(au - .52, 0.), 2.) * .85; let jw = step(.4, i.p.z) * step(i.p.y, -.004); l.y -= jw * (i.p.z - .4) * (.25 + .22 * sin(ph * 1.4)); l.y += (1. - jw) * step(.4, i.p.z) * (i.p.z - .4) * .1;
+  } else if (k > 6.5) {                                                                     // octopus: arms trail when it jets, spread over the ground when it sits
+    let sp = i.c.w; let z0 = .02; let sl = max(z0 - l.z, 0.);
+    if (sl > 0.) {
+      let ac = (floor(atan2(l.y, l.x) / .7854) + .5) * .7854; let D = vec2f(cos(ac), sin(ac)); let Q = vec2f(-D.y, D.x); let rr = dot(l.xy, D) - .062; var la = dot(l.xy, Q); let id = ac * 1.7;
+      let wv = sin(sl * 11. - ph * 1.1 + id) * sl * .34 + sin(sl * 19. + id * 3.) * sl * sl * .5; let pul = 1. + .5 * sin(ph * 1.4 - sl * 3.) * sl;
+      let sw = vec3f(l.xy * (1. + sl * .9 * pul) + Q * sin(sl * 8. - ph + id) * sl * .10, l.z);
+      let o1 = .062 + sl * .94; let dn = .105 * ss(0., .13, sl); let si = vec3f(D * (o1 + rr * (1. - ss(0., .12, sl))) + Q * (la + wv), z0 - dn + rr * ss(0., .12, sl) + .03 * max(sin(sl * 9. + id * 5. + ph * .5), 0.) * ss(.1, .3, sl));
+      l = mix(sw, si, sp); let N = vec3f(D * dot(i.n.xy, D), 0.); let nl = Q * dot(i.n.xy, Q); let bend = ss(0., .12, sl) * sp; nn = normalize(mix(i.n.xyz, vec3f(nl - D * i.n.z, dot(i.n.xy, D)), bend));
+    } else { let h = max(l.z - .1, 0.); let br = 1. + .05 * sin(ph * 1.3) * ss(.1, .3, l.z); l = vec3f(l.xy * br, l.z); let q = -1.05 * sp * ss(.02, .16, l.z); let c = cos(q); let s1 = sin(q); let v = l.yz - vec2f(0., .06); l = vec3f(l.x, vec2f(v.x * c + v.y * s1, v.y * c - v.x * s1) + vec2f(0., .06)); nn = vec3f(nn.x, nn.y * c + nn.z * s1, nn.z * c - nn.y * s1); }
+  } else if (k > 5.5) {                                                                     // squid: a ripple runs along the fins, arms sway
+    l.y += sin(ph * 2.2 - l.z * 26.) * .035 * ss(.09, .19, ax) * step(-.05, l.z); let q = max(-.16 - l.z, 0.); l.x += sin(ph * .7 + q * 7.) * q * .16; l.y += cos(ph * .5 + q * 6.) * q * .13;
+  } else if (k > 4.5) {                                                                     // seals: hind flippers sweep, the back bends with them
+    l.x += sin(ph - au * 4.) * (tail * .17 + .008); l.y += sin(ph * .5) * max(ax - .13, 0.) * .35;
   } else {                                                                                  // turtles row with the front flippers
     let f = max(ax - .28, 0.); let fr = step(0., l.z + .05); let q = ph;
     l.y += (sin(q) * 1.1 * fr + sin(q + 2.) * .25 * (1. - fr)) * f; l.z += cos(q) * .45 * f * fr; l.y += sin(q) * -.012;
   }
   l *= len;
   let w = P + S * l.x + Up * l.y + T * l.z;
-  o.cp = g.vp * vec4f(w, 1.); o.wp = w; o.n = S * i.n.x + Up * i.n.y + T * i.n.z; o.op = i.p; o.sd = k + fract(s) * .5;
+  o.cp = g.vp * vec4f(w, 1.); o.wp = w; o.n = S * nn.x + Up * nn.y + T * nn.z; o.op = i.p; o.sd = k + fract(s) * .5;
   o.lt = shadow1(w);
   return o;
 }
@@ -915,6 +933,7 @@ fn spot(p: vec3f, c: vec3f, r: f32) -> f32 { return ss(r, r * .7, distance(vec3f
 @fragment fn fsSwim(i: VO) -> @location(0) vec4f {
   let k = floor(i.sd); let p = i.op; let dist = length(i.wp - g.cam.xyz);
   let a = textureSample(tD, sR, p.zy * 1.7 + i.sd); let b = textureSample(tD, sR, p.zx * vec2f(5., 5.) + i.sd * 3.); let ca = caus(i.wp, dist); let cell = textureSample(tD, sR, p.xz * 9.).b;
+  let r1 = textureSample(tD, sR, select(p.zx * 3.2 + p.y, vec2f(p.z * 2.6, p.y * 3. + abs(p.x) * 2.), k > 7.5) + i.sd).b;
   let n = normalize(i.n + (vec3f(b.r, b.g, b.r) - .5) * select(.12, .35, k > 1.5)); let L = g.sun.xyz; let V = normalize(g.cam.xyz - i.wp);
   let z = zone(i.wp); let vv = vol(i.wp); let m = (a.a - .5) * .05;
   var alb: vec3f; var gl = .35; var pw = 40.; var eye = 0.;
@@ -935,6 +954,23 @@ fn spot(p: vec3f, c: vec3f, r: f32) -> f32 { return ss(r, r * .7, distance(vec3f
     alb *= 1. - .6 * bel * ss(.0, .4, sin(p.x * 330.)) * step(-.02, p.z) * step(abs(p.x), .11);
     alb = mix(alb, vec3f(.42, .41, .36), ss(.70, .78, b.a) * ss(.2, .34, p.z) * .8);
     eye = spot(p, vec3f(.103, -.03, .30), .006); gl = .3;
+  } else if (k > 9.5) {                              // blind cave fish: pale, a flush of pink through the skin, no eyes
+    alb = mix(vec3f(.40, .29, .265), vec3f(.44, .38, .345), ss(-.1, .06, p.y + m)) * (.85 + .3 * b.b); alb = mix(alb, vec3f(.45, .17, .15), ss(.06, .0, abs(p.z - .26)) * ss(.09, .02, abs(p.y + .02)) * .55); gl = .7; pw = 50.;
+  } else if (k > 8.5) {                              // shore crab: olive to brick shell, pale beneath, dark claw tips
+    let u = fract(i.sd) * 2.; alb = mix(mix(vec3f(.24, .22, .09), vec3f(.55, .17, .07), u), vec3f(.46, .36, .19), ss(.45, .75, cell) * .7); alb = mix(vec3f(.52, .44, .32), alb, ss(-.05, .02, p.y)); alb = mix(alb, vec3f(.05, .03, .03), ss(.38, .43, p.z)); alb *= .7 + .6 * b.b;
+    eye = spot(p, vec3f(.055, .086, .17), .016); gl = .45;
+  } else if (k > 7.5) {                              // moray: ochre skin with dark reticulation, or a plain brown one
+    let u = step(.25, fract(i.sd)); alb = mix(vec3f(.30, .22, .09), mix(vec3f(.07, .05, .025), vec3f(.78, .62, .28), ss(.42, .55, r1)), u) * (.8 + .4 * b.b);
+    alb = mix(alb, vec3f(.30, .10, .09), step(.41, p.z) * ss(.012, .0, abs(p.y + .013)) * .8); eye = spot(p, vec3f(.028, .021, .446), .0085); gl = .6; pw = 50.;
+  } else if (k > 6.5) {                              // octopus: mottled like the rock it sits on; flushes brick red when it bolts
+    let u = fract(i.sd) * 2.; let cam = mix(vec3f(.24, .17, .10), vec3f(.68, .56, .38), ss(.35, .68, a.a * .6 + cell * .4)); let red = mix(vec3f(.30, .055, .03), vec3f(.55, .20, .11), cell); alb = mix(cam, red, u);
+    let sk = step(p.z, -.02) * ss(.045, .02, length(p.xy)); alb = mix(alb, vec3f(.62, .50, .42), sk); eye = spot(p, vec3f(.080, .068, .112), .013); gl = .3;
+  } else if (k > 5.5) {                              // reef squid: clear pearl skin peppered with brown spots, a sheen over the eyes
+    let sp1 = ss(.50, .72, cell); alb = mix(vec3f(.62, .56, .52), vec3f(.36, .17, .11), sp1 * ss(-.05, .05, p.y + .02) * .85); alb = mix(alb, vec3f(.35, .62, .58), ss(.045, .0, abs(p.z + .115)) * ss(.02, .06, p.y) * .7);
+    eye = spot(p, vec3f(.080, .004, -.115), .019); gl = 1.; pw = 70.;
+  } else if (k > 4.5) {                              // harbour seal: grey with dark rosettes, pale belly
+    alb = mix(vec3f(.42, .40, .36), vec3f(.20, .195, .185) * (.8 + .4 * b.b), ss(-.09, .05, p.y + m)); alb = mix(alb, vec3f(.055, .05, .048), ss(.56, .72, r1) * ss(-.08, .02, p.y) * .8);
+    alb = mix(alb, vec3f(.03), ss(.012, .006, distance(vec3f(abs(p.x), p.yz), vec3f(.012, .027, .512)))); eye = spot(p, vec3f(.042, .051, .455), .0165); gl = .5; pw = 30.;
   } else {                                           // green turtle: scutes with pale seams, scaled skin
     let c = vec2f(abs(p.x), p.z + .03); let sh = ss(.002, .02, p.y) * ss(1.02, .97, length(c / vec2f(.305, .385)));
     let row = select(1., 0., c.x < .095); let g2 = vec2f((c.x - .095 * row) / mix(.095, .2, row), c.y * mix(6.5, 5.8, row) + .5 * row);
@@ -1050,16 +1086,16 @@ fn quad(i: u32) -> vec2f { return vec2f(f32(i & 1u), f32(i >> 1u)) * 2. - 1.; }
   var o: VO; let q = quad(vi); let t = g.cam.w - a.w;
   if (t < 0. || t > 5.) { o.cp = vec4f(0., 0., 2., 1.); return o; }
   let k = (1. - exp(-t * 1.6)) / 1.6; let p = a.xyz + b.xyz * k - vec3f(0., .03 * t, 0.);
-  let sz = b.w * (.35 + 1.5 * (1. - exp(-t * .9)));
+  let sz = abs(b.w) * (.35 + 1.5 * (1. - exp(-t * .9)));
   let w = p + (g.right.xyz * q.x + g.up.xyz * q.y) * sz;
   o.cp = g.vp * vec4f(w, 1.); o.uv = q; o.wp = p;
-  o.pr = vec4f(fract(a.w * 37.3), ss(5., 1., t) * ss(0., .15, t) * ss(.4, 1.6, distance(p, g.cam.xyz)), shadow1(p + vec3f(0., .4, 0.)), 0.);
+  o.pr = vec4f(fract(a.w * 37.3), ss(5., 1., t) * ss(0., .15, t) * ss(.4, 1.6, distance(p, g.cam.xyz)), shadow1(p + vec3f(0., .4, 0.)), step(b.w, 0.));
   return o;
 }
 @fragment fn fsSilt(i: VO) -> @location(0) vec4f {
   let n = textureSample(tD, sR, i.uv * .16 + i.pr.x * 7.).a; let r = length(i.uv);
-  let al = ss(1., .15, r + (n - .5) * .7) * i.pr.y * .34; let z = zone(i.wp); let u = vec3f(0., 1., 0.);
-  let c = vec3f(.40, .37, .30) * (sunE(i.wp.y, z) * i.pr.z * .55 + amb(i.wp, u, 1., z) * .8 + torch(i.wp, normalize(g.cam.xyz - i.wp)) * .7);
+  let al = ss(1., .15, r + (n - .5) * .7) * i.pr.y * mix(.34, .8, i.pr.w); let z = zone(i.wp); let u = vec3f(0., 1., 0.);
+  let c = mix(vec3f(.40, .37, .30), vec3f(.035, .022, .02), i.pr.w) * (sunE(i.wp.y, z) * i.pr.z * .55 + amb(i.wp, u, 1., z) * .8 + torch(i.wp, normalize(g.cam.xyz - i.wp)) * .7);
   return vec4f(ok3(fog(c, i.wp, z)) * al, al);
 }
 // glow-worms: a point of light and its thread (a = position + size, b = seed, thread length)
