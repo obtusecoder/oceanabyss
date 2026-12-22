@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
   await page.addInitScript(() => { window.__memo = async (name, key, f) => { let h = 2166136261; for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619); const u = `/.cache/${name}-${(h >>> 0).toString(36)}`, r = await fetch(u); if (r.ok) { const b = await r.arrayBuffer(); return name === 'dens' || name === 'height' ? new Float32Array(b) : new Uint8Array(b); } const a = await f(); await fetch(u, { method: 'PUT', body: a }); return a; }; });
   const t0 = Date.now(), at = () => ((Date.now() - t0) / 1000).toFixed(0) + ' s';
   await page.goto(`http://localhost:8124/${process.argv[2]}?quick`);
-  await page.waitForFunction(() => /^(m|l e)$/.test(document.body.className), null, { timeout: 400000, polling: 500 });
+  await page.waitForFunction(() => /^(m|m f|l e)$/.test(document.body.className), null, { timeout: 400000, polling: 500 });
   log(at(), await page.evaluate(() => [document.body.className, document.getElementById('s').textContent].join(' | ')));
   await page.evaluate(() => document.getElementById('d').click()); await page.keyboard.press('KeyH'); await page.keyboard.down('KeyW');
   await page.waitForTimeout(+process.env.SECS * 1000 || 25000); await page.keyboard.up('KeyW');

@@ -7,7 +7,7 @@
 <meta name=theme-color content=#03131c>
 <style>
 /* The class on <body> is the state of the page:
-   l = loading, m = menu, g = in the scene (g p while the mouse is captured), l e = failed to start */
+   l = loading, m = menu (m f = the front page, before a dive), g = in the scene (g p while the mouse is captured), l e = failed to start */
 html { background: #03131c; }
 body {
   position: fixed; top: 0; left: 0; width: 100%; height: 100%; margin: 0; overflow: hidden;
@@ -20,96 +20,74 @@ body {
   body { width: 100dvh; height: 100dvw; transform-origin: 0 0; transform: rotate(90deg) translateY(-100%); }
 }
 
-/* the scene: blurred and dimmed behind the menu, comes into focus when you dive */
-#c {
-  position: absolute; width: 100%; height: 100%; touch-action: none; cursor: crosshair;
-  transition: filter 1s, transform 1s, opacity 2s;
-}
-body:not(.g) #c { filter: blur(1vmax) brightness(.5); transform: scale(1.06); }
+/* the scene: stays in view behind the front page, dimmed when a dive is paused */
+#c { position: absolute; width: 100%; height: 100%; touch-action: none; cursor: crosshair; transition: filter .6s, opacity 2s; }
+.m:not(.f) #c { filter: brightness(.55) saturate(.8); }
 .l #c { opacity: 0; }
 
-/* menu: the loading bar and the buttons share one grid cell, so nothing jumps when they swap */
+/* menu: type down the left edge, one hairline marks the line you are on, settings open on the right */
 #m {
-  position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: min(2.2em, 6vmin);
-  padding: 1em 1em 4.5em; text-align: center; background: radial-gradient(#03131c00 30%, #03131ccc);
-  transition: opacity .5s, visibility .5s;
+  --x: max(6.9vw, env(safe-area-inset-left, 0px) + 2em); position: absolute; inset: 0; color: #f2fbfc;
+  background: linear-gradient(90deg, #021b27e6, #021b2799 26%, #021b2700 56%);
+  font: 400 clamp(13px, .55vw + .95vh, 34px)/1.4 Inter, "Segoe UI", system-ui, sans-serif; transition: opacity .4s, visibility .4s;
 }
+.m:not(.f) #m { background: linear-gradient(90deg, #021b27e6, #021b2799 26%, #021b2700 56%), linear-gradient(270deg, #021b27b3, #021b2700 60%); }
+.m #m:has(#pn > :not([hidden])) { background: linear-gradient(90deg, #021b27e6, #021b2799 26%, #021b2700 56%), linear-gradient(270deg, #021b27d9, #021b27a6 38%, #021b2700 66%); }
 .g #m, .m #l, .l #g { opacity: 0; visibility: hidden; }
-h1 {
-  margin: 0; font: 900 4.4em/1 system-ui, sans-serif; letter-spacing: .05em; text-transform: uppercase;
-  color: #0000; background: linear-gradient(#fff 25%, #7ff3ff 60%, #14a9c4);
-  -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 .06em .2em #000c);
-}
+#a { position: absolute; left: var(--x); top: 0; bottom: 0; width: 30em; max-width: 46vw; display: flex; flex-direction: column; justify-content: center; }
+h1 { margin: 0 0 .62em; font-size: min(5em, 17vh); font-weight: 200; line-height: .98; letter-spacing: -.035em; text-wrap: balance; }
+.m:not(.f) h1 { margin-bottom: .9em; font-size: min(2.8em, 11vh); }
 p { margin: 0; }
-#a { display: grid; width: 27em; max-width: 100%; }
-#a > * { grid-area: 1/1; transition: opacity .8s, visibility .8s; }
-#s, #w, #q, #k, #h, #tb { font-size: .8em; letter-spacing: .12em; text-transform: uppercase; }
-#w { margin-top: 1.2em; color: #7ff3ff; text-wrap: balance; }
+#b0 { display: grid; }
+#b0 > * { grid-area: 1/1; transition: opacity .6s, visibility .6s; }
 
-/* loading bar */
-#p {
-  height: .5em; margin: .4em 0 1em; overflow: hidden; border-radius: 1em; background: #03131c;
-  box-shadow: 0 0 0 2px #7ff3ff80, 0 0 1.5em #14a9c4;
-}
-#b {
-  display: block; height: 100%; background: linear-gradient(90deg, #14a9c4, #9ff6ff);
-  transform: scaleX(0); transform-origin: 0; will-change: transform;
-}
+/* loading: the hairline fills from the edge of the screen */
+#p { position: relative; height: 2px; margin: .9em 0 1em calc(-1*var(--x)); background: #ffffff26; }
+#b { display: block; height: 100%; background: #ffd36b; transform: scaleX(0); transform-origin: 0; will-change: transform; }
 .e #p { visibility: hidden; }
-.e #s { font-size: 1.1em; letter-spacing: 0; text-transform: none; }
+#s { opacity: .8; }
+#w { margin-top: .8em; opacity: .7; text-wrap: balance; }
 
-/* buttons */
-button, a {
-  display: flex; align-items: center; justify-content: center; gap: .6em; padding: .8em 1.4em; border: 0;
-  border-radius: .5em; background: #fff; box-shadow: inset 0 -.2em #0003, 0 .3em 1em #0009;
-  font: 800 1em/1.2 system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; text-decoration: none;
-  color: #03222d; cursor: pointer; transition: transform .12s, filter .12s;
-}
-button:hover, a:hover { transform: translateY(-.12em); filter: brightness(1.15); }
-button:active, a:active { transform: translateY(.1em); filter: brightness(.9); }
-:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
-#g { display: grid; gap: min(1.2em, 3.5vmin); }
-#d {
-  padding: .9em; background: linear-gradient(#9ff6ff, #19c3d6); font-size: 1.3em;
-  box-shadow: inset 0 -.2em #0003, 0 0 2em #19c3d6b3;
-}
+button { border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid #ffd36b; outline-offset: 4px; }
+#g { display: flex; flex-direction: column; align-items: flex-start; }
+#g > button { position: relative; padding: 0 1em 0 0; font-size: min(1.5em, 5.4vh); font-weight: 300; line-height: 2; opacity: .72; text-align: left; transition: opacity .15s; outline: none; }
+#g > button:before { content: ""; position: absolute; right: calc(100% + 1.1em); top: 50%; width: 100vw; height: 2px; margin-top: -1px; background: #ffd36b; transform: scaleX(0); transform-origin: 100%; transition: transform .2s; }
+#g > .cur, #g > .on { opacity: 1; font-weight: 500; }
+#g > .cur:before { transform: none; }
+.f .pz, .m:not(.f) .fr, #g > [hidden] { display: none; }
 
-/* GitHub and Ko-fi: always at the bottom of the menu, in their own colours */
-#f { position: absolute; left: 0; right: 0; bottom: 1.5em; display: flex; justify-content: center; gap: 1em; font-size: .8em; }
-a + a { background: #ff5e5b; color: #fff; }
-svg { width: 1.5em; height: 1.5em; fill: currentColor; }
+/* bottom line: what has been found, and where the game came from */
+#fo { position: absolute; left: var(--x); right: max(6.2vw, 2em); bottom: 5.9vh; display: flex; justify-content: space-between; gap: 2em; font-size: .92em; }
+#fo span { opacity: .75; }
+#f { display: flex; gap: 1.6em; }
+.l #f, .l #ft { visibility: hidden; }
+a { color: inherit; opacity: .6; text-decoration: none; }
+a:hover, a:focus-visible { opacity: 1; text-decoration: underline; text-underline-offset: .25em; }
 
-/* dark plates under the dive button: detail level, list of controls, touch hint */
-#q, #k, #h, #tb { padding: 1em 1.6em; border-radius: .7em; background: #03131cb3; }
-
-/* detail level: three buttons in a row, the current one lit */
-#q, #tb { display: flex; align-items: center; gap: .4em; padding: .4em; }
-#q span { flex: 1; color: #7ff3ff; }
-#q button, #tb button { flex: 1.2; padding: .7em 0; background: none; box-shadow: none; color: #e8fbff; }
-#q button:hover, #tb button:hover { background: #7ff3ff33; }
-#q .on, #tb .on { background: linear-gradient(#9ff6ff, #19c3d6); box-shadow: inset 0 -.2em #0003; color: #03222d; pointer-events: none; }
-
-/* list of controls: two groups, key caps right-aligned against their labels */
-#k { display: flex; justify-content: center; gap: 1.4em; text-align: left; }
-#k p { display: grid; grid-template-columns: auto auto; align-content: start; align-items: center; gap: .55em .9em; }
-#k p + p { padding-left: 1.4em; border-left: 2px solid #7ff3ff40; }
-#k i { display: flex; justify-self: end; align-items: center; gap: .25em; font-style: normal; }
-#k b {
-  min-width: 1.1em; padding: .2em .5em; border-radius: .35em; background: #e8fbff;
-  box-shadow: inset 0 -.15em #0004; color: #03222d; text-align: center;
-}
+/* settings, sound, controls */
+#pn { position: absolute; right: max(6.2vw, 2em); top: 0; bottom: 0; width: min(33em, 44vw); display: flex; flex-direction: column; justify-content: safe center; gap: 1.6em; overflow: auto; scrollbar-width: none; font-size: 1.06em; }
+.l #pn, .g #pn, #pn [hidden] { display: none; }
+#op, #au { display: grid; grid-template-columns: 11.5em 1fr 3em; align-items: center; gap: min(1.25em, 3vh) 0; }
+#pn output { text-align: right; font-variant-numeric: tabular-nums; }
+#q, #au p { display: flex; gap: 1.6em; grid-column: 2 / 4; }
+#q button, #au button { opacity: .65; padding: .2em 0; border-bottom: 2px solid #0000; }
+#q button:hover, #au button:hover { opacity: 1; }
+#q .on { opacity: 1; border-color: #ffd36b; pointer-events: none; }
+input[type=range] { font: inherit; -webkit-appearance: none; appearance: none; width: 100%; height: 1.8em; margin: 0; background: linear-gradient(#fff, #fff) 0 50% / var(--v, 50%) 2px no-repeat, linear-gradient(#ffffff40, #ffffff40) 0 50% / 100% 2px no-repeat; cursor: pointer; }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 1em; height: 1em; border-radius: 50%; background: #fff; }
+input[type=range]::-moz-range-thumb { width: 1em; height: 1em; border: 0; border-radius: 50%; background: #fff; }
+#k { display: grid; grid-template-columns: auto auto; justify-content: end; gap: min(.75em, 1.8vh) 2em; }
+#k b { font-weight: 500; }
+#k span { opacity: .8; }
 #h { display: none; }
-@media (pointer: coarse), (max-height: 30em) {
-  #k, #tb button:first-child { display: none; }
-}
-@media (pointer: coarse) {
-  #h { display: block; }
-}
+@media (pointer: coarse) { #k { display: none; } #h:not([hidden]) { display: block; } }
+@media (max-height: 30em) { #g > button { line-height: 1.75; } h1 { margin-bottom: .35em; } .m:not(.f) h1 { display: none; } #fo { bottom: 3vh; } #f { display: none; } .f #f { display: flex; } }
 
 /* in the scene: a small menu button (hidden while the mouse is captured, Esc does the same) and the stats line */
 #o {
-  position: absolute; top: .6em; right: .6em; display: none; padding: .3em .6em; background: #03222dd9;
-  box-shadow: inset 0 0 0 2px #7ff3ff, 0 .3em 1em #0009; font-size: 1.3em; color: #e8fbff; opacity: .8;
+  position: absolute; top: .6em; right: .6em; display: none; padding: .3em .6em; border-radius: .4em; background: #021b2799;
+  font-size: 1.3em; color: #f2fbfc; opacity: .8;
 }
 .g #o { display: flex; }
 .p #o { display: none; }
@@ -160,17 +138,6 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
 #pr { position: absolute; top: 58%; left: 0; right: 0; text-align: center; font-weight: 600; opacity: 0; transition: opacity .15s; }
 #pr.on { opacity: 1; }
 #pr b { display: inline-block; min-width: 1.3em; margin-right: .5em; padding: .15em .4em; border-radius: .3em; background: #e8fbff; color: #03222d; text-shadow: none; }
-/* menu: options */
-#op, #au { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .5em 1.2em; padding: .8em 1.6em; border-radius: .7em; background: #03131cb3; font-size: .8em; text-align: left; }
-#au { grid-template-columns: auto 1fr 2.4em; }
-#au output { text-align: right; font-variant-numeric: tabular-nums; opacity: .8; }
-#au p { display: flex; gap: .6em; grid-column: 2 / 4; }
-#au button { padding: .4em 1em; background: #7ff3ff22; box-shadow: none; color: #e8fbff; font-size: .9em; }
-#op[hidden], #au[hidden], #k[hidden] { display: none; }
-#op input, #au input { width: 100%; accent-color: #19c3d6; }
-#nw { padding: .55em 1em; background: none; box-shadow: inset 0 0 0 2px #7ff3ff66; color: #e8fbff; font-size: .8em; }
-#nw[hidden] { display: none; }
-
 </style>
 </head>
 <body class=l>
@@ -178,53 +145,55 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
 <div id=hd><canvas id=cp></canvas><div id=dw><b id=dp>0</b><span>m deep</span></div><div id=pg></div><div id=ln></div><div id=ts></div><div id=ht></div><div id=pr></div></div>
 <div id=mp hidden><canvas id=mc width=1024 height=1024></canvas><div id=ml></div><div id=mk><svg viewBox="0 0 24 24"><path d="M2 1l7 20 3.2-8.2L20.5 10z"/></svg><span id=mq></span></div></div>
 <div id=m>
-  <h1>Ocean Abyss</h1>
   <div id=a>
-    <div id=l><div id=p><i id=b></i></div><p id=s>Diving…</p><p id=w hidden>Use Google Chrome for optimal experience</p></div>
-    <div id=g>
-      <button id=d>Dive in</button>
-      <button id=nw hidden>Start a new dive</button>
-      <p id=q><span>Detail</span><button>Low</button><button>Medium</button><button>High</button></p>
-      <p id=tb><button data-p=k class=on>Controls</button><button data-p=op>View</button><button data-p=au>Sound</button></p>
-      <div id=op hidden>
-        <label for=op-look>Mouse speed</label><input id=op-look type=range min=.3 max=2 step=.05>
-        <label for=op-fov>Field of view</label><input id=op-fov type=range min=.8 max=1.4 step=.02>
-        <label for=op-fx>Camera motion</label><input id=op-fx type=range min=0 max=1 step=.05>
+    <h1 id=h1>Ocean<br>Abyss</h1>
+    <div id=b0>
+      <div id=l><div id=p><i id=b></i></div><p id=s>Diving…</p><p id=w hidden>Use Google Chrome for optimal experience</p></div>
+      <div id=g>
+        <button id=d>Dive in</button>
+        <button id=nw class=fr hidden>New dive</button>
+        <button id=mm class=pz>Map</button>
+        <button class=fr data-p="op au">Settings</button>
+        <button class=pz data-p=op>View</button>
+        <button class=pz data-p=au>Sound</button>
+        <button data-p="k h">Controls</button>
+        <button id=lv class=pz>Leave dive</button>
       </div>
-      <div id=au hidden>
-        <label for=vo-all>Master</label><input id=vo-all type=range min=0 max=1.5 step=.05><output id=vn-all></output>
-        <label for=vo-sea>Ocean and caves</label><input id=vo-sea type=range min=0 max=1.5 step=.05><output id=vn-sea></output>
-        <label for=vo-life>Wildlife</label><input id=vo-life type=range min=0 max=1.5 step=.05><output id=vn-life></output>
-        <label for=vo-diver>Breath, scooter, steps</label><input id=vo-diver type=range min=0 max=1.5 step=.05><output id=vn-diver></output>
-        <label for=vo-fx>Effects and puzzles</label><input id=vo-fx type=range min=0 max=1.5 step=.05><output id=vn-fx></output>
-        <label for=vo-music>Music</label><input id=vo-music type=range min=0 max=1.5 step=.05><output id=vn-music></output>
-        <span>Sound</span><p><button id=mu>On</button><button id=vr>Reset levels</button></p>
-      </div>
-      <div id=k>
-        <p>
-          <i><b>W</b><b>A</b><b>S</b><b>D</b></i>Swim
-          <i><b>Q</b><b>E</b></i>Down / up
-          <i><b>Shift</b></i>Scooter
-          <i><b>Space</b></i>Jump (in air)
-          <i><b>R</b></i>Use (in air)
-          <i><b>1</b>–<b>6</b></i>Viewpoints
-        </p>
-        <p>
-          <i><b>F</b></i>Torch
-          <i><b>M</b></i>Map
-          <i><b>Esc</b></i>Menu / close
-          <i><b>U</b></i>Mute
-          <i><b>H</b></i>Stats
-          <i><b>B</b></i>Benchmark
-        </p>
-      </div>
-      <p id=h>Hold to swim forward · slide to steer · second finger to go faster</p>
     </div>
   </div>
-  <p id=f>
-    <a href=https://github.com/Noniv/abyssal-garden target=_blank><svg viewBox="0 0 16 16"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>Based on Abyssal Garden</a>
-    <a href=https://ko-fi.com/noniv target=_blank><svg viewBox="0 0 24 24"><path fill-rule=evenodd d="M2 5h16.5a4.5 4.5 0 0 1 0 9H17a6 6 0 0 1-6 5H8a6 6 0 0 1-6-6zM17 8v3h1.5a1.5 1.5 0 0 0 0-3zM9.5 15.5 5.9 12a2.2 2.2 0 0 1 3.6-2.5 2.2 2.2 0 0 1 3.6 2.5z"/></svg>Support</a>
-  </p>
+  <div id=pn>
+    <div id=op hidden>
+      <label for=op-look>Mouse speed</label><input id=op-look type=range min=.3 max=2 step=.05><output id=on-look></output>
+      <label for=op-fov>Field of view</label><input id=op-fov type=range min=.8 max=1.4 step=.02><output id=on-fov></output>
+      <label for=op-fx>Camera motion</label><input id=op-fx type=range min=0 max=1 step=.05><output id=on-fx></output>
+      <span>Detail</span><p id=q><button>Low</button><button>Medium</button><button>High</button></p>
+    </div>
+    <div id=au hidden>
+      <label for=vo-all>Master</label><input id=vo-all type=range min=0 max=1.5 step=.05><output id=vn-all></output>
+      <label for=vo-sea>Ocean and caves</label><input id=vo-sea type=range min=0 max=1.5 step=.05><output id=vn-sea></output>
+      <label for=vo-life>Wildlife</label><input id=vo-life type=range min=0 max=1.5 step=.05><output id=vn-life></output>
+      <label for=vo-diver>Breath and scooter</label><input id=vo-diver type=range min=0 max=1.5 step=.05><output id=vn-diver></output>
+      <label for=vo-fx>Effects</label><input id=vo-fx type=range min=0 max=1.5 step=.05><output id=vn-fx></output>
+      <label for=vo-music>Music</label><input id=vo-music type=range min=0 max=1.5 step=.05><output id=vn-music></output>
+      <span>Sound</span><p><button id=mu>On</button><button id=vr>Reset levels</button></p>
+    </div>
+    <div id=k hidden>
+      <b>W A S D</b><span>Swim</span>
+      <b>E or Space, Q</b><span>Up, down</span>
+      <b>Shift</b><span>Scooter. Race up to leap out of the water</span>
+      <b>F</b><span>Torch</span>
+      <b>M</b><span>Map. Right-click sets a waypoint</span>
+      <b>R</b><span>Clip on your line, use things in the air chambers</span>
+      <b>Space</b><span>Jump, in the air chambers</span>
+      <b>1 to 6</b><span>Viewpoints</span>
+      <b>Esc</b><span>Menu, or close the map</span>
+      <b>U</b><span>Mute</span>
+      <b>H</b><span>Stats</span>
+      <b>B</b><span>Benchmark</span>
+    </div>
+    <p id=h hidden>Hold to swim forward, slide to steer, second finger to go faster</p>
+  </div>
+  <div id=fo><span id=ft></span><p id=f><a href=https://github.com/Noniv/abyssal-garden target=_blank>Based on Abyssal Garden</a><a href=https://ko-fi.com/noniv target=_blank>Support its author</a></p></div>
 </div>
 <button id=o aria-label=Menu>≡</button>
 <pre id=i></pre>

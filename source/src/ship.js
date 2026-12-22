@@ -50,6 +50,7 @@ const shipL = (x, y, z, o) => {
   return o;
 };
 const shipW = (x, y, z) => bodyW(SHIP, x, y, z);
+const bowView = () => [shipW(41, 1, 14), shipW(20, 2, 0)]; // the front page: from, towards
 // hull shape (same as the WGSL below): stem line, transom line, half beam at station x and height y, rail line
 const sxb = (y) => 23.4 + 5.2 * pow(clamp((y + 7.4) / 11, 0, 1), 0.6);
 const strn = (y) => -28 - 0.13 * max(y, 0);

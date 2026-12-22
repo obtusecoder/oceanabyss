@@ -851,7 +851,7 @@ function step(dtr) {
     const dyw = l2x * kq, dpt = l2y * kq; l2x -= dyw; l2y -= dpt;
     const yaw = F[YAW] + dyw; let pitch = F[PIT] - dpt; pitch = pitch < -1.55 ? -1.55 : pitch > 1.55 ? 1.55 : pitch;
     F[YAW] = yaw; F[PIT] = pitch; if (F[AIR] && abs(dpt) > 0.003) AR.auto = 0; caveTick(dt);
-    swim(dt, dyw, tId >= 0 ? 0.7 : kf - kb, kr - kl, ku - kd, ks || tN > 1 ? 1 : 0); airTick(dt);
+    if (front) frontPose(dt); else swim(dt, dyw, tId >= 0 ? 0.7 : kf - kb, kr - kl, ku - kd, ks || tN > 1 ? 1 : 0); airTick(dt);
     // torch: brighter the deeper it gets and inside the wreck, faint in the sunlit shallows
     shipL(F[CX], F[CY], F[CZ], _sl);
     inWreck = F[CVK] > 0.5 ? 0 : shullOuter(_sl[0], _sl[1], _sl[2]) < 0 && _sl[1] < stopY(_sl[0]) - 0.3 ? 1 : 0;
@@ -918,22 +918,49 @@ const touch = (e) => {
 for (const n of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) canvas.addEventListener(n, touch, { passive: false });
 
 // ---------------------------------------------------------------- menu
-// The scene keeps rendering (blurred by CSS) behind the menu. Esc, losing the mouse or the corner button open it.
-let menu = true;
-const bDive = $('d');
+// Two pages in one: the front page, with the galleon in view, and the pause page over wherever the diver is. The scene keeps
+// rendering behind both. Esc, losing the mouse or the corner button open the pause page.
+let menu = true, front = 0; // front: seconds spent on the front page
+const HOME = new Float64Array(6), bDive = $('d'), ITEMS = [...$('g').children], seen = (b) => !b.hidden && !b.classList.contains(front ? 'pz' : 'fr');
+const mark = (b) => { for (const x of ITEMS) x.classList.toggle('cur', x === b); };
+const panel = (b) => { const on = b && !b.classList.contains('on'); for (const x of ITEMS) x.classList.toggle('on', on && x === b); const P = on ? b.dataset.p.split(' ') : []; for (const k of ['op', 'au', 'k', 'h']) $(k).hidden = !P.includes(k); };
+for (const b of ITEMS) { b.onmouseenter = b.onfocus = () => mark(b); if (b.dataset.p) b.onclick = () => panel(b); }
+$('g').onmouseleave = () => mark(ITEMS.find((b) => b.classList.contains('on')) || bDive);
+addEventListener('keydown', (e) => { // arrows walk the list
+  const k = e.code === 'ArrowDown' ? 1 : e.code === 'ArrowUp' ? -1 : 0; if (!menu || !k || /^(op|vo)-/.test(document.activeElement.id)) return;
+  const L = ITEMS.filter(seen), i = L.findIndex((b) => b.classList.contains('cur')); e.preventDefault(); L[(i + k + L.length) % L.length].focus();
+});
+const whereAmI = () => {
+  const y = F[CY], d = max(0, round(-y)); let n = null, m = 260; for (const p of PLACES) { const h = hypot(p[1] - F[CX], p[2] - F[CZ]) + (p[4] === undefined ? 0 : abs(p[4] - y)); if (h < m) { m = h; n = p[0].replace(/^The /, ''); } }
+  return [y > -1.5 ? 'At the surface,' : `${d} m down,`, n ? `near the ${n}` : F[CVK] > 0.5 ? 'deep in the caves' : 'in open water'];
+};
+const words = () => {
+  const T = front ? ['Ocean', 'Abyss'] : whereAmI(); $('h1').replaceChildren(T[0], document.createElement('br'), T[1]); bDive.textContent = !front ? 'Resume' : foundN || nRel ? 'Continue dive' : 'Dive in'; $('nw').hidden = !(foundN || nRel);
+  $('ft').textContent = !front ? (mob ? '' : 'Esc to go back to the water') : foundN || nRel ? `${foundN} of ${PLACES.length} places found, ${nRel} of ${NREL} relics` : '';
+};
+// off the galleon's bow, rocking a little
+const BOWV = bowView();
+const frontPose = (dt) => {
+  front += dt; const [a, b] = BOWV, dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2]; F[CX] = a[0]; F[CY] = a[1] + 0.12 * sin(front * 0.4); F[CZ] = a[2]; F[YAW] = atan2(dx, -dz) + 0.012 * sin(front * 0.13); F[PIT] = atan2(dy, hypot(dx, dz)) + 0.006 * sin(front * 0.21);
+  F[VX] = F[VY] = F[VZ] = F[SPD] = F[FEX] = F[FEY] = 0; F[ROL] = 0.008 * sin(front * 0.3); F[FOV] = 0.6 * fovK; F[LGX] = F[CX]; F[LGY] = F[CY]; F[LGZ] = F[CZ];
+};
+const jump = () => { F[S2X] = 1e9; F[VX] = F[VY] = F[VZ] = 0; F[LGX] = F[CX]; F[LGY] = F[CY]; F[LGZ] = F[CZ]; cmpYaw = 1e9; };
+const toFront = () => { HOME[0] = F[CX]; HOME[1] = min(F[CY], -1); HOME[2] = F[CZ]; HOME[3] = F[YAW]; HOME[4] = F[PIT]; F[AIR] = 0; front = 1e-3; frontPose(0); jump(); };
 const ui = (m) => {
   if (dead) return;
-  menu = m; body.className = m ? 'm' : document.pointerLockElement ? 'g p' : 'g';
+  menu = m; body.className = m ? (front ? 'm f' : 'm') : document.pointerLockElement ? 'g p' : 'g';
   // focus the dive button so Enter works (delayed: it can't take focus while still hidden)
-  if (m) { release(); setTimeout(() => menu && bDive.focus(), 100); } else document.activeElement.blur();
+  if (m) { panel(null); words(); mark(bDive); release(); setTimeout(() => menu && bDive.focus(), 100); } else document.activeElement.blur();
 };
 const go = () => {
-  sound(); ui(false); bDive.textContent = 'Resume'; dived = wantLock = true; hints();
+  if (front) { front = 0; F[CX] = HOME[0]; F[CY] = HOME[1]; F[CZ] = HOME[2]; F[YAW] = HOME[3]; F[PIT] = HOME[4]; jump(); }
+  sound(); ui(false); dived = wantLock = true; hints();
   // phones: go fullscreen and ask for landscape; where that is refused the CSS rotation still applies
   if (mob) document.documentElement.requestFullscreen?.()?.then(() => screen.orientation.lock('landscape')).catch(() => 0);
   if (!mob) capture();
 };
-bDive.onclick = go; $('o').onclick = () => ui(true);
+bDive.onclick = go; $('o').onclick = () => ui(true); $('mm').onclick = () => { go(); if (!mapOn) mapKey(); };
+$('lv').onclick = () => { if (!CAP) gameSave(); if (mapOn) mapKey(); dived = false; toFront(); ui(true); };
 // detail buttons: the current level is lit, the others reload the page with theirs
 $('q').querySelectorAll('button').forEach((b, i) => { if (i === 2 - LV) b.className = 'on'; else b.onclick = () => { keep('abyssal', 2 - i); location.reload(); }; });
 document.addEventListener('pointerlockchange', () => {
@@ -942,7 +969,7 @@ document.addEventListener('pointerlockchange', () => {
 });
 
 // draw the first frame and wait for the GPU to finish it (pipelines get compiled on first use) before the reveal
-soundPanel(); lookAt(...POSES[0]); gameLoad();
+soundPanel(); lookAt(...POSES[0]); gameLoad(); if (!CAP || CAPQ.has('front')) toFront();
 await say('Letting the light in…', 1, 400);
 if (!CAPQ.has('quick')) render();
 await Q.onSubmittedWorkDone();
@@ -972,6 +999,7 @@ if (CAP) {
   window.__vel = (p, yaw, pitch) => { F[YAW] = yaw; F[PIT] = pitch; };
   window.__local = (x, y, z) => shipW(x, y, z); window.__solid = (x, y, z) => { const p = shipW(x, y, z); return bodyD(SHIP, p[0], p[1], p[2]); };
   window.__info = () => ({ life: LIFE.map((a) => Array.from(a.subarray(0, 40))), jel: Array.from(JEL.subarray(0, 8)), mantas: Array.from(Wd.mantas), rel: RELICS.map((r) => [r.p, max(...BODIES.map((b) => bodyD(b, r.p[0], r.p[1] + .35, r.p[2]))), hAt(r.p[0], r.p[2])]), places: PLACES, ship: SHIP.c });
+  window.__front = () => front; window.__ui = ui; window.__home = HOME; window.__bow = BOWV;
   window.__cave = () => ({ len: CAVE.len, reach: CAVE.reach, chunks: CAVE.n, tris: CAVE.ni / 3, verts: CAVE.nv, ents: CAVE.ents, mouths: CAVE.mouths, ch: CAVE.ch, edges: CAVE.edges.map((P) => ({ ent: P.ent, P })) }); window.__cd = caveD; window.__great = GREAT; window.__reel = RL; window.__air = AR; window.__crit = CR_; window.__gt = (dt) => { menu = false; saveOff = false; caveTick(dt); gameTick(dt); }; window.__use = puzzleUse; window.__rload = reelLoad; window.__gW = gW; window.__nodes = CAVE.nodes; window.__chW = chW; window.__pz = PZ; window.__use = puzzleUse; window.__F = F; window.__got = () => Array.from(RELGOT);
   window.__fauna = (k) => ANIM.map((a, i) => ({ i, k: a.k, x: a.x, y: a.y, z: a.z, hx: a.hx, hy: a.hy, hz: a.hz, R: a.R, d: a.d, sp: a.sp, yaw: a.yaw, len: a.len, near: a.near, flee: a.flee, look: a.look, cap: a.K.cap, ell: a.K.ell })).filter((a) => k === undefined || a.k === k); window.__solidAt = solidAt; window.__anim = ANIM; window.__ftick = fauna;
   window.__map = mapKey; window.__save = gameSave;

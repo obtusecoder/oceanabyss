@@ -45,6 +45,7 @@ function takeRelic(i, quiet) {
 }
 // ---- progress, kept in localStorage
 function gameSave() {
+  if (front) return; // the front page looks at the ship, not from where the diver is
   reelSave();
   const f = [], r = []; PLACES.forEach((p, i) => { if (FOUND[i]) f.push(p[0]); }); for (let i = 0; i < NREL; i++) if (RELGOT[i]) r.push(i);
   keep('abyssDive', JSON.stringify({ v: 1, p: [F[CX], F[CY], F[CZ], F[YAW], F[PIT]].map((x) => +x.toFixed(2)), f, r, z: PZ.open.map((o) => +(o >= 1)), t: trackI < 0 ? '' : dest()[0], w: trackI === WP ? [round(WPT[1]), round(WPT[2])] : 0 }));
@@ -58,7 +59,6 @@ function gameLoad() {
     if (Array.isArray(s.w) && s.w.length === 2 && s.w.every(Number.isFinite)) { trackI = WP; WPT[1] = clamp(s.w[0], -2500, 2500); WPT[2] = clamp(s.w[1], -2500, 2500); }
     for (const i of s.r || []) if (i >= 0 && i < NREL) takeRelic(i, true);
     (s.z || []).forEach((o, c) => { if (o && c < 4) { puzzleRestore(c); relicFree(24 + c); } });
-    if (foundN || nRel) { $g('d').textContent = 'Continue dive'; $g('nw').hidden = false; }
   }
   // a dive saved before the caves were dug anew may be inside the rock: up to the open water above it
   if (solidAt(F[CX], F[CY], F[CZ]) > 0.1) F[CY] = min(hAt(F[CX], F[CZ]) + 4, -2);
@@ -68,16 +68,15 @@ $g('nw').onclick = () => { try { localStorage.removeItem('abyssDive'); localStor
 let saveOff = true; // until the saved dive has been read
 addEventListener('pagehide', () => { if (!saveOff && !CAP && !benching) gameSave(); });
 // ---- options (menu sliders)
-function setOpt(k, v) { v = clamp(+v || 0, 0, 2); if (k === 'look') lookK = max(v, 0.2); else if (k === 'fov') fovK = clamp(v, 0.8, 1.4); else camFx = min(v, 1); const e = $g('op-' + k); if (e) e.value = k === 'look' ? lookK : k === 'fov' ? fovK : camFx; }
+function fill(e, t) { const p = (e.value - e.min) / (e.max - e.min); e.style.setProperty('--v', `calc(${(p * 100).toFixed(1)}% + ${(0.5 - p).toFixed(3)}em)`); $g(e.id.replace('vo-', 'vn-').replace('op-', 'on-')).textContent = t; }
+function setOpt(k, v) { v = clamp(+v || 0, 0, 2); if (k === 'look') lookK = max(v, 0.2); else if (k === 'fov') fovK = clamp(v, 0.8, 1.4); else camFx = min(v, 1); const e = $g('op-' + k); if (e) e.value = k === 'look' ? lookK : k === 'fov' ? fovK : camFx; if (e) fill(e, `${round(e.value * 100)}`); }
 const keepOpt = () => keep('abyssOpt', JSON.stringify({ look: lookK, fov: fovK, fx: camFx, vol: VOLS }));
 for (const k of ['look', 'fov', 'fx']) $g('op-' + k).oninput = (e) => { setOpt(k, e.target.value); keepOpt(); };
 // sound levels: 100 is the mix as made, 0 silent, 150 the most; letting go of a slider plays a sample of the group
-function setLevel(k, v) { v = Number.isFinite(+v) ? clamp(+v, 0, 1.5) : 1; VOLS[k] = v; $g('vo-' + k).value = v; $g('vn-' + k).textContent = round(v * 100); if (setVol) setVol(k); }
+function setLevel(k, v) { v = Number.isFinite(+v) ? clamp(+v, 0, 1.5) : 1; VOLS[k] = v; $g('vo-' + k).value = v; fill($g('vo-' + k), round(v * 100)); if (setVol) setVol(k); }
 function soundPanel() {
   for (const k in VOLS) { const e = $g('vo-' + k); e.oninput = () => { sound(); setLevel(k, e.value); keepOpt(); }; e.onchange = () => { if (preview && k !== 'all') preview(k); }; }
   $g('mu').onclick = () => { sound(); mute(); }; $g('vr').onclick = () => { for (const k in VOLS) setLevel(k, 1); keepOpt(); };
-  // the three pages of the menu
-  const T = [...$g('tb').children]; T.forEach((b) => { b.onclick = () => { for (const x of T) { x.className = x === b ? 'on' : ''; $g(x.dataset.p).hidden = x !== b; } }; });
 }
 // ---- HUD
 function toast(a, b) { toastEl.innerHTML = ''; const h = document.createElement('b'), p = document.createElement('span'); h.textContent = a; p.textContent = b; toastEl.append(h, p); toastEl.className = 'on'; toastT = 4.5; }
