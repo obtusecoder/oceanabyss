@@ -18,9 +18,10 @@ const { chromium } = require('playwright'); const fs = require('fs'), cp = requi
     };
   });
   const t0 = Date.now();
-  await page.goto(`http://localhost:8124/${pg}?capture&w=${w}&h=${h}${process.env.QS || ''}`);
+  await page.goto(`http://localhost:8124/${pg}?capture&w=${w}&h=${h}${process.env.FULL ? '' : '&quick'}${process.env.QS || ''}`);
+  let last = ''; const tm = setInterval(async () => { try { const x = await page.evaluate(() => document.getElementById('s').textContent); if (x !== last) { log(((Date.now() - t0) / 1000).toFixed(0) + ' s', last = x); } } catch {} }, 500);
   await page.waitForFunction(() => window.__ready || document.body.className === 'l e', null, { timeout: 1800000, polling: 1000 });
-  log('ready in', (Date.now() - t0) / 1000, 's', await page.evaluate(() => document.getElementById('s').textContent));
+  clearInterval(tm); log('ready in', (Date.now() - t0) / 1000, 's', await page.evaluate(() => document.getElementById('s').textContent));
   const sim = (n, dt, keys, draw) => page.evaluate((a) => window.__sim(...a), [n, dt, keys, draw]);
   const put = (...a) => page.evaluate((a) => window.__put(...a), a);
   const shot = async (name, x, y, z, yaw, pitch, t = 30, torch = 0) => {

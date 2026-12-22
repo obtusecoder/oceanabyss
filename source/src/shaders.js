@@ -206,7 +206,8 @@ fn kar(c: vec3f) -> vec4f { let w = 1. / (1. + max(c.r, max(c.g, c.b))); return 
 // animated water texture: r = caustic, ba = surface slope
 const W_WATER = W_FS + /*wgsl*/`
 @group(0) @binding(0) var<uniform> tm: vec4f;
-fn caus(uv: vec2f, t: f32) -> f32 {
+// x: caustics (thin bright filaments), y: the broad light field behind the sun shafts
+fn caus(uv: vec2f, t: f32) -> vec2f {
   let p = uv * 6.2831853;
   var i = p; var c = 0.;
   for (var n = 1; n <= 5; n++) {
@@ -215,8 +216,7 @@ fn caus(uv: vec2f, t: f32) -> f32 {
     let s = sin(i.x + tt); let k = cos(i.y + tt);
     c += abs(s * k) / (1.25 * sqrt(s * s + k * k) + 1e-4);
   }
-  c = 1.17 - pow(c / 5., 1.4);
-  return pow(abs(c), 8.);
+  return pow(abs(vec2f(1.17) - pow(vec2f(c + 1., c) / 5., vec2f(1.4))), vec2f(8.));
 }
 const WK = array<vec3f, 10>(vec3f(1., 2., 1.), vec3f(-2., 1., .9), vec3f(3., 1., .6), vec3f(1., -4., .5), vec3f(4., 3., .4),
   vec3f(-3., 5., .32), vec3f(6., -2., .28), vec3f(5., 7., .2), vec3f(-8., 3., .18), vec3f(2., 11., .14));
@@ -229,7 +229,7 @@ const WK = array<vec3f, 10>(vec3f(1., 2., 1.), vec3f(-2., 1., .9), vec3f(3., 1.,
     let k = WK[i];
     s += k.xy * k.z * cos(dot(k.xy, wu) * 6.2831853 + t * (.5 + .35 * sqrt(length(k.xy))) * select(-1., 1., (i & 1) == 0) + f32(i) * 1.7);
   }
-  return vec4f(c, c, s * .06);
+  return vec4f(c, s * .06);
 }
 `;
 
@@ -314,13 +314,13 @@ fn caus(p: vec3f, d: f32) -> vec3f {
   let o = vec2f(.004, .0025);
   let a = vec3f(textureSample(tW, sR, q / 3.3 + o).r, textureSample(tW, sR, q / 3.3).r, textureSample(tW, sR, q / 3.3 - o).r);
   let b = textureSample(tW, sR, q.yx / 6.9 + .37).r;
-  let c = min(pow(a, vec3f(2.3)) * 5. * (.45 + b * 1.3), vec3f(4.));
-  return mix(c, vec3f(.33), ss(35., 100., d));
+  let c = min(pow(a, vec3f(1.15)) * 5.6 * (.5 + b * 2.7), vec3f(5.));
+  return mix(c, vec3f(.82), max(ss(35., 100., d), ss(18., 72., -p.y)));
 }
 fn caus2(p: vec3f, d: f32) -> f32 {
   let q = cuv(p);
-  let c = min(pow(textureSample(tW, sR, q / 4.1).r, 1.4) * 2.6 * (.45 + textureSample(tW, sR, q.yx / 6.9 + .37).r * 1.3), 2.6);
-  return mix(c, .33, ss(35., 100., d));
+  let c = min(textureSample(tW, sR, q / 4.1).r * 5. * (.5 + textureSample(tW, sR, q.yx / 6.9 + .37).r * 2.7), 2.8);
+  return mix(c, .85, max(ss(35., 100., d), ss(18., 72., -p.y)));
 }
 fn sunE(y: f32, z: f32) -> vec3f { return SUNC * exp(kd(z) * (min(y, 0.) / g.sun.y)) * (.5 + .5 * sat(-y / 30.)); }
 fn vol(p: vec3f) -> vec4f { return select(vec4f(1., 1., 0., 0.), textureSampleLevel(tV, sC, (p - vec3f(-192., -56., -192.)) / vec3f(384., 60., 384.), 0.), inG(p)); }
@@ -333,7 +333,7 @@ fn side(p: vec3f, n: vec3f, open: f32, z: f32) -> vec3f { return mix(WCOL, PCOL,
 // skylight at most 150 m along the ray: past that, terrain and the background behind it (vsB) get the same haze
 fn fog(c: vec3f, wp: vec3f, z: f32) -> vec3f {
   let v = wp - g.cam.xyz; let d = length(v); let rd = v / d;
-  let tb = vec3f(.9, .84, .76) * g.mis.w * (ss(.86, .99, dot(rd, g.fwd.xyz)) * .7 + .3 * ss(.5, .95, dot(rd, g.fwd.xyz))) * atan(min(d, 30.) * .95) * .006;
+  let tc = 1. - dot(rd, g.fwd.xyz); let tb = vec3f(.80, .86, .84) * g.mis.w * (exp(-tc * 30.) * .55 + exp(-tc * 7.) * .3) * atan(min(d, 30.) * .5) * .0042;
   return c * exp(-sg(z) * d) * ss(500., 420., d) + fogIn(g.cam.xyz, rd, d, z, g.sun.xyz) * (.58 + .42 * vol(g.cam.xyz + rd * min(d, 150.)).g) + tb;
 }
 fn qrot(q: vec4f, v: vec3f) -> vec3f { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
@@ -345,7 +345,7 @@ fn torch(p: vec3f, n: vec3f) -> vec3f {
   let v = p - (g.cam.xyz - g.up.xyz * .18 + g.right.xyz * .12); let d2 = dot(v, v); let d = sqrt(d2); let l = v / max(d, 1e-3);
   let cs = dot(l, g.fwd.xyz);
   let cone = ss(.80, .965, cs) + ss(.45, .88, cs) * .1;
-  return vec3f(1., .93, .82) * k * cone * sat(dot(n, -l) * .85 + .15) * exp(-sg(0.) * d * 2.) / (.5 + d2 * .45);
+  return vec3f(1., .93, .82) * k * cone * sat(dot(n, -l) * .85 + .15) * exp(-sg(0.) * d * 1.8) / (.6 + d2 * .30);
 }
 `;
 
@@ -418,7 +418,7 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
   let gm = select(vec4f(.25 * i.m.w, 0., 0., 1. - i.m.w), textureSample(tM, sC, i.wp.xz / 384. + .5), inG(i.wp));
   let ca = caus(i.wp, dist);
   let hgt = A.h * .5 + B.h * .35 + C.h * .15;
-  var bump = 1.7; var gloss = .1; var alb = vec3f(0.); var emi = vec3f(0.); var vao = 1.; var flu = 0.;
+  var sand = 0.; var bump = 1.7; var gloss = .1; var alb = vec3f(0.); var emi = vec3f(0.); var vao = 1.; var flu = 0.;
   let flt = ss(.72, .93, n0.y);
   if (mat <= 1) {
     // layered rock: grey / olive / brown beds, warm encrustation patches, algae on up-facing parts
@@ -434,7 +434,10 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
     alb = mix(alb, vec3f(.035, .14, .07), alg * .8);
     alb *= (.22 + 1.3 * hgt) * mix(1., .62 + .76 * F.h, fk);
     sgro = -ss(.14, .0, sf) * (1. - abs(on.y)) * 1.2;
-    if (sd < -.5) { vao = i.ao; }
+    if (sd < -.5) {
+      // out in the open: pale sand with wave ripples, shell grit and darker organic drifts in the troughs
+      vao = i.ao; sand = ss(.80, .93, n0.y + (A.h - .5) * .12) * (1. - ss(.35, .75, i.m.w + (B.h - .5) * .5));
+    }
     if (mat == 0) {
       alb = mix(alb, vec3f(.13, .15, .14) * (.55 + .6 * B.h), flt * gm.a * .7);
       let mg = flt * sat(gm.r * 1.5 - .45 + (B.c - .5) * 1.6) * ss(.35, .6, A.h) * ss(-34., -40., i.wp.y);
@@ -496,7 +499,9 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
       alb = mix(alb, vec3f(.07, .11, .06), ss(.55, .75, big2) * .6);
       bump = .9; gloss = .1;
     } else if (mat == 7) {
-      alb = mix(vec3f(.08, .085, .08), vec3f(.15, .15, .14), C.h);
+      let pq = vec2f(i.op.x * 1.25, atan2(i.op.y - 1., i.op.z) * 3.); let pf = abs(fract(pq) - .5);
+      let fw = dist * .0012; let pl = (1. - ss(.0, .03, .5 - max(pf.x, pf.y))) * ss(.05, .01, fw);
+      alb = mix(vec3f(.10, .108, .105), vec3f(.21, .215, .205), C.h) * (.85 + .3 * hs(floor(pq.x) + floor(pq.y) * 7.)) * (1. - .7 * pl);
       alb = mix(alb, mix(vec3f(.26, .11, .05), vec3f(.36, .18, .07), C.c), ss(.45, .7, B.c * .6 + sk2.b * .5) * .8);
       bump = .7; gloss = .3;
     } else if (mat == 8) {
@@ -508,7 +513,7 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
       alb = mix(alb, vec3f(.30, .12, .05), ss(.55, .75, big2) * .6);
       bump = 1.2; gloss = .15;
     }
-    alb = mix(alb, vec3f(.20, .19, .16) * (.8 + .3 * C.h), silt * .75);
+    alb = mix(alb, vec3f(.20, .19, .16) * (.8 + .3 * C.h), silt * select(.7, .45, mat == 7));
     alb = mix(alb, mix(vec3f(.30, .11, .10), vec3f(.32, .24, .16), ss(.4, .7, C.c)) * (.6 + .6 * B.h), grow * .6);
     vao = aoS * (.55 + .45 * aoS);
   } else {
@@ -520,16 +525,27 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
     alb = mix(alb, vec3f(1., .75, .6), ss(.8, 1., i.ao) * .35);
     emi = alb * .01; flu = .75; gloss = .25; bump = 1.5;
   }
-  let rip = select(0., flt * gm.a * cos((i.wp.x * .8 + i.wp.z * .35) * 5. + A.c * 9.) * .65, mat == 0);
-  let N = normalize(qrot(i.q, normalize(on + (A.n * .85 + B.n * .65 + C.n * .45 * ss(60., 12., dist) + F.n * .5 * fk) * bump + vec3f(.8, sgro, .35) * vec3f(rip, 1., rip))));
+  // ripples: crests every 0.35 m, bent by broad noise, dying out where a pixel spans them (no shimmer)
+  let rq = i.wp.x * .82 + i.wp.z * .57 + (A.c - .5) * 5. + (big - .5) * 9.; let rph = rq * 18. + (B.c - .5) * 3.;
+  let rfd = ss(26., 7., dist * (1.4 - n0.y * .4)) * (.35 + .65 * ss(.35, .6, big2));
+  if (sand > 0.) {
+    let sa = mix(vec3f(.195, .18, .145), vec3f(.27, .25, .205), sat(A.c * .7 + big * .6 - .15)) * (.9 + .2 * C.h) * (.93 + .14 * F.h);
+    let gr = ss(.74, .86, F.c) * ss(20., 5., dist);
+    var sc = mix(sa, vec3f(.095, .09, .075), ss(.5, .85, big2 * .75 + A.c * .3) * .4 + ss(.2, -.9, sin(rph)) * .3 * rfd);
+    sc = mix(sc, vec3f(.40, .38, .33), gr * .5);
+    alb = mix(alb, sc, sand);
+  }
+  let rip = select(0., flt * gm.a * (1. - sand) * cos((i.wp.x * .8 + i.wp.z * .35) * 5. + A.c * 9.) * .65, mat == 0);
+  bump = mix(bump, .32, sand); let rs = cos(rph) * .34 * rfd * sand;
+  let N = normalize(qrot(i.q, normalize(on + vec3f(-rs * .82, 0., -rs * .57) + (A.n * .85 + B.n * .65 + C.n * .45 * ss(60., 12., dist) + F.n * .5 * fk) * bump + vec3f(.8, sgro, .35) * vec3f(rip, 1., rip))));
   let L = g.sun.xyz; let V = normalize(g.cam.xyz - i.wp);
   let v1 = vol(i.wp + n0 * 1.5); let v2 = vol(i.wp + n0 * 4.5);
-  let ao = (sat((v1.r - .5) * 8.) * .55 + sat((v2.r - .5) * 2.7) * .45) * vao * select(ss(.12, .6, hgt), 1., mat == 3 || (mat >= 6 && mat <= 9));
+  let ao = (sat((v1.r - .5) * 8.) * .55 + sat((v2.r - .5) * 2.7) * .45) * vao * select(mix(ss(.12, .6, hgt), 1., sand), 1., mat == 3 || mat >= 6);
   let z = zone(i.wp);
   let E = sunE(i.wp.y, z) * shadow9(i.wp + n0 * .35);
   let ndl = sat(dot(N, L));
   let am = (amb(i.wp, N, v1.g, z) + side(i.wp, N, sat((v2.r - .5) * 2.7), z)) * ao;
-  let dl = E * ndl * (.10 + mix(vec3f(.33), ca, ss(.1, .45, dot(n0, L))) * 2.5);
+  let dl = E * ndl * (.10 + mix(vec3f(.7), ca, ss(.1, .45, dot(n0, L))) * 3.2);
   let tl = torch(i.wp, N);
   var c = alb * (dl + am + tl) + emi + alb * flu * dot(dl + am, vec3f(.1, .5, .5));
   let H = normalize(V + L);
@@ -765,40 +781,62 @@ struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
   P.y = swimY(P, clr); P2.y = swimY(P2, clr);
   let T = normalize(P2 - P);
   let S = normalize(cross(vec3f(0., 1., 0.), T)); let Up = cross(T, S);
-  let u = i.n.w; let au = abs(u);
+  let au = sat(i.p.z + .5); let ax = abs(i.p.x);
   var l = i.p;
-  let ph = t * select(select(2.4, 1.6, k > .5), .7, k > 1.5) + s * 20.;
-  let tail = (1. - au) * (1. - au);
-  if (k < .5) { l.x += sin(ph - au * 5.) * tail * .13; }                          // sharks sweep the tail side to side
-  else if (k < 2.5) { l.y += sin(ph - au * 4.) * tail * select(.09, .07, k > 1.5); }  // dolphins and whales beat it up and down
-  else if (u < 0.) { l.y += sin(t * 1.5 + s * 20.) * abs(l.x) * .7; l.z += cos(t * 1.5 + s * 20.) * abs(l.x) * .2; } // turtle flippers
+  let ph = t * select(select(2.4, 2.8, k > .5), .8, k > 1.5) + s * 20.;
+  let tail = pow(1. - au, 1.7);
+  if (k < .5) { l.x += sin(ph - au * 5.) * (tail * .15 + .012); }                            // sharks sweep the tail side to side
+  else if (k < 2.5) {                                                                       // dolphins and whales beat it up and down
+    l.y += sin(ph - au * 4.) * (tail * .13 + .008);
+    l.y += sin(t * .45 + s * 9.) * max(ax - .11, 0.) * .3 * step(1.5, k);
+  } else {                                                                                  // turtles row with the front flippers
+    let f = max(ax - .28, 0.); let fr = step(0., l.z + .05); let q = t * 1.5 + s * 20.;
+    l.y += (sin(q) * 1.1 * fr + sin(q + 2.) * .25 * (1. - fr)) * f; l.z += cos(q) * .45 * f * fr; l.y += sin(q) * -.012;
+  }
   l *= len;
   let w = P + S * l.x + Up * l.y + T * l.z;
   o.cp = g.vp * vec4f(w, 1.); o.wp = w; o.n = S * i.n.x + Up * i.n.y + T * i.n.z; o.op = i.p; o.sd = k + fract(s) * .5;
   o.lt = shadow1(w);
   return o;
 }
+fn spot(p: vec3f, c: vec3f, r: f32) -> f32 { return ss(r, r * .7, distance(vec3f(abs(p.x), p.yz), c)); }
 @fragment fn fsSwim(i: VO) -> @location(0) vec4f {
-  let n = normalize(i.n); let L = g.sun.xyz; let V = normalize(g.cam.xyz - i.wp);
-  let z = zone(i.wp); let vv = vol(i.wp); let k = floor(i.sd); let p = i.op;
-  let up = ss(-.03, .03, p.y + .015 * sin(p.z * 40.));
-  var alb: vec3f; var gl = .3;
-  if (k < .5) { alb = mix(vec3f(.70, .70, .68), vec3f(.26, .29, .32), up); }
-  else if (k < 1.5) { alb = mix(vec3f(.62, .63, .64), mix(vec3f(.22, .25, .30), vec3f(.36, .39, .43), ss(.0, .06, p.y - .02 + .03 * p.z)), up); gl = .5; }
-  else if (k < 2.5) {
-    alb = mix(vec3f(.45, .45, .44) * (.6 + .4 * fract(sin(dot(floor(p.xz * 30.), vec2f(12.9, 78.2))) * 43758.)), vec3f(.05, .055, .06), up);
-    alb = mix(alb, vec3f(.62, .62, .6), ss(.14, .2, abs(p.x)) * (1. - up * .5));
-    gl = .4;
-  } else {
-    let sh = ss(.0, .02, p.y) * ss(.30, .2, abs(p.x)) * ss(.4, .3, abs(p.z));
-    let sc = fract(p.xz * vec2f(9., 7.) + vec2f(.5 * floor(p.z * 7.), 0.));
-    let ed = ss(.0, .08, min(min(sc.x, 1. - sc.x), min(sc.y, 1. - sc.y)));
-    alb = mix(vec3f(.30, .28, .19), vec3f(.20, .14, .07) * (.55 + .45 * ed) + vec3f(.06, .04, 0.) * sc.x, sh);
-    gl = .25;
+  let k = floor(i.sd); let p = i.op; let dist = length(i.wp - g.cam.xyz);
+  let a = textureSample(tD, sR, p.zy * 1.7 + i.sd); let b = textureSample(tD, sR, p.zx * vec2f(5., 5.) + i.sd * 3.); let ca = caus(i.wp, dist); let cell = textureSample(tD, sR, p.xz * 9.).b;
+  let n = normalize(i.n + (vec3f(b.r, b.g, b.r) - .5) * select(.12, .35, k > 1.5)); let L = g.sun.xyz; let V = normalize(g.cam.xyz - i.wp);
+  let z = zone(i.wp); let vv = vol(i.wp); let m = (a.a - .5) * .05;
+  var alb: vec3f; var gl = .35; var pw = 40.; var eye = 0.;
+  if (k < .5) {                                      // reef shark: grey-bronze back, white belly, dark fin tips, gill slits
+    alb = mix(vec3f(.62, .63, .61), vec3f(.20, .215, .22) * (.8 + .4 * b.b), ss(-.035, .02, p.y + m));
+    alb = mix(alb, vec3f(.045), ss(.165, .2, p.y) * .9 + ss(.2, .24, abs(p.x)) * .8 + ss(.52, .56, -p.z) * .7);
+    let gs = abs(fract((p.z - .2) * 40.) - .5); alb *= 1. - .75 * ss(.16, .06, gs) * step(.2, p.z) * step(p.z, .325) * ss(.05, .035, abs(p.y - .005)) * step(.045, abs(p.x));
+    eye = spot(p, vec3f(.048, .02, .405), .0085);
+  } else if (k < 1.5) {                              // dolphin: dark cape, grey flank, pale belly
+    alb = mix(vec3f(.56, .57, .58), vec3f(.26, .285, .32), ss(-.05, -.005, p.y + m * .6));
+    alb = mix(alb, vec3f(.105, .12, .145), ss(.025, .06, p.y + .05 * p.z + m * .4));
+    alb *= 1. - .5 * ss(.006, .002, abs(p.y + .013)) * step(.36, p.z);
+    eye = spot(p, vec3f(.058, .0, .345), .008); gl = .6; pw = 60.;
+  } else if (k < 2.5) {                              // humpback: near-black back, pleated pale throat, white flippers, barnacles
+    let bel = ss(.0, -.05, p.y + m * 1.6);
+    alb = mix(vec3f(.045, .05, .055) * (.7 + .6 * b.b), vec3f(.36, .36, .35), bel * .85);
+    alb = mix(alb, vec3f(.50, .51, .50) * (.7 + .5 * b.b), ss(.13, .17, abs(p.x) + m * .4) * ss(.09, .0, p.y));
+    alb *= 1. - .6 * bel * ss(.0, .4, sin(p.x * 330.)) * step(-.02, p.z) * step(abs(p.x), .11);
+    alb = mix(alb, vec3f(.42, .41, .36), ss(.70, .78, b.a) * ss(.2, .34, p.z) * .8);
+    eye = spot(p, vec3f(.103, -.03, .30), .006); gl = .3;
+  } else {                                           // green turtle: scutes with pale seams, scaled skin
+    let c = vec2f(abs(p.x), p.z + .03); let sh = ss(.002, .02, p.y) * ss(1.02, .97, length(c / vec2f(.305, .385)));
+    let row = select(1., 0., c.x < .095); let g2 = vec2f((c.x - .095 * row) / mix(.095, .2, row), c.y * mix(6.5, 5.8, row) + .5 * row);
+    let e = min(min(fract(g2.x), 1. - fract(g2.x)) * mix(.095, .2, row), min(fract(g2.y), 1. - fract(g2.y)) * .16);
+    let rays = .5 + .5 * sin(atan2(fract(g2.y) - .5, fract(g2.x) - .5) * 9. + a.a * 6.);
+    let scute = mix(vec3f(.085, .06, .03), vec3f(.23, .16, .07), rays * .7 + b.b * .3) * (.45 + .55 * ss(.0, .009, e)) + vec3f(.12, .10, .06) * ss(.005, .0, e);
+    let skin = mix(vec3f(.42, .39, .26), vec3f(.12, .115, .06), ss(.35, .6, cell) * ss(-.03, .0, p.y));
+    alb = mix(skin, scute, sh); eye = spot(p, vec3f(.047, .04, .455), .011); gl = mix(.2, .45, sh);
   }
-  let E = sunE(i.wp.y, z) * i.lt;
-  var c = alb * (E * (.2 + .8 * sat(dot(n, L))) + amb(i.wp, n, vv.g, z) * 1.2 + torch(i.wp, n));
-  c += (E * .6 + torch(i.wp, n)) * pow(sat(dot(n, normalize(V + L))), 30.) * gl;
+  alb = mix(alb, vec3f(.008), eye); gl = mix(gl, 1.6, eye); pw = mix(pw, 200., eye);
+  let E = sunE(i.wp.y, z) * i.lt; let nd = sat(dot(n, L)); let tl = torch(i.wp, n);
+  var c = alb * (E * nd * (.3 + ca * 1.1) + amb(i.wp, vec3f(n.x, n.y * .8 + .15, n.z), vv.g, z) * 1.15 + side(i.wp, n, 1., z) * .8 + tl);
+  c += (E * (.3 + ca) * .6 + tl) * pow(sat(dot(n, normalize(V + L))), pw) * gl;
+  c += amb(i.wp, vec3f(0., 1., 0.), vv.g, z) * pow(1. - sat(dot(n, V)), 4.) * .22;
   return fin(fog(c, i.wp, z));
 }
 `;
@@ -1010,7 +1048,7 @@ const W_RAYS = S_G + W_FS + /*wgsl*/`
       if (ing) { vis = textureSampleCompareLevel(tSh, sS, su, s.z - .0006); } else { vis = textureSampleCompareLevel(tSh2, sS, su, s.z - .0006); }
     }
     let q = p.xz - sx.xz * (p.y / sx.y);
-    let pat = ss(.3, .7, textureSampleLevel(tW, sR, q / 27., 2.5).r) * ss(.15, .6, textureSampleLevel(tW, sR, q.yx / 11. + .3, 2.).r);
+    let pat = ss(.3, .7, textureSampleLevel(tW, sR, q / 27., 2.5).g) * ss(.15, .6, textureSampleLevel(tW, sR, q.yx / 11. + .3, 2.).g);
     let o = select(1., textureSampleLevel(tV, sC, (p - vec3f(-192., -56., -192.)) / vec3f(384., 60., 384.), 0.).r, max(abs(p.x), abs(p.z)) < 191.);
     let mist = sat(1. - (o - .5) * 3.4);
     acc += exp(-sgz * t + k * (p.y / sx.y)) * (vis * (.012 + pat * 6.) * (1. + 1.2 * mist * mist));

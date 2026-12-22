@@ -23,7 +23,7 @@
       if (bench) { if (nFrame < LOGN) logFrame[nFrame++] = dtr; if (F[GPU] > 0 && nGpu < LOGN) logGpu[nGpu++] = F[GPU]; }
       if (F[FLT] >= FLYT) { if (bench) report(); stop(); }
     }
-    t0 = performance.now(); draw(); if (bench && nFrame) logCpu[nFrame - 1] = performance.now() - t0;
+    t0 = performance.now(); if (!CAP || !window.__nodraw) draw(); if (bench && nFrame) logCpu[nFrame - 1] = performance.now() - t0;
   };
   addEventListener('keydown', (e) => {
     if (menu || e.repeat) return;

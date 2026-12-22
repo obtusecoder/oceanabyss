@@ -1,51 +1,88 @@
 // ============================================================================
-// larger wildlife out in the open ocean: sharks, dolphins, humpback whales, sea turtles. Each kind is one mesh along
-// +z (nose forward, length 1) whose vertices carry how far along the body they sit (aux: 0 tail .. 1 nose; negative for
-// flippers that flap), animated on the GPU (shaders.js W_ANIM vsSwim) along slow loops.
+// larger wildlife out in the open ocean: sharks, dolphins, humpback whales, sea turtles. Each species is a smooth
+// distance function (body profile + wing-section fins) meshed like the set pieces (ship.js), modelled 10 units long
+// with the nose along +z and stored at length 1. Shaders.js W_ANIM vsSwim moves them along slow loops.
 // ============================================================================
-// body: profile of radii (w, h) from tail (t=0) to nose (t=1), plus fins as [root t, root y, tip t, tip x, tip y, tip z?]
-function meshSwimmer(kind) {
-  const m = new Mesh(), NT = 22, NA = 12, rings = [];
-  // half width / half height of the body cross-section at t, as a fraction of the length
-  const prof = [
-    (t) => [0.075 * pow(sin(PI * min(1, 0.06 + t * 0.94)), 0.8) * (t < 0.12 ? 0.35 + t * 5 : 1), 0.1 * pow(sin(PI * min(1, 0.05 + t * 0.95)), 0.75)],   // shark
-    (t) => [0.085 * pow(sin(PI * min(1, 0.04 + t * 0.92)), 0.7), 0.09 * pow(sin(PI * min(1, 0.04 + t * 0.92)), 0.7)],                                // dolphin
-    (t) => [0.11 * pow(sin(PI * min(1, 0.05 + t * 0.9)), 0.6), 0.1 * pow(sin(PI * min(1, 0.05 + t * 0.9)), 0.62)],                                     // humpback
-    (t) => [0.32 * pow(sin(PI * clamp((t - 0.12) / 0.8, 0, 1)), 0.5) + 0.04, 0.12 * pow(sin(PI * clamp((t - 0.12) / 0.8, 0, 1)), 0.5) + 0.03],       // turtle
-  ][kind];
-  for (let j = 0; j <= NT; j++) {
-    const t = j / NT, [w, h] = prof(t), r = [];
-    for (let k = 0; k < NA; k++) { const a = k / NA * TAU; r.push(m.v(cos(a) * w, sin(a) * h * (sin(a) < 0 ? 0.85 : 1), t - 0.5, t)); }
-    rings.push(r);
+const LIFE_HEAD = SDF_HEAD + /*wgsl*/`
+// fin: elliptic wing section swept from root a to tip b, half chord ca -> cb along z, thickness th of the chord
+fn fin(p: vec3f, a: vec3f, b: vec3f, ca: f32, cb: f32, th: f32) -> f32 {
+  let s = normalize(vec3f(b.xy - a.xy, 0.)); let L = length(b.xy - a.xy); let r = dot(p.xy - a.xy, s.xy); let h = sat(r / L);
+  let c = mix(ca, cb, pow(h, .8)) * sqrt(max(1. - pow(h, 6.), .02)); let q = p - mix(a, b, h * mix(.75, 1., h) + 0.);
+  let zc = mix(a.z, b.z, h * h * .35 + h * .65); let per = dot(p.xy - a.xy, vec2f(-s.y, s.x));
+  let d = (length(vec2f((p.z - zc) / c, per / (c * th))) - 1.) * c * th;
+  return max(d, max(r - L, -r - .4));
+}
+fn mx(p: vec3f) -> vec3f { return vec3f(abs(p.x), p.yz); }
+// body: half width, half height and centre line at 10 stations from tail z0 to nose z1
+fn body(p: vec3f, z0: f32, z1: f32, T: array<vec3f, 10>) -> f32 {
+  var t = T; let u = clamp((p.z - z0) / (z1 - z0), 0., 1.) * 9.; let i = min(i32(u), 8); let f = u - f32(i);
+  let a = t[max(i - 1, 0)]; let b = t[i]; let c = t[i + 1]; let d = t[min(i + 2, 9)];
+  let v = .5 * (2. * b + (c - a) * f + (2. * a - 5. * b + 4. * c - d) * f * f + (3. * b - a - 3. * c + d) * f * f * f);
+  let w = max(v.xy, vec2f(.03)); let e = max(max(z0 - p.z, p.z - z1), 0.);
+  return (length(vec2f(p.x / w.x, (p.y - v.z) / w.y)) - 1.) * min(w.x, w.y) + e;
+}
+fn MAT(q: vec3f) -> bool { return false; }
+`;
+const LIFE_SDF = [
+  ['Shark', [-2.7, -1.6, -6.2], [5.4, 4, 11.6], /*wgsl*/`
+fn SDF(p: vec3f) -> f32 {
+  let q = mx(p);
+  var d = body(p, -4.3, 5., array<vec3f, 10>(vec3f(.12, .17, .03), vec3f(.21, .29, .02), vec3f(.4, .5, 0.), vec3f(.62, .75, 0.), vec3f(.79, .92, 0.), vec3f(.86, .97, 0.), vec3f(.82, .87, .03), vec3f(.68, .66, .07), vec3f(.44, .37, .1), vec3f(.08, .07, .12)));
+  d = max(d, -sdEll(p - vec3f(0., -.56, 3.65), vec3f(.62, .07, .4)));
+  d = smin(d, fin(p, vec3f(0., .7, 1.), vec3f(0., 2.15, -.35), .85, .16, .13), .22);
+  d = smin(d, fin(q, vec3f(.55, -.42, 1.75), vec3f(2.45, -1.05, .35), .68, .14, .13), .2);
+  d = smin(d, fin(q, vec3f(.25, -.55, -1.5), vec3f(.8, -.95, -2.), .32, .08, .14), .1);
+  d = smin(d, fin(p, vec3f(0., .4, -2.4), vec3f(0., .82, -2.85), .24, .07, .16), .08);
+  d = smin(d, fin(p, vec3f(0., -.36, -2.55), vec3f(0., -.76, -3.), .22, .07, .16), .08);
+  d = smin(d, fin(p, vec3f(0., -.1, -4.15), vec3f(0., 1.95, -5.75), .52, .13, .13), .12);
+  d = smin(d, fin(p, vec3f(0., .1, -4.15), vec3f(0., -1.15, -5.), .45, .1, .13), .12);
+  return d;
+}`],
+  ['Dolphin', [-2, -1.7, -5.8], [4, 3.8, 11], /*wgsl*/`
+fn SDF(p: vec3f) -> f32 {
+  let q = mx(p);
+  var d = body(p, -4.3, 4.1, array<vec3f, 10>(vec3f(.13, .2, .02), vec3f(.24, .34, .02), vec3f(.46, .56, .01), vec3f(.7, .79, 0.), vec3f(.88, .97, 0.), vec3f(.95, 1.02, 0.), vec3f(.9, .95, .02), vec3f(.78, .82, .06), vec3f(.62, .64, .1), vec3f(.3, .34, .06)));
+  d = smin(d, sdCapsule(p * vec3f(.72, 1., 1.), vec3f(0., -.12, 3.7), vec3f(0., -.14, 4.95), .15), .3);
+  d = max(d, -sdBox(p - vec3f(0., -.15, 4.7), vec3f(.5, .012, .75)));
+  d = smin(d, fin(p, vec3f(0., .75, .35), vec3f(0., 1.8, -.95), .72, .1, .14), .2);
+  d = smin(d, fin(q, vec3f(.55, -.5, 1.75), vec3f(1.7, -1.3, .75), .44, .09, .15), .15);
+  d = smin(d, fin(q, vec3f(0., .02, -4.2), vec3f(1.6, .02, -5.05), .55, .09, .13), .14);
+  return d;
+}`],
+  ['Humpback', [-4.3, -2.2, -5.9], [8.6, 4.2, 11.4], /*wgsl*/`
+fn SDF(p: vec3f) -> f32 {
+  let q = mx(p);
+  var d = body(p, -4.4, 5., array<vec3f, 10>(vec3f(.15, .22, .12), vec3f(.32, .4, .1), vec3f(.62, .7, .06), vec3f(.95, 1., 0.), vec3f(1.16, 1.18, -.05), vec3f(1.22, 1.2, -.12), vec3f(1.15, 1.08, -.14), vec3f(1., .88, -.1), vec3f(.72, .58, -.02), vec3f(.22, .14, .08)));
+  d = max(d, -sdBox(p - vec3f(0., -.02 - .06 * (p.z - 3.6) * (p.z - 3.6) * .3, 4.), vec3f(2., .022, 1.25)));
+  let bump = 1. + .13 * sin(q.x * 5.2);
+  d = smin(d, fin(vec3f(q.xy, (q.z - 1.2) / bump + 1.2), vec3f(.95, -.55, 2.), vec3f(4.05, -1.7, -.1), .56, .2, .16), .22);
+  d = smin(d, fin(p, vec3f(0., .85, -1.2), vec3f(0., 1.42, -1.95), .5, .1, .3), .3);
+  d = smin(d, fin(q, vec3f(0., .1, -4.3), vec3f(2.15, .15, -5.2), .7, .1, .13), .18);
+  return d;
+}`],
+  ['Turtle', [-6, -1.5, -5.4], [12, 3.4, 10.8], /*wgsl*/`
+fn SDF(p: vec3f) -> f32 {
+  let q = mx(p);
+  let sy = select(1.25, .62, p.y < 0.);
+  var d = sdEll(p - vec3f(0., .05, -.3), vec3f(2.75 - .12 * p.z, sy, 3.5));
+  d = smin(d, sdEll(p - vec3f(0., 0., -.35), vec3f(3.05 - .14 * p.z, .24, 3.85)), .25);
+  d = smin(d, sdCapsule(p, vec3f(0., .05, 2.6), vec3f(0., .22, 3.9), .42), .3);
+  d = smin(d, sdEll(p - vec3f(0., .3, 4.35), vec3f(.58, .52, .85)), .15);
+  d = smin(d, fin(q, vec3f(1.7, -.1, 2.35), vec3f(5.7, -.35, .1), .85, .24, .16), .22);
+  d = smin(d, fin(q, vec3f(1.4, -.15, -2.9), vec3f(3., -.35, -4.6), .7, .38, .17), .2);
+  d = smin(d, sdCapsule(p, vec3f(0., -.05, -3.7), vec3f(0., -.1, -4.7), .14), .15);
+  return d;
+}`],
+];
+async function buildLife() {
+  const out = [];
+  for (const [name, o, sz, code] of LIFE_SDF) {
+    const vs = name === 'Turtle' ? 0.085 : 0.07, n = sz.map((v) => Math.ceil(v / vs / 4) * 4), b = { cn: n.map((v) => v / 2), g: null };
+    const m = await buildBody(b, name, LIFE_HEAD + code + SDF_PASSES, o, n, vs), f = new Float32Array(m.vb);
+    for (let i = 0; i < f.length; i += 4) { f[i] /= 10; f[i + 1] /= 10; f[i + 2] /= 10; }
+    out.push(m);
   }
-  for (let j = 0; j < NT; j++) for (let k = 0; k < NA; k++) { const k2 = (k + 1) % NA; m.quad(rings[j][k], rings[j][k2], rings[j + 1][k2], rings[j + 1][k]); }
-  // flat fin: triangle (a, b, c) given as [x, y, z] in body space, thickness d, aux per corner
-  const fin = (a, b, c, d, aa, ab, ac) => {
-    const n = [0, 0, 0]; // offset both faces by the fin normal
-    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-    n[0] = u[1] * v[2] - u[2] * v[1]; n[1] = u[2] * v[0] - u[0] * v[2]; n[2] = u[0] * v[1] - u[1] * v[0]; const l = hypot(...n) || 1;
-    const o = (p, s) => [p[0] + n[0] / l * d * s, p[1] + n[1] / l * d * s, p[2] + n[2] / l * d * s];
-    const A = m.v(...o(a, 1), aa), B = m.v(...o(b, 1), ab), C = m.v(...o(c, 1), ac), A2 = m.v(...o(a, -1), aa), B2 = m.v(...o(b, -1), ab), C2 = m.v(...o(c, -1), ac);
-    m.tri(A, B, C); m.tri(A2, C2, B2); m.quad(A, A2, B2, B); m.quad(B, B2, C2, C); m.quad(C, C2, A2, A);
-  };
-  if (kind === 0) { // shark: dorsal, pectorals, tall caudal, small second dorsal and anal fin
-    fin([0, 0.08, 0.05], [0, 0.08, -0.08], [0, 0.2, -0.1], 0.006, 0.55, 0.42, 0.4);
-    for (const s of [-1, 1]) fin([s * 0.05, -0.04, 0.14], [s * 0.05, -0.05, 0.02], [s * 0.22, -0.13, -0.06], 0.005, 0.64, 0.52, 0.45);
-    fin([0, 0.01, -0.44], [0, 0.03, -0.5], [0, 0.2, -0.6], 0.005, 0.06, 0.0, 0.0);
-    fin([0, -0.01, -0.44], [0, -0.02, -0.5], [0, -0.12, -0.56], 0.005, 0.06, 0.0, 0.0);
-    fin([0, 0.06, -0.24], [0, 0.04, -0.3], [0, 0.1, -0.31], 0.004, 0.26, 0.2, 0.2);
-  } else if (kind === 1) { // dolphin: curved dorsal, pectorals, horizontal flukes
-    fin([0, 0.08, 0.04], [0, 0.07, -0.1], [0, 0.17, -0.12], 0.006, 0.54, 0.4, 0.38);
-    for (const s of [-1, 1]) { fin([s * 0.06, -0.04, 0.2], [s * 0.06, -0.05, 0.12], [s * 0.18, -0.1, 0.08], 0.005, 0.7, 0.62, 0.58); fin([0, 0, -0.45], [0, 0, -0.5], [s * 0.15, 0, -0.56], 0.006, 0.05, 0.0, 0.0); }
-  } else if (kind === 2) { // humpback: long pectoral flippers, small dorsal hump, wide flukes
-    fin([0, 0.08, -0.12], [0, 0.07, -0.2], [0, 0.11, -0.2], 0.008, 0.38, 0.3, 0.3);
-    for (const s of [-1, 1]) { fin([s * 0.09, -0.05, 0.22], [s * 0.09, -0.06, 0.12], [s * 0.42, -0.2, -0.05], 0.008, 0.72, 0.62, 0.45); fin([0, 0, -0.45], [0, 0, -0.5], [s * 0.2, 0, -0.58], 0.008, 0.05, 0.0, 0.0); }
-  } else { // turtle: four flippers (front ones long, flapping) and a head
-    for (const s of [-1, 1]) { fin([s * 0.2, -0.02, 0.25], [s * 0.2, -0.02, 0.12], [s * 0.62, -0.06, 0.02], 0.012, -0.7, -0.6, -0.4); fin([s * 0.18, -0.02, -0.22], [s * 0.15, -0.02, -0.3], [s * 0.34, -0.04, -0.38], 0.01, -0.25, -0.2, -0.15); }
-    const n0 = m.p.length / 3, hd = icosphere(1); for (let k = 0; k < hd.p.length; k += 3) m.v(hd.p[k] * 0.07, hd.p[k + 1] * 0.06 + 0.01, hd.p[k + 2] * 0.1 + 0.48, 0.98);
-    for (let k = 0; k < hd.i.length; k++) m.i.push(hd.i[k] + n0);
-  }
-  return m;
+  return out;
 }
 // instances: centre x, y, z, loop radius, then seed, angular speed (sign: direction), length (m), kind
 function makeLife() {

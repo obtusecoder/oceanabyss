@@ -318,7 +318,7 @@ const MON = await buildMons();
 meshes.push(meshFluke(), await buildShip(), meshManta().build(), meshFish().build(),
   meshChunk(3).build(), meshChunk(11).build(), meshChunk(29).build(), meshChunk(5, 3).build(), meshChunk(17, 3).build(), meshChunk(41, 3).build(), meshChunk(9, 1).build(), meshCoral(0, 1).build(), meshCoral(1, 1).build(), meshChunk(5, 2, 1).build(), meshChunk(17, 2, 1).build(), meshChunk(41, 2, 1).build());
 const MONI = meshes.length; for (const m of MON) meshes.push(m.mesh);
-const SWI = meshes.length; for (let k = 0; k < 4; k++) meshes.push(meshSwimmer(k).build());
+const SWI = meshes.length; for (const m of await buildLife()) meshes.push(m);
 const LIFE = makeLife(), ibLife = LIFE.map((a) => buf(a, BU.VERTEX)), JEL = makeJellies(), ibJel = buf(JEL, BU.VERTEX);
 const RELI = meshes.length; meshes.push(meshLathe([[0, 0, .5], [.09, 0, .7], [.2, .14, .9], [.23, .3, 1], [.17, .46, 1], [.07, .54, .8], [.07, .62, .9], [.11, .66, 1], [.09, .68, .7], [0, .6, .2]], 18, 0.05, 0).build(), meshLathe([[0, 0, .5], [.12, 0, .8], [.1, .03, .9], [.025, .07, .8], [.025, .19, .8], [.09, .23, .9], [.13, .32, 1], [.13, .4, 1], [.11, .4, .8], [.09, .28, .4], [0, .25, .2]], 18, 0.04, 6).build());
 placeRelics();
@@ -360,8 +360,9 @@ Q.writeTexture({ texture: tMap }, Wd.gm, { bytesPerRow: 2048 }, [512, 512]);
   r.setPipeline(pSolidSh); r.setVertexBuffer(0, vbMesh); r.setIndexBuffer(ibMesh, 'uint32');
   for (let i = 0; i < 12; i++) { const g = Wd.solids.ranges[i]; if (g[1]) r.drawIndexed(meshes[i].ib.length, g[1], meshes[i].i0, meshes[i].v0, g[0]); }
   // small rocks, sponges and corals (~35M triangles) only on High: too much for a phone's driver
-  if (!LV) for (let i = 0; i < NCHUNK; i++) { r.setVertexBuffer(1, ibChunk[i]); r.drawIndexed(meshes[14 + i].ib.length, Wd.chunks[i].n, meshes[14 + i].i0, meshes[14 + i].v0, 0); }
-  if (!LV) for (let i = 0; i < 6; i++) if (Wd.props[i].n) { r.setVertexBuffer(1, ibProp[i]); r.drawIndexed(meshes[4 + i].ib.length, Wd.props[i].n, meshes[4 + i].i0, meshes[4 + i].v0, 0); }
+  const all = !LV && !CAPQ.has('quick'); // ?quick: the verification tools skip them
+  if (all) for (let i = 0; i < NCHUNK; i++) { r.setVertexBuffer(1, ibChunk[i]); r.drawIndexed(meshes[14 + i].ib.length, Wd.chunks[i].n, meshes[14 + i].i0, meshes[14 + i].v0, 0); }
+  if (all) for (let i = 0; i < 6; i++) if (Wd.props[i].n) { r.setVertexBuffer(1, ibProp[i]); r.drawIndexed(meshes[4 + i].ib.length, Wd.props[i].n, meshes[4 + i].i0, meshes[4 + i].v0, 0); }
   r.setPipeline(pLeafSh); r.setVertexBuffer(0, ibBig); r.draw(6, Wd.big.n);
   r.end();
   Q.submit([e.finish()]);
@@ -435,6 +436,7 @@ if (hasTS) {
       const ms = Number(a[1] - a[0]) / 1e6; F[GPU] = ms; b.unmap(); o.busy = false;
       if (dynT > 0 && ms > 0 && ms < 1e3) { dynG += ms; dynGN++; }
     };
+    o.fail = () => { o.busy = false; };
     qRead.push(o);
   }
   tsBegin = { querySet: qs, beginningOfPassWriteIndex: 0 }; tsEnd = { querySet: qs, endOfPassWriteIndex: 1 };
@@ -444,7 +446,7 @@ if (hasTS) {
 let hud = false, torchOn = true;
 let rfT = 1e3 / 60, rfN = 0, rfMin = 1e9, dynTgt = 11.7; // display refresh period (ms) and the GPU time to aim for
 let kf = 0, kb = 0, kl = 0, kr = 0, ku = 0, kd = 0, ks = 0, mdx = 0, mdy = 0, lkx = 0, lky = 0, l2x = 0, l2y = 0, hN = 0, hMax = 0, hMin = 1e9, hPer = 1e9, hLate = 0, hTot = 0, tId = -1, tN = 0, tx0 = 0, ty0 = 0, tx = 0, ty = 0;
-const NEAR = 0.1, EXPO = 0.62, RAYS = 0.54;
+const NEAR = 0.1, EXPO = 0.72, RAYS = 0.54;
 const submitList = [null];
 const passSh2 = { colorAttachments: [], depthStencilAttachment: { view: tShadow2.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } };
 const rowOrd = new Uint8Array(CELLS);
@@ -530,6 +532,7 @@ let render = () => {
   if (max(abs(cx), abs(cz)) > 20 && (abs(cx - F[S2X]) > 40 || abs(cz - F[S2Z]) > 40 || (tileNew && !tileWait))) {
     sh2 = true; tileNew = 0; F[S2X] = round(cx / 16) * 16; F[S2Z] = round(cz / 16) * 16;
     shadowMat(UBS2, F[S2X], cy < -110 ? -120 : -60, F[S2Z], 170, -260, 260);
+    UBS2[12] = round(UBS2[12] * 1024) / 1024; UBS2[13] = round(UBS2[13] * 1024) / 1024; // whole texels: shadows don't crawl when it moves
     for (let i = 0; i < 16; i++) { UBS2[16 + i] = UBS2[i]; m[60 + i] = UBS2[i]; }
     Q.writeBuffer(uboS2, 0, UBS2);
   }
@@ -577,7 +580,12 @@ let render = () => {
   }
   r.setPipeline(pManta); r.setVertexBuffer(1, ibManta); r.drawIndexed(MANTA.ib.length, nManta, MANTA.i0, MANTA.v0, 0);
   r.setPipeline(pFish); r.setVertexBuffer(1, ibFish); r.drawIndexed(FISH.ib.length, nFish, FISH.i0, FISH.v0, 0);
-  r.setPipeline(pSwim); for (let k = 0; k < 4; k++) { const m = meshes[SWI + k]; r.setVertexBuffer(1, ibLife[k]); r.drawIndexed(m.ib.length, LIFE[k].length / 8, m.i0, m.v0, 0); }
+  r.setPipeline(pSwim); for (let k = 0; k < 4; k++) {
+    const m = meshes[SWI + k], L = LIFE[k]; r.setVertexBuffer(1, ibLife[k]);
+    for (let i = 0; i < L.length; i += 8) { // only the ones whose loop comes near
+      const dx = L[i] - cx, dz = L[i + 2] - cz, R = 230 + L[i + 3]; if (dx * dx + dz * dz < R * R) r.drawIndexed(m.ib.length, 1, m.i0, m.v0, i / 8);
+    }
+  }
   // kelp and plants: 9-row blades up close, 5 rows mid-range, a decimated set far away
   r.setPipeline(pLeaf); r.setVertexBuffer(0, ibBig); drawCells(r, Wd.big.start, Wd.big.lo, Wd.big.hi, 5, false, 18, 0, 24);
   r.setPipeline(pLeaf5); drawCells(r, Wd.big.start, Wd.big.lo, Wd.big.hi, 5, false, 10, 24, 58);
@@ -623,7 +631,7 @@ let render = () => {
   if (slot) { e.resolveQuerySet(qs, 0, 2, qResolve, 0); e.copyBufferToBuffer(qResolve, 0, slot.b, 0, 16); }
   submitList[0] = e.finish();
   Q.submit(submitList);
-  if (slot) { slot.busy = true; slot.b.mapAsync(GPUMapMode.READ).then(slot.done); }
+  if (slot) { slot.busy = true; slot.b.mapAsync(GPUMapMode.READ).then(slot.done, slot.fail); }
 }
 
 // CS[j] = distance to the rock (metres, < 0 in water) at the camera + CE[3j..3j+2]: the camera, then ±0.375 m on
@@ -634,17 +642,17 @@ function sd(j) {
   const wx = F[CX] + CE[j * 3], wy = F[CY] + CE[j * 3 + 1], wz = F[CZ] + CE[j * 3 + 2];
   // out in the open ocean: height above the seabed (scaled for slopes up to ~45 degrees)
   let w = -3; for (let k = 0; k < BODIES.length; k++) { const d = bodyD(BODIES[k], wx, wy, wz); if (d > w) w = d; }
-  if (wx * wx + wz * wz > 150 * 150) { const t = (hAt(wx, wz) - wy) * 0.75 + 0.2; CS[j] = t > w ? t : w; return; }
+  if (wx * wx + wz * wz > 150 * 150) { const t = (hAt(wx, wz) - wy) * 0.75 + 0.3; CS[j] = t > w ? t : w; return; }
   const x = (F[CX] + CE[j * 3] - OX) / VS - CO, y = (F[CY] + CE[j * 3 + 1] - OY) / VS, z = (F[CZ] + CE[j * 3 + 2] - OZ) / VS - CO;
   const ix = x | 0, iy = y | 0, iz = z | 0, u = x - ix, v = y - iy, a = cv(ix, iy, iz), b = cv(ix, iy + 1, iz), c = cv(ix, iy, iz + 1), d = cv(ix, iy + 1, iz + 1);
   const p = a + (cv(ix + 1, iy, iz) - a) * u, q = b + (cv(ix + 1, iy + 1, iz) - b) * u, r = c + (cv(ix + 1, iy, iz + 1) - c) * u, s = d + (cv(ix + 1, iy + 1, iz + 1) - d) * u;
-  const e = p + (q - p) * v, t = (e + (r + (s - r) * v - e) * (z - iz)) / 127 + 0.2;
+  const e = p + (q - p) * v, t = (e + (r + (s - r) * v - e) * (z - iz)) / 127 + 0.3;
   CS[j] = t > w ? t : w;
 }
 // Moves the camera by F[MX..MZ] in steps shorter than its radius CR (so it can't pass through thin rock or planks),
-// pushing it back out after each step and dropping velocity into the wall, so it slides along. The diver is 0.3 m
-// around the eye for the ship (fits a 0.9 m gun port) and 0.5 m for the rock (sd() adds the difference).
-const CR = 0.3;
+// pushing it back out after each step and dropping velocity into the wall, so it slides along. The diver is 0.2 m
+// around the eye for the ship (fits its 0.8 m gun ports) and 0.5 m for the rock (sd() adds the difference).
+const CR = 0.2;
 let inWreck = 0, hitV = 0; // inside the galleon's hull; speed of this frame's hardest knock (m/s)
 // The diver as a body in water: thrust against linear + quadratic drag in water that itself moves (a slow drift and
 // the swell near the surface), so strokes build up speed and let you glide. Shift is an underwater scooter: a push
@@ -659,7 +667,7 @@ function swim(dt, turn, mf, mr, mu, bst) {
   // kicks: thrust pulses gently with the fin stroke
   F[STP] += dt * (on ? 5.2 + 2 * b : 1.2);
   const kick = 1 + 0.22 * (1 - b) * sin(F[STP]);
-  const T = (13.5 * (1 - 0.35 * tight) * kick * (1 - b) + 38 * (1 - 0.45 * tight) * b), k1 = 0.9, k2 = 0.15 * (1 - b) + 0.021 * b;
+  const T = (13.5 * (1 - (inWreck ? 0.6 : 0.3 * tight)) * kick * (1 - b) + 38 * (1 - 0.45 * tight) * b), k1 = 0.9, k2 = 0.15 * (1 - b) + 0.021 * b;
   // water velocity: a slow wandering drift, plus the swell's orbital motion fading over the top 15 m; still in the wreck
   const sw = inWreck ? 0 : 0.55 * exp(F[CY] / 7), dr = inWreck ? 0 : 0.16;
   const wx = dr * sin(t * 0.05 + F[CZ] * 0.004) + sw * sin(t * 0.9 + F[CX] * 0.09), wz = dr * cos(t * 0.041 + F[CX] * 0.003) + sw * 0.4 * cos(t * 0.9 + F[CX] * 0.09);
@@ -686,7 +694,7 @@ function swim(dt, turn, mf, mr, mu, bst) {
   F[FOV] += (0.6 * fovK * (1 + 0.16 * sn * b) - F[FOV]) * (1 - exp(-dt * 3));
 }
 function collide() {
-  const n = floor(sqrt(F[MX] * F[MX] + F[MY] * F[MY] + F[MZ] * F[MZ]) / 0.2) + 1;
+  const n = floor(sqrt(F[MX] * F[MX] + F[MY] * F[MY] + F[MZ] * F[MZ]) / 0.18) + 1;
   for (let i = 0; i < n; i++) {
     F[CX] += F[MX] / n; F[CY] += F[MY] / n; F[CZ] += F[MZ] / n;
     for (let k = 0; k < 2; k++) {
@@ -748,7 +756,7 @@ function step(dtr) {
     shipL(F[CX], F[CY], F[CZ], _sl);
     inWreck = shullOuter(_sl[0], _sl[1], _sl[2]) < 0 && _sl[1] < stopY(_sl[0]) - 0.3 ? 1 : 0;
     let dk = (-F[CY] - 20) / 22; dk = dk < 0 ? 0 : dk > 1 ? 1 : dk; if (inWreck > dk) dk = inWreck;
-    F[TOR] += ((torchOn ? 6.5 * (0.12 + 0.88 * dk) : 0) - F[TOR]) * (1 - exp(-dt * 5));
+    F[TOR] += ((torchOn ? 6.5 * (0.12 + 0.88 * dk) + 7 * clamp((-F[CY] - 60) / 60, 0, 1) : 0) - F[TOR]) * (1 - exp(-dt * 5));
   }
   gameTick(dt);
   tilesUpdate(F[CX], F[CZ]);
@@ -823,7 +831,8 @@ document.addEventListener('pointerlockchange', () => ui(!document.pointerLockEle
 // draw the first frame and wait for the GPU to finish it (pipelines get compiled on first use) before the reveal
 lookAt(...POSES[0]); gameLoad();
 await say('Letting the light in…', 1, 400);
-render(); await Q.onSubmittedWorkDone();
+if (!CAPQ.has('quick')) render();
+await Q.onSubmittedWorkDone();
 setTimeout(keep, 15e3, 'abyssalLoad', ''); // the load counts as survived after 15 s of frames
 if (CAP) {
   // verification hooks: render one frame at a given pose and time, return the pixels (RGBA8, base64)
@@ -848,8 +857,11 @@ if (CAP) {
   };
   window.__put = (x, y, z, yaw = 0, pitch = 0) => { F[CX] = x; F[CY] = y; F[CZ] = z; F[VX] = F[VY] = F[VZ] = 0; F[YAW] = yaw; F[PIT] = pitch; };
   window.__vel = (p, yaw, pitch) => { F[YAW] = yaw; F[PIT] = pitch; };
+  window.__local = (x, y, z) => shipW(x, y, z); window.__solid = (x, y, z) => { const p = shipW(x, y, z); return bodyD(SHIP, p[0], p[1], p[2]); };
   window.__info = () => ({ life: LIFE.map((a) => Array.from(a.subarray(0, 40))), jel: Array.from(JEL.subarray(0, 8)), mantas: Array.from(Wd.mantas), rel: RELICS.map((r) => [r.p, max(...BODIES.map((b) => bodyD(b, r.p[0], r.p[1] + .35, r.p[2]))), hAt(r.p[0], r.p[2])]), places: PLACES, ship: SHIP.c });
-  window.__map = mapKey;
+  window.__map = mapKey; window.__save = gameSave;
+  window.__audio = async () => { sound(); for (let i = 0; i < 40; i++) { step(50); sfx |= i === 20 ? 30 : 0; await new Promise((r) => setTimeout(r, 50)); } return AC.state; };
+  window.__bench = async (n) => { menu = false; window.__nodraw = 1; dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB' })); for (let i = 0; i < n; i++) { F[LAST] += 200; step(200); } return info.textContent; };
   window.__poses = () => POSES.map((p) => p.slice());
   window.__h = (x, z) => hAt(x, z);
   window.__ship = () => [SHIP.c, SHIP.q, meshes[11].nv, meshes[11].ib.length / 3];
