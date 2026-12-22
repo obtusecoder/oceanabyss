@@ -18,7 +18,10 @@ const RELICS = [], NREL = 28; // 24 in the open, then one in each air chamber
 const RELD = new Float32Array(NREL * 12), RELM = new Float32Array(NREL * 8), RELP = new Float32Array(NREL * 3), RELGOT = new Uint8Array(NREL);
 function placeRelics() {
   const inB = (i, x, y, z) => { const b = BODIES[i], p = bodyW(b, x, y, z); RELICS.push({ p, place: i ? MONS[i - 1][0] : 'Galleon' }); };
-  const on = (place, x, z) => RELICS.push({ p: [x, hAt(x, z), z], place });
+  // on open ground, at the nearest spot to (x, z) with no sponge, coral or boulder on top of it (out of the garden, outer.js keeps its own clear)
+  const clearAt = (x, z) => { const h = hAt(x, z); if (solidAt(x, h + 0.35, z) > 0.12 || solidAt(x, h - 0.15, z) < 0.2) return false;
+    for (const L of [Wd.props, Wd.chunks]) for (const { data: d } of L) for (let i = 0; i < d.length; i += 12) { const r = d[i + 3] * 1.3 + 0.6, a = d[i] - x, b = d[i + 2] - z; if (d[i + 3] > 0.25 && a * a + b * b < r * r && abs(d[i + 1] - h) < 4) return false; } return true; };
+  const on = (place, X, Z) => { let x = X, z = Z; if (abs(X) < 187 && abs(Z) < 187) for (let k = 0; k < 400; k++) { const r = 0.45 * sqrt(k), a = k * 2.399963; if (clearAt(X + cos(a) * r, Z + sin(a) * r)) { x = X + cos(a) * r; z = Z + sin(a) * r; break; } } RELICS.push({ p: [x, hAt(x, z), z], place }); };
   // galleon: great cabin table, poop cabin, wardroom, gun deck, bow store, hold (both ends)
   inB(0, -23.4, 1.1, 0.4); inB(0, -23, 3.34, 1.6); inB(0, -16.6, 1.04, -0.5); inB(0, 5, -3.16, 3.4); inB(0, 19, -3.16, -1); inB(0, 9.8, -6.16, 0.5); inB(0, -18, -6.16, 0.8);
   inB(1, 0, 2.12, 0); inB(1, -17.2, 0.1, 6.5); inB(2, -1.5, 0.05, -4.4); inB(3, 9, 0, 6.4); inB(3, -20, 0, -6); inB(4, 2.5, 0.05, 4.8); inB(5, 0.4, 0, 2.8); inB(5, 8, 0, -3); inB(6, 12.5, 0, -10);
@@ -26,8 +29,8 @@ function placeRelics() {
   on('Reef plateau', -1440, 1286); on('Reef plateau', -1380, 1330); on('Deep basin', 1476, -1390);
   CAVE.ch.forEach((c, i) => RELICS.push({ p: chW(i, 16, 0, 1.0), place: c.name }));
   RELICS.forEach((r, i) => {
-    // monuments stand on ground that isn't perfectly level: nothing floats or sinks
-    if (i < 24 && r.place !== 'Galleon' && !/ruins/.test(r.place)) r.p[1] = hAt(r.p[0], r.p[2]) - 0.02;
+    // monuments stand on ground that isn't perfectly level: nothing floats or sinks (7 lies on the temple's floor)
+    if (i < 24 && r.place !== 'Galleon' && i !== 7) r.p[1] = hAt(r.p[0], r.p[2]) - 0.02;
     r.k = i; const slot = (i & 1) * NREL / 2 + (i >> 1), o = slot * 12, a = i * 2.4, q = qMul(qAxis(0, 1, 0, a), qAxis(1, 0, 0, i % 3 ? 0.18 : 1.35));
     r.slot = slot; const up = i % 3 ? 0 : 0.14;
     RELD.set([r.p[0], r.p[1] + up, r.p[2], 1, q[0], q[1], q[2], q[3], 10, 0.1 * i, 1, 0], o);

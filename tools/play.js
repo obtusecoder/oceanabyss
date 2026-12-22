@@ -18,6 +18,7 @@ const { chromium } = require('playwright'); const fs = require('fs'), cp = requi
       const a = await f(); for (let o = 0; o < a.byteLength || !o; o += 1 << 24) await fetch(`${u}?at=${o}`, { method: 'PUT', body: new Uint8Array(a.buffer, a.byteOffset + o, Math.min(1 << 24, a.byteLength - o)) }); await fetch(`${u}?done=${a.byteLength}`, { method: 'PUT' }); return a;
     };
   });
+  if (process.env.LVL) await page.addInitScript((l) => { try { localStorage.abyssal = l; } catch {} }, process.env.LVL); // LVL=2: Low quality, much faster here
   const t0 = Date.now();
   await page.goto(`http://localhost:8124/${pg}?capture&w=${w}&h=${h}${process.env.FULL ? '' : '&quick'}${process.env.QS || ''}`);
   let last = ''; const tm = setInterval(async () => { try { const x = await page.evaluate(() => document.getElementById('s').textContent); if (x !== last) { log(((Date.now() - t0) / 1000).toFixed(0) + ' s', last = x); } } catch {} }, 500);

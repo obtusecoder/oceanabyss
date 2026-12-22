@@ -210,13 +210,13 @@ let D;
   for (const i of L) if (!R[i]) D[i] = -D[i];
 }
 // Distance to the rock for collide(), in 1/127 m (> 0 in rock, clamped to ±1 m), kept only in the 4x4x4-voxel
-// bricks near the surface within the camera's reach (~2 MB). CI per brick: 0 all water, 1 all rock, n brick n-2 in CG.
-const CO = 52, CN = 102, CI = new Uint16Array(CN * CN * NY / 4);
+// bricks near the surface, out to 189 m each way (the garden's rock ends at 186 m). CI per brick: 0 all water, 1 all rock, n brick n-2 in CG.
+const CO = 4, CN = 126, CI = new Uint16Array(CN * CN * NY / 4);
 let CG = new Int8Array(64 * 65534);
+const cv = (x, y, z) => { const b = CI[(x >> 2) + CN * ((y >> 2) + NY / 4 * (z >> 2))]; return b > 1 ? CG[b * 64 - 128 + (x & 3) + 4 * (y & 3) + 16 * (z & 3)] : b * 254 - 127; };
 {
   let n = 0;
   for (let bz = 0; bz < CN; bz++) for (let by = 1; by < NY / 4 - 1; by++) for (let bx = 0; bx < CN; bx++) {
-    if (hypot(bx - CN / 2 + 0.5, bz - CN / 2 + 0.5) > 52) continue; // more than 156 m out: never reached
     let lo = 127, hi = -127;
     for (let z = 0; z < 4; z++) for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
       const i = CO + bx * 4 + x + NX * (by * 4 + y + NY * (CO + bz * 4 + z)), gz = D[i + NX * NY] - D[i - NX * NY];
@@ -709,15 +709,14 @@ let render = () => {
 // CS[j] = distance to the rock (metres, < 0 in water) at the camera + CE[3j..3j+2]: the camera, then ±0.375 m on
 // each axis for the gradient
 const CE = new Float64Array([0, 0, 0, .375, 0, 0, -.375, 0, 0, 0, .375, 0, 0, -.375, 0, 0, 0, .375, 0, 0, -.375]), CS = new Float64Array(7);
-const cv = (x, y, z) => { const b = CI[(x >> 2) + CN * ((y >> 2) + NY / 4 * (z >> 2))]; return b > 1 ? CG[b * 64 - 128 + (x & 3) + 4 * (y & 3) + 16 * (z & 3)] : b * 254 - 127; };
 const sd = (j) => { CS[j] = solidAt(F[CX] + CE[j * 3], F[CY] + CE[j * 3 + 1], F[CZ] + CE[j * 3 + 2]); };
 // how deep a point is in anything solid (negative: free water, clamped at about -3)
 function solidAt(wx, wy, wz) {
   // out in the open ocean: height above the seabed (scaled for slopes up to ~45 degrees)
   const cd = wy < hAt(wx, wz) + 9 ? caveD(wx, wy, wz) : 3;
-  if (cd < 3 || wy < -57) { const t = (hAt(wx, wz) - wy) * 0.75; return (cd < t ? cd : t) + 0.3; } // in or beside a cave: rock where both the seabed and the cave wall say so
   let w = -3; for (let k = 0; k < BODIES.length; k++) { const d = bodyD(BODIES[k], wx, wy, wz); if (d > w) w = d; }
-  if (wx * wx + wz * wz > 150 * 150) { const t = (hAt(wx, wz) - wy) * 0.75 + 0.3; return t > w ? t : w; }
+  if (cd < 3 || wy < -57) { let t = (hAt(wx, wz) - wy) * 0.75; t = (cd < t ? cd : t) + 0.3; return t > w ? t : w; } // in or beside a cave: rock where both the seabed and the cave wall say so
+  if (abs(wx) > 187 || abs(wz) > 187) { const t = (hAt(wx, wz) - wy) * 0.75 + 0.3; return t > w ? t : w; }
   const x = (wx - OX) / VS - CO, y = (wy - OY) / VS, z = (wz - OZ) / VS - CO;
   const ix = x | 0, iy = y | 0, iz = z | 0, u = x - ix, v = y - iy, a = cv(ix, iy, iz), b = cv(ix, iy + 1, iz), c = cv(ix, iy, iz + 1), d = cv(ix, iy + 1, iz + 1);
   const p = a + (cv(ix + 1, iy, iz) - a) * u, q = b + (cv(ix + 1, iy + 1, iz) - b) * u, r = c + (cv(ix + 1, iy, iz + 1) - c) * u, s = d + (cv(ix + 1, iy + 1, iz + 1) - d) * u;
@@ -983,8 +982,9 @@ if (CAP) {
   window.__local = (x, y, z) => shipW(x, y, z); window.__solid = (x, y, z) => { const p = shipW(x, y, z); return bodyD(SHIP, p[0], p[1], p[2]); };
   window.__info = () => ({ life: LIFE.map((a) => Array.from(a.subarray(0, 40))), jel: Array.from(JEL.subarray(0, 8)), mantas: Array.from(Wd.mantas), rel: RELICS.map((r) => [r.p, max(...BODIES.map((b) => bodyD(b, r.p[0], r.p[1] + .35, r.p[2]))), hAt(r.p[0], r.p[2])]), places: PLACES, ship: SHIP.c });
   window.__step = (n, dt) => { const rd = render; render = () => {}; for (let i = 0; i < n; i++) step(dt * 1e3); render = rd; }; window.__touch = () => ({ touchOn, tmf, tmr, tmu, tbst, n: TF.size }); window.__pad = () => ({ padOn, menu, mapOn, torchOn, mapZ, mapZT, MC: [MC.x, MC.y], MV: [MV.x, MV.z, MV.w], trackI, wp: Array.from(WPT).slice(1, 3), bst: F[BST], yaw: F[YAW], pitch: F[PIT], front, prompt: PZ.prompt && PZ.prompt.label });
-  window.__front = () => front; window.__ui = ui; window.__home = HOME; window.__bow = BOWV;
-  window.__cave = () => ({ len: CAVE.len, reach: CAVE.reach, chunks: CAVE.n, tris: CAVE.ni / 3, verts: CAVE.nv, ents: CAVE.ents, mouths: CAVE.mouths, ch: CAVE.ch, edges: CAVE.edges.map((P) => ({ ent: P.ent, P })) }); window.__cd = caveD; window.__great = GREAT; window.__reel = RL; window.__air = AR; window.__crit = CR_; window.__gt = (dt) => { menu = false; saveOff = false; caveTick(dt); gameTick(dt); }; window.__use = puzzleUse; window.__rload = reelLoad; window.__gW = gW; window.__nodes = CAVE.nodes; window.__chW = chW; window.__pz = PZ; window.__use = puzzleUse; window.__F = F; window.__got = () => Array.from(RELGOT);
+  window.__bodies = () => BODIES.map((b) => ({ c: b.c })); window.__bodyD = (k, x, y, z) => bodyD(BODIES[k], x, y, z); window.__bodyW = (k, x, y, z) => bodyW(BODIES[k], x, y, z);
+  window.__bricks = () => CG.length / 64; window.__front = () => front; window.__ui = ui; window.__home = HOME; window.__bow = BOWV;
+  window.__cave = () => ({ len: CAVE.len, reach: CAVE.reach, chunks: CAVE.n, tris: CAVE.ni / 3, verts: CAVE.nv, ents: CAVE.ents, mouths: CAVE.mouths, cords: CAVE.cords, ch: CAVE.ch, edges: CAVE.edges.map((P) => ({ ent: P.ent, P })) }); window.__cd = caveD; window.__great = GREAT; window.__reel = RL; window.__air = AR; window.__crit = CR_; window.__gt = (dt) => { menu = false; saveOff = false; caveTick(dt); gameTick(dt); }; window.__use = puzzleUse; window.__rload = reelLoad; window.__gW = gW; window.__nodes = CAVE.nodes; window.__chW = chW; window.__pz = PZ; window.__use = puzzleUse; window.__F = F; window.__got = () => Array.from(RELGOT);
   window.__fauna = (k) => ANIM.map((a, i) => ({ i, k: a.k, x: a.x, y: a.y, z: a.z, hx: a.hx, hy: a.hy, hz: a.hz, R: a.R, d: a.d, sp: a.sp, yaw: a.yaw, len: a.len, near: a.near, flee: a.flee, look: a.look, cap: a.K.cap, ell: a.K.ell })).filter((a) => k === undefined || a.k === k); window.__solidAt = solidAt; window.__anim = ANIM; window.__ftick = fauna;
   window.__map = mapKey; window.__save = gameSave;
   window.__levels = async (on) => { sound(); for (const k in VOLS) setLevel(k, k === 'all' || on.includes(k) ? 1 : 0); menu = false; F[SPD] = 1; const an = new AnalyserNode(AC, { fftSize: 2048 }); OUT.connect(an); await new Promise((r) => setTimeout(r, 900)); let e = 0, n = 0; const d = new Float32Array(2048); for (let i = 0; i < 30; i++) { if (i === 3) for (const k in VOLS) if (k !== 'all') preview(k); F[BST] = 1; await new Promise((r) => setTimeout(r, 60)); an.getFloatTimeDomainData(d); for (const v of d) { e += v * v; n++; } } OUT.disconnect(an); return sqrt(e / n); };

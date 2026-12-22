@@ -71,7 +71,10 @@ function furnish(g) {
   const free = (u, v, r) => ways.every((w) => hypot(w[0] - u, w[1] - v) > r) && g.cols.every((c) => hypot(c[0] - u, c[1] - v) > r + c[2] * 0.6), beam = (u, v, w, k, col, reach = 70) => { g.beams.push([gW(g, u, ey * 1.05, v), w, gW(g, u * 0.8, -ey * 0.72, v * 0.8), k]); g.lamps.push([gW(g, u, ey * 0.35, v), reach, col]); };
   if (g.t === 0) for (let t = 0; t < 900 && g.cols.length < 20; t++) { const a = rnd() * TAU, q = sqrt(rnd()) * 0.8, r = rr(2.4, 4.6), u = cos(a) * q * ex, v = sin(a) * q * ez; if (free(u, v, r + 6)) g.cols.push([u, v, r, 0]); }
   if (g.t === 1) for (let t = 0; t < 600 && g.cols.length < 12; t++) { const a = rnd() * TAU, q = sqrt(rnd()) * 0.75, r = rr(3, 5.5), u = cos(a) * q * ex, v = sin(a) * q * ez; if (free(u, v, r + 5)) g.cols.push([u, v, r, r * rr(0.7, 1.2)]); }
-  if (g.t === 2) for (const u of [-48, -9, 34]) g.cols.push([u, rr(-20, 16), rr(2.6, 4), 0]);
+  if (g.t === 2) { // bridges, where no passage runs through them
+    const pts = []; for (const P of CAVE.edges) for (const p of P) { gL(g, p[0], p[2], o); if (abs(o[0]) < ex + 20 && abs(o[1]) < 40) pts.push([o[0], p[1] - g.y, p[3] * (p[4] === 1 ? 1.8 : 1)]); }
+    for (const u0 of [-48, -9, 34]) { const y0 = rr(-20, 16), r = rr(2.6, 4), q = (k) => fract(sin(k * 12.9898 + u0) * 43758.5453); let b = null, bs = -1e9; for (let t = 0; t < 150; t++) { const u = u0 + (t && q(t) * 30 - 15), y = t ? q(t + 500) * 46 - 24 : y0, s = min(5, pts.reduce((m, p) => min(m, hypot(p[0] - u, p[1] - y) - p[2] - r), 1e9)); if (s > bs) { bs = s; b = [u, y, r, 0]; } } g.cols.push(b); }
+  }
   if (g.t === 4) for (let t = 0; t < 1500 && g.cols.length < 24; t++) { const a = rnd() * TAU, q = sqrt(rnd()) * 0.86, r = rr(2.6, 5.4), u = cos(a) * q * ex, v = sin(a) * q * ez; if (free(u, v, r + 2.5)) g.cols.push([u, v, r, (rnd() < 0.5 ? -1 : 1) * r * rr(4, 6.5)]); }
   if (g.t === 5) for (let i = 0; i < 6; i++) for (const s of [-1, 1]) { const u = -20 + i * 8, v = s * 8; if (free(u, v, 3.2)) g.cols.push([u, v, 1.25, rnd() < 0.3 ? rr(-8, -2) : 1.4]); }
   const C = { 0: [0.45, 0.95, 1], 1: [0.72, 0.62, 1], 2: [0.35, 0.72, 1], 3: [0.62, 0.95, 1], 4: [1, 0.86, 0.55], 5: [1, 0.88, 0.62], 6: [0.40, 1, 0.82] }[g.t], c = (k) => C.map((x) => x * k);
@@ -183,7 +186,10 @@ async function buildCaves() {
 function dressCaves(meshIds) {
   rseed(901); const I = meshIds.map(() => []);
   const wall = (x, y, z, dx, dy, dz) => { for (let t = 0; t < 26; t += 0.5) if (caveD(x + dx * t, y + dy * t, z + dz * t) > 0) return t; return -1; };
-  const put = (m, x, y, z, s, q, mat) => I[m].push(x, y, z, s, q[0], q[1], q[2], q[3], mat, rnd(), 1, 0);
+  const put = (m, x, y, z, s, q, mat) => { // nothing hangs in the open sea over a sinkhole; crystals grow out of the rock, not beside it
+    if (y > hAt(x, z) - 0.4) return;
+    if (m === 3) { const a = 2 * (q[0] * q[1] - q[3] * q[2]), b = 1 - 2 * (q[0] * q[0] + q[2] * q[2]), c = 2 * (q[1] * q[2] + q[3] * q[0]); let t = 0; while (t < 3 && caveD(x, y, z) < 0) { x -= a * 0.15; y -= b * 0.15; z -= c * 0.15; t += 0.15; } if (t >= 3) return; }
+    I[m].push(x, y, z, s, q[0], q[1], q[2], q[3], mat, rnd(), 1, 0); };
   const reach = (x, y, z, s) => { for (let t = 0; t < 90; t += 0.6) if (caveD(x, y + s * t, z) > 0) return t; return -1; };
   const near = (x, z, W) => CAVE.ch.some((c) => hypot(c.x - x, c.z - z) < 26);
   for (const P of CAVE.edges) for (const p of P) { if (near(p[0], p[2])) continue; const k = rnd() < 0.4 ? 5 : 2; for (let j = 0; j < k; j++) {
@@ -200,6 +206,7 @@ function dressCaves(meshIds) {
     else if (rnd() < 0.4) put(0, x, y - dn - 0.4, z, rr(0.6, g.t === 4 ? 4 : 2.2), qAxis(0, 1, 0, rnd() * 6), 11); else if (rnd() < 0.5) put(1 + (rnd() * 2 | 0), x, y - dn + 0.15, z, rr(0.5, g.t === 3 ? 3 : 1.6), qRand(), 11); }
   // crystals: clusters growing out of the walls
   for (const P of CAVE.edges) if (P.ent === undefined) for (let k = 4; k < P.length - 3; k += 5 + (rnd() * 9 | 0)) { const p = P[k], a = rnd() * TAU, e = rr(-0.9, 0.7), d = nrm3([cos(a), e, sin(a)]), t = wall(p[0], p[1], p[2], ...d); if (t < 0 || near(p[0], p[2])) continue; for (let j = 0; j < 9; j++) { const o = [p[0] + d[0] * (t + 0.15) + rr(-0.7, 0.7), p[1] + d[1] * (t + 0.15) + rr(-0.6, 0.6), p[2] + d[2] * (t + 0.15) + rr(-0.7, 0.7)], n = nrm3([-d[0] + rr(-0.6, 0.6), -d[1] + rr(-0.6, 0.6), -d[2] + rr(-0.6, 0.6)]); put(3, ...o, rr(0.25, 1.1), qMul(qFromY(...n), qAxis(0, 1, 0, rnd() * 6)), 12); } }
+  if (CAP) window.__dec = () => I.flatMap((a, m) => { const o = []; for (let i = 0; i < a.length; i += 12) o.push([m, a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 5], a[i + 6], a[i + 7]]); return o; });
   let n = 0; CAVE.dec = []; const all = []; I.forEach((a, m) => { // sorted by table cell so each chunk's are one run
     const K = []; for (let i = 0; i < a.length; i += 12) K.push([caveKey(a[i], a[i + 1], a[i + 2]), i]); K.sort((p, q) => p[0] - q[0]); const R = new Map(); for (const [k, i] of K) { let r = R.get(k); if (!r) R.set(k, r = [n, 0]); r[1]++; n++; for (let j = 0; j < 12; j++) all.push(a[i + j]); } CAVE.dec.push([meshIds[m], [...R].map(([k, r]) => { const x = k % CGX, y = floor(k / CGX) % CGY, z = floor(k / CGX / CGY); return [CX0 + (x + 0.5) * CCH, CY0 + (y + 0.5) * CCH, CX0 + (z + 0.5) * CCH, r[0], r[1]]; })]); });
   CAVE.decB = buf(new Float32Array(all), BU.VERTEX);
@@ -240,10 +247,14 @@ function caveLine(m) {
   for (const l of L) for (let k = 0; k < l.length - 1; k++) { const a = l[k], b = l[k + 1], d = hypot(pts[a][0][0] - pts[b][0][0], pts[a][0][1] - pts[b][0][1], pts[a][0][2] - pts[b][0][2]); pts[a][1].push([b, d]); pts[b][1].push([a, d]); }
   const Qe = []; CAVE.edges.forEach((P, i) => { if (P.ent !== undefined) { pts[L[i][0]][2] = 0; Qe.push(L[i][0]); } }); while (Qe.length) { const a = Qe.shift(); for (const [b, d] of pts[a][1]) if (pts[a][2] + d < pts[b][2] - 0.01) { pts[b][2] = pts[a][2] + d; Qe.push(b); } }
   CAVE.reach = pts.every((p) => p[2] < 1e8); CAVE.len = CAVE.edges.reduce((s, P) => s + P.reduce((t, p, k) => k ? t + hypot(p[0] - P[k - 1][0], p[1] - P[k - 1][1], p[2] - P[k - 1][2]) : 0, 0), 0);
-  CAVE.lineR = []; CAVE.mouths = []; const UP = [0, 1, 0];
+  CAVE.lineR = []; CAVE.mouths = []; CAVE.cords = []; const UP = [0, 1, 0];
+  // where the cord lies under a path point; between two of them it follows the floor, with more points where a straight cord would run into it
+  const lay = (p) => { const g = greatAt(p[0], p[1], p[2], 1.08); let y = floorY(p[0], p[1], p[2], g ? (g.t === 2 ? 3 : 80) : p[3] * (p[4] === 1 ? 1.7 : 0.62)); for (let j = 0; j < 20 && caveD(p[0], y, p[2]) > -0.15; j++) y += 0.15; return [p[0], y, p[2]]; };
+  const cord = (a, b, d) => { const A = lay(a), B = lay(b); let bad = false; for (let t = 1; t < 8 && !bad; t++) bad = caveD(...mix3(A, B, t / 8)) > 0; if (!bad || d > 3) return [A]; const c = [0, 1, 2, 3].map((k) => (a[k] + b[k]) / 2); c.push(a[4]); return [...cord(a, c, d + 1), ...cord(c, b, d + 1)]; };
   for (let e = 0; e < L.length; e++) { const P = CAVE.edges[e], l = L[e]; if (P.ent !== undefined) { mouthLine(m, P); continue; }
-    for (let k = 0; k < P.length - 1; k += 6) { const i0 = m.i.length, Z = []; for (let j = k; j <= min(k + 6, P.length - 1); j++) { const p = P[j]; const g = greatAt(p[0], p[1], p[2], 1.08); Z.push([p[0], floorY(p[0], p[1], p[2], g ? (g.t === 2 ? 3 : 80) : p[3] * (p[4] === 1 ? 1.7 : 0.62)), p[2]]); } m.set(ROPE, 0.95); m.tube(Z, 0.02, 5);
-      for (let j = 0; j < Z.length - 1; j++) { pin(m, Z[j], UP); if (j & 1) continue; const a = pts[l[k + j]][2], b = pts[l[k + j + 1]][2], s = a > b ? 1 : -1, t = nrm3([(Z[j + 1][0] - Z[j][0]) * s, (Z[j + 1][1] - Z[j][1]) * s, (Z[j + 1][2] - Z[j][2]) * s]); lineArrow(m, mix3(Z[j], Z[j + 1], 0.5), t, nrm3(crs3(t, crs3(UP, t)))); }
+    for (let k = 0; k < P.length - 1; k += 6) { const i0 = m.i.length, S = [], n = min(k + 6, P.length - 1); for (let j = k; j < n; j++) S.push(cord(P[j], P[j + 1], 0)); S.push([lay(P[n])]); const Z = S.flat(); m.set(ROPE, 0.95); m.tube(Z, 0.02, 5); CAVE.cords.push(Z);
+      for (const z of Z.slice(0, -1)) pin(m, z, UP);
+      for (let j = 0; j < S.length - 1; j += 2) { const a = pts[l[k + j]][2], b = pts[l[k + j + 1]][2], s = a > b ? 1 : -1, h = S[j].length >> 1, A = S[j][h], B = S[j][h + 1] || S[j + 1][0], t = nrm3([(B[0] - A[0]) * s, (B[1] - A[1]) * s, (B[2] - A[2]) * s]); lineArrow(m, mix3(A, B, 0.5), t, nrm3(crs3(t, crs3(UP, t)))); }
       CAVE.lineR.push([Z[Z.length >> 1], i0, m.i.length - i0]); } }
 }
 

@@ -341,7 +341,9 @@ fn lamps(p: vec3f, n: vec3f, v: vec3f, gl: f32) -> vec3f {
   return c + vec3f(.030, .066, .076) * (.65 + .35 * n.y); // glow-worm light
 }
 fn sunE(y: f32, z: f32) -> vec3f { return SUNC * exp(kd(z) * (min(y, 0.) / g.sun.y)) * (.5 + .5 * sat(-y / 30.)); }
-fn vol(p: vec3f) -> vec4f { return select(vec4f(1., 1., 0., 0.), textureSampleLevel(tV, sC, (p - vec3f(-192., -56., -192.)) / vec3f(384., 60., 384.), 0.), inG(p)); }
+// 0 in the garden, 1 at its edge: its light, sand and colours run into the open ocean's
+fn edgeK(p: vec3f) -> f32 { return ss(158., 187., max(abs(p.x), abs(p.z))); }
+fn vol(p: vec3f) -> vec4f { return select(vec4f(1., 1., 0., 0.), mix(textureSampleLevel(tV, sC, (p - vec3f(-192., -56., -192.)) / vec3f(384., 60., 384.), 0.), vec4f(1., 1., 0., 0.), edgeK(p)), inG(p)); }
 fn amb(p: vec3f, n: vec3f, sky: f32, z: f32) -> vec3f {
   let up = n.y * .5 + .5;
   return mix(vec3f(.22, .60, .80), vec3f(.34, .56, .82), z) * exp(kd(z) * min(p.y, 0.) * 1.2) * (.3 + .7 * sky) * (.24 + .76 * up * up) * 1.3 * (.55 + .45 * sat(-p.y / 30.)) + vec3f(.003, .010, .016);
@@ -402,8 +404,8 @@ struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
   // sky seen from a hollow: the ground around against this point
   let rim = (hS(vec2f(x - 9., z)).x + hS(vec2f(x + 9., z)).x + hS(vec2f(x, z - 9.)).x + hS(vec2f(x, z + 9.)).x) * .25 - h;
   let rim2 = (hS(vec2f(x - 26., z - 15.)).x + hS(vec2f(x + 26., z - 15.)).x + hS(vec2f(x, z + 30.)).x) / 3. - h;
-  // under the garden's own (voxel) terrain: sink out of sight
-  h -= 4. * ss(191., 188.5, max(abs(x), abs(z)));
+  // under the garden's own (voxel) terrain, which ends at 190 m: sink out of sight
+  h -= 4. * ss(188., 186., max(abs(x), abs(z)));
   let w = vec3f(x, h, z);
   o.cp = g.vp * vec4f(w, 1.); o.wp = w; o.n = nr; o.op = w; o.on = nr;
   o.m = vec4f(0., -1., 1., hr.y); o.q = vec4f(0., 0., 0., 1.);
@@ -412,7 +414,7 @@ struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
 }
 @vertex fn vsClipS(@location(0) gv: vec2u, @location(1) a: vec4f, @location(2) b: vec4f) -> @builtin(position) vec4f {
   let x = a.x + f32(gv.x) * a.z; let z = a.y + f32(gv.y) * a.z;
-  return g.vp * vec4f(x, hS(vec2f(x, z)).x - 4. * ss(191., 188.5, max(abs(x), abs(z))), z, 1.);
+  return g.vp * vec4f(x, hS(vec2f(x, z)).x - 4. * ss(188., 186., max(abs(x), abs(z))), z, 1.);
 }
 // the galleon's hard-surface model (galleon.js)
 struct SI { @location(0) p: vec3f, @location(1) n: vec4f, @location(2) uv: vec2f, @location(3) m: vec4u, @location(4) a: vec4f, @location(5) q: vec4f };
@@ -524,7 +526,8 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
   var sgro = 0.;
   let sk = textureSample(tD, sR, vec2f((i.op.x + i.op.z) * .33, i.op.y * .035));
   let sk2 = textureSample(tD, sR, vec2f((i.op.x - i.op.z) * 1.1, i.op.y * .11));
-  let gm = select(vec4f(.25 * i.m.w, 0., 0., 1. - i.m.w), textureSample(tM, sC, i.wp.xz / 384. + .5), inG(i.wp));
+  let ek = edgeK(i.wp); var rw = i.m.w; if (mat == 0 && sd > -.5 && ek > 0.) { rw = hS(i.wp.xz).y; }
+  let gm = mix(textureSample(tM, sC, i.wp.xz / 384. + .5), vec4f(.25 * rw, 0., 0., 1. - rw), select(1., ek, inG(i.wp)));
   let ca = caus(i.wp, dist);
   let hgt = A.h * .5 + B.h * .35 + C.h * .15;
   var sand = 0.; var bump = 1.7; var gloss = .1; var alb = vec3f(0.); var emi = vec3f(0.); var vao = 1.; var flu = 0.;
@@ -548,6 +551,7 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
       vao = i.ao; sand = ss(.80, .93, n0.y + (A.h - .5) * .12) * (1. - ss(.35, .75, i.m.w + (B.h - .5) * .5));
     }
     if (mat == 0) {
+      if (sd > -.5) { sand = ek * ss(.80, .93, n0.y + (A.h - .5) * .12) * (1. - ss(.35, .75, rw + (B.h - .5) * .5)); }
       alb = mix(alb, vec3f(.13, .15, .14) * (.55 + .6 * B.h), flt * gm.a * .7);
       let mg = flt * sat(gm.r * 1.5 - .45 + (B.c - .5) * 1.6) * ss(.35, .6, A.h) * ss(-34., -40., i.wp.y);
       alb = mix(alb, vec3f(.24, .08, .08) * (.4 + .9 * B.h), mg * .7);

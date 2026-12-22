@@ -33,6 +33,7 @@ const wrapA = (a) => a - TAU * round(a / TAU);
 // a point of the home loop, kept off the ground
 function loopAt(a, ph) {
   a.tx = a.hx + a.R * cos(ph); a.tz = a.hz + a.R * a.flat * sin(ph); a.ty = min(max(a.hy + a.bob * sin(a.bf * ph + a.seed * 9), hAt(a.tx, a.tz) + a.K.clr + a.len * 0.35), -1.8);
+  if (abs(a.tx) < 200 && abs(a.tz) < 200) for (let k = 0; k < 14 && a.ty < -3 && solidAt(a.tx, a.ty, a.tz) > -0.6; k++) a.ty += 1.2; // the garden's arches and pillars: over them
 }
 function scare(a, t) { a.flee = max(a.flee, t); a.look = 0; a.cd = max(a.cd, 14 + a.seed * 16); }
 function fauna(dt) {
@@ -45,7 +46,7 @@ function fauna(dt) {
   for (let i = 0; i < ANIM.length; i++) {
     const a = ANIM[i], K = a.K; let rx = a.x - px, ry = a.y - py, rz = a.z - pz; const hx = a.hx - px, hz = a.hz - pz;
     if (!(a.near ? rx * rx + rz * rz < 270 * 270 : hx * hx + hz * hz < (a.R + 240) * (a.R + 240))) { a.near = false; a.ph += a.w * dt; continue; }
-    if (!a.near) { a.ph = a.ph % TAU; loopAt(a, a.ph); a.x = a.tx; a.y = a.ty; a.z = a.tz; const sg = a.w > 0 ? 1 : -1; a.yaw = atan2(-sin(a.ph) * sg, -a.flat * cos(a.ph) * sg); a.pit = a.yr = a.rol = a.kx = a.ky = a.kz = 0; a.sp = a.cruise; a.flee = a.look = 0; a.near = true; rx = a.x - px; ry = a.y - py; rz = a.z - pz; }
+    if (!a.near) { a.ph = a.ph % TAU; loopAt(a, a.ph); for (let k = 0; k < 20 && solidAt(a.tx, a.ty, a.tz) > -0.6; k++) loopAt(a, a.ph += 0.3); a.x = a.tx; a.y = a.ty; a.z = a.tz; const sg = a.w > 0 ? 1 : -1; a.yaw = atan2(-sin(a.ph) * sg, -a.flat * cos(a.ph) * sg); a.pit = a.yr = a.rol = a.kx = a.ky = a.kz = 0; a.sp = a.cruise; a.flee = a.look = 0; a.near = true; rx = a.x - px; ry = a.y - py; rz = a.z - pz; }
     const d = sqrt(rx * rx + ry * ry + rz * rz) || 1e-3, gap = d - a.len * (K.cap ? 0.3 : 0.4); a.d = d; NEARA[n++] = a;
     const clos = (vx * rx + vy * ry + vz * rz) / d, face = (lx * rx + ly * ry + lz * rz) / d; // closing speed, looked at
     if (a.flee > 0) a.flee -= dt; if (a.cd > 0) a.cd -= dt; if (a.look > 0 && (a.look -= dt) <= 0) a.cd = 30 + 40 * ihash(i, F[TIME] | 0, 3);
