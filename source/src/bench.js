@@ -5,7 +5,7 @@
 {
   const LOGN = 1 << 16, logFrame = new Float32Array(LOGN), logGpu = new Float32Array(LOGN), logT = new Float32Array(LOGN), logGT = new Float32Array(LOGN); // times into the route (s)
   let resume = null, flying = false, bench = false, last = 0, nFrame = 0, nGpu = 0;
-  const stop = () => { flying = bench = false; dynT = 0; benching = false; [F[CX], F[CY], F[CZ], F[YAW], F[PIT]] = resume; F[VX] = F[VY] = F[VZ] = 0; };
+  const stop = () => { flying = bench = false; dynT = 0; benching = false; hudEl.style.visibility = ''; [F[CX], F[CY], F[CZ], F[YAW], F[PIT]] = resume; F[VX] = F[VY] = F[VZ] = 0; };
   const report = () => {
     const st = (a, n) => { const s = Array.from(a.subarray(0, n)).sort((x, y) => x - y); let sum = 0; for (const v of s) sum += v; return { n, avg: sum / n, p99: s[min(n - 1, floor(n * 0.99))], max: s[n - 1] }; };
     const fm = (o) => `avg ${o.avg.toFixed(2)}  p99 ${o.p99.toFixed(2)}  max ${o.max.toFixed(2)} ms`;
@@ -35,7 +35,7 @@
       else {
         flying = true; bench = e.code === 'KeyB'; F[FLT] = 0; resume = [F[CX], F[CY], F[CZ], F[YAW], F[PIT]]; last = F[LAST]; nFrame = nGpu = 0;
         // a benchmark hides the stats line and holds the resolution: dynT at -Infinity keeps frame() from tuning it
-        benching = true;
+        benching = true; hudEl.style.visibility = 'hidden'; // depth, compass and progress are the diver's, who is not swimming now
         if (bench) { hud = false; info.textContent = ''; pix = PIXMAX; det = 1; resize(); dynT = -Infinity; }
       }
     } else if (flying && /Digit[1-6]/.test(e.code)) stop();
