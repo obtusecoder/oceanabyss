@@ -29,6 +29,7 @@ function mkSound(ac) {
   const rum = G(0.34, sea.d); src(1, BQ('lowpass', 150, 0.7, rum)); lfo(0.07, 0.11, rum.gain); lfo(0.113, 0.08, rum.gain);
   // surface wash + water rush: the same noise played at another speed, so the loops never line up
   const wash = G(0.25, sea.d), wave = G(1, wash), rush = G(0, diver.d), rushF = BQ('bandpass', 300, 0.9, rush);
+  const wind = G(0, sea.d); src(1.31, BQ('bandpass', 1400, 0.35, wind), BQ('bandpass', 520, 0.6, wind)); // in the open air
   src(0.63, BQ('bandpass', 420, 0.5, wave), rushF); lfo(0.09, 0.3, wave.gain); lfo(0.151, 0.25, wave.gain);
   // drone: stacked fifths on D, each note a pair of slightly detuned sines that slowly beat
   const pad = G(1, music.d, G(1.5, music.w));
@@ -81,6 +82,7 @@ function mkSound(ac) {
     if (q & 16) play(fx, t, 1900, 1500, 0.05, 0.04, 0.003);
     // caves: the sea falls silent, drips echo; footsteps, splashes, a jump
     const cv = F[CVK], dry = UB[81]; if (cv > 0.5) { wash.gain.setTargetAtTime(0, t, 0.5); rum.gain.setTargetAtTime(dry ? 0.03 : 0.16, t, 0.6); }
+    const open = F[CY] > 0; wind.gain.setTargetAtTime(open ? 0.22 + 0.4 * min(v / 20, 1) : 0, t, open ? 0.12 : 0.05); if (open) rum.gain.setTargetAtTime(0.02, t, 0.1);
     if (cv > 0.9 && t > tK) { const f = rr(700, 1900); play(amb, t, f, f * rr(1.3, 1.9), 0.09, rr(0.02, 0.07), 0.003); tK = t + rr(0.4, dry ? 1.6 : 5); }
     if (q & 64) play(step_, t, rr(120, 160), 60, 0.12, 0.16, 0.004); if (q & 128) play(splash, t, rr(300, 420), rr(700, 900), 0.18, 0.05, 0.03); if (q & 256) for (let i = 0; i < 5; i++) play(splash, t + i * 0.05, rr(250, 600), rr(700, 1200), 0.2, 0.09, 0.01);
     if (q & 512) play(splash, t, 130, 70, 0.22, 0.28, 0.008); // brushed against an animal

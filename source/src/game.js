@@ -138,6 +138,6 @@ function gameTick(dt) {
   if ((saveT += dt) > 10) { saveT = 0; if (!CAP) gameSave(); }
 }
 // first dive: the controls, one line at a time
-const HINTS = ['W A S D  to swim, the mouse to look', 'E  up · Q  down · hold Shift  for the scooter', 'F  torch · M  map, right-click it to set a waypoint', 'Sinkholes lead down into the caves. Press R at the stake on the rim to clip on your line', 'Find every place, and the relics that glint near them'];
+const HINTS = ['W A S D  to swim, the mouse to look', 'E  up · Q  down · hold Shift  for the scooter', 'F  torch · M  map, right-click it to set a waypoint', 'Race to the surface with Shift, aiming up, to leap out of the water', 'Sinkholes lead down into the caves. Press R at the stake on the rim to clip on your line', 'Find every place, and the relics that glint near them'];
 let hintI = 0;
 function hints() { if (hintI || foundN || nRel) return; const next = () => { if (hintI >= HINTS.length) { hintEl.className = ''; return; } hintEl.textContent = HINTS[hintI++]; hintEl.className = 'on'; setTimeout(next, 6000); }; setTimeout(next, 1500); }

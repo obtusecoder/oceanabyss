@@ -129,7 +129,7 @@ function mapDraw() {
   }
   mapLabel();
   // side list in the order set when the map was opened (nearest first): distance and which way to turn
-  let h = `<div class=mh><b>${(-F[CY]).toFixed(0)} m deep</b><span>${foundN}/${PLACES.length} places · ${nRel}/${NREL} relics</span></div>`;
+  let h = `<div class=mh><b>${max(0, -F[CY]).toFixed(0)} m deep</b><span>${foundN}/${PLACES.length} places · ${nRel}/${NREL} relics</span></div>`;
   if (trackI === WP) { const dx = WPT[1] - cx, dz = WPT[2] - cz, d = hypot(dx, dz); h += `<div class="mr on" data-i=${WP}><i style="transform:rotate(${atan2(dx, -dz) - yaw - PI / 2}rad)">➤</i><span>Waypoint</span><em>${d >= 1000 ? (d / 1000).toFixed(1) + ' km' : d.toFixed(0) + ' m'}</em></div>`; }
   for (const i of mapOrd) {
     const p = PLACES[i], dx = p[1] - cx, dz = p[2] - cz, d = hypot(dx, dz); let rt = 0, rg = 0; for (let k = 0; k < NREL; k++) if (RELICS[k].place === p[0]) { rt++; rg += RELGOT[k]; }
