@@ -130,14 +130,42 @@ function dressCaves(meshIds) {
     const K = []; for (let i = 0; i < a.length; i += 12) K.push([caveKey(a[i], a[i + 1], a[i + 2]), i]); K.sort((p, q) => p[0] - q[0]); const R = new Map(); for (const [k, i] of K) { let r = R.get(k); if (!r) R.set(k, r = [n, 0]); r[1]++; n++; for (let j = 0; j < 12; j++) all.push(a[i + j]); } CAVE.dec.push([meshIds[m], [...R].map(([k, r]) => { const x = k % CGX, y = floor(k / CGX) % CGY, z = floor(k / CGX / CGY); return [CX0 + (x + 0.5) * CCH, CY0 + (y + 0.5) * CCH, CX0 + (z + 0.5) * CCH, r[0], r[1]]; })]); });
   CAVE.decB = buf(new Float32Array(all), BU.VERTEX);
 }
-// guideline geometry (ship vertex format): a white cord down every passage, with arrow markers pointing to the nearest way out
+// guideline geometry (ship vertex format): a white cord down every passage, pegged to the rock, with arrow markers pointing
+// to the nearest way out. At a sinkhole it is tied to a stake on the rim and runs down the wall that becomes the floor.
+const peg = (m, a, b) => { m.set(IRON, 0.5); m.tube([a, b], 0.022, 5); };
+function lineArrow(m, q, t, n) { // both faces, so it reads from above and below; n = off the rock
+  const w = nrm3(crs3(n, t)), o = [0, 1, 2].map((k) => q[k] + n[k] * 0.03), at = (a, b) => [0, 1, 2].map((k) => o[k] + t[k] * a + w[k] * b); m.set(OCHRE, 0.9);
+  for (const u of [-1, 1]) { const A = [at(0.26, 0), at(-0.13, 0.16), at(-0.13, -0.16)].map((p) => m.v(...p, n[0] * u, n[1] * u, n[2] * u, 0, 0.1)); u > 0 ? m.i.push(A[0], A[1], A[2]) : m.i.push(A[0], A[2], A[1]); }
+}
+function mouthLine(m, P) {
+  const e = CAVE.ents[P.ent], end = P[P.length - 1], hx = end[0] - e.x, hz = end[2] - e.z, hl = hypot(hx, hz), H = [hx / hl, hz / hl], D = [], Z = [], N = [];
+  for (let k = 0; k < P.length - 1; k++) { const a = P[k], b = P[k + 1], L = hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = Math.ceil(L / 1.5); for (let j = 0; j < n; j++) D.push(mix3(a, b, j / n)); } D.push(end.slice(0, 3));
+  const K = D.filter((p) => p[1] < e.h - 2.5), n = K.length, off = [], nor = [];
+  for (let k = 0; k < n; k++) { // the side of the shaft that turns into the floor lower down
+    const a = K[max(k - 4, 0)], b = K[min(k + 4, n - 1)], th = (b[0] - a[0]) * H[0] + (b[2] - a[2]) * H[1], ty = b[1] - a[1], l = hypot(th, ty), q = mix(ty / l, 0, sstep(n - 8, n - 1, k)), v = mix(-th / l, -1, sstep(n - 8, n - 1, k)), u = nrm3([H[0] * q, v, H[1] * q]);
+    let t = 0; const lim = k > n - 8 ? 3.1 : 11; while (t < lim && caveD(K[k][0] + u[0] * (t + 0.1), K[k][1] + u[1] * (t + 0.1), K[k][2] + u[2] * (t + 0.1)) < -0.35) t += 0.1; off.push(t); nor.push(u);
+  }
+  for (let k = 0; k < n; k++) { let o = off[k]; for (let j = -2; j <= 2; j++) o = min(o, off[clamp(k + j, 0, n - 1)] + abs(j) * 0.7); Z.push([0, 1, 2].map((q) => K[k][q] + nor[k][q] * o)); N.push([-nor[k][0], -nor[k][1], -nor[k][2]]); }
+  // the stake on the rim, and the cord over the lip: lifted wherever it would cut the ground
+  const r = e.r + 4.5, sx = e.x - H[0] * r, sz = e.z - H[1] * r, sy = hAt(sx, sz), top = [sx, sy + 1.05, sz]; m.set(OAK, 0.4); m.tube([[sx - H[0] * 0.15, sy - 0.8, sz - H[1] * 0.15], [sx, sy + 1.25, sz]], 0.07, 8); m.set(ROPE, 0.8); m.tube([[sx, sy + 0.98, sz], [sx, sy + 1.12, sz]], 0.1, 8);
+  const Y = [top]; for (let k = 1; k < 10; k++) { const p = mix3(top, Z[0], k / 10); for (let j = 0; j < 40 && caveD(...p) > -0.2 && p[1] < hAt(p[0], p[2]) + 0.12; j++) p[1] += 0.1; Y.push(p); }
+  const W = [...Y, ...Z], V = [...Y.map(() => [0, 1, 0]), ...N];
+  for (let k = 0; k < W.length - 1; k += 12) { const i0 = m.i.length, Q = W.slice(k, k + 13); m.set(ROPE, 0.95); m.tube(Q, 0.024, 6);
+    for (let j = 0; j < Q.length - 1; j += 4) { const i = k + j, t = nrm3([Q[j][0] - Q[j + 1][0], Q[j][1] - Q[j + 1][1], Q[j][2] - Q[j + 1][2]]); if (i < Y.length) continue; pin(m, Q[j], V[i]); lineArrow(m, mix3(Q[j], Q[j + 1], 0.5), t, V[i]); }
+    CAVE.lineR.push([Q[Q.length >> 1], i0, m.i.length - i0]); }
+  CAVE.mouths.push(W);
+}
+// an iron pin from the cord into the rock behind it (dir points off the rock), where there is rock within reach
+function pin(m, p, dir) { for (let t = 0; t < 1.6; t += 0.1) if (caveD(p[0] - dir[0] * t, p[1] - dir[1] * t, p[2] - dir[2] * t) > 0) { peg(m, [0, 1, 2].map((k) => p[k] + dir[k] * 0.04), [0, 1, 2].map((k) => p[k] - dir[k] * (t + 0.25))); return; } }
 function caveLine(m) {
   // distance to the nearest sinkhole along the network, by relaxation over passage points
   const pts = [], key = new Map(), at = (p) => { const k = `${round(p[0])},${round(p[2])},${round(p[1])}`; let i = key.get(k); if (i === undefined) { i = pts.length; key.set(k, i); pts.push([p, [], 1e9]); } return i; }, L = CAVE.edges.map((P) => P.map(at));
   for (const l of L) for (let k = 0; k < l.length - 1; k++) { const a = l[k], b = l[k + 1], d = hypot(pts[a][0][0] - pts[b][0][0], pts[a][0][1] - pts[b][0][1], pts[a][0][2] - pts[b][0][2]); pts[a][1].push([b, d]); pts[b][1].push([a, d]); }
   const Qe = []; CAVE.edges.forEach((P, i) => { if (P.ent !== undefined) { pts[L[i][0]][2] = 0; Qe.push(L[i][0]); } }); while (Qe.length) { const a = Qe.shift(); for (const [b, d] of pts[a][1]) if (pts[a][2] + d < pts[b][2] - 0.01) { pts[b][2] = pts[a][2] + d; Qe.push(b); } }
   CAVE.reach = pts.every((p) => p[2] < 1e8); CAVE.len = CAVE.edges.reduce((s, P) => s + P.reduce((t, p, k) => k ? t + hypot(p[0] - P[k - 1][0], p[1] - P[k - 1][1], p[2] - P[k - 1][2]) : 0, 0), 0);
-  CAVE.lineR = []; for (let e = 0; e < L.length; e++) { const P = CAVE.edges[e], l = L[e]; for (let k = 0; k < P.length - 1; k += 6) { const i0 = m.i.length, Z = []; for (let j = k; j <= min(k + 6, P.length - 1); j++) { const p = P[j]; let y = p[1]; for (let t = 0; t < p[3] * 0.62; t += 0.4) { if (caveD(p[0], y - 0.9, p[2]) > 0) break; y -= 0.4; } Z.push([p[0], y, p[2]]); } m.set(4, 0.9); m.tube(Z, 0.013, 3);
-    for (let j = 0; j < Z.length - 1; j += 2) { const a = pts[l[k + j]][2], b = pts[l[k + j + 1]][2], s = a > b ? 1 : -1, q = mix3(Z[j], Z[j + 1], 0.5), t = nrm3([(Z[j + 1][0] - Z[j][0]) * s, (Z[j + 1][1] - Z[j][1]) * s, (Z[j + 1][2] - Z[j][2]) * s]); m.set(OCHRE, 0.9); const w = nrm3(crs3([0, 1, 0], t)), tip = [q[0] + t[0] * 0.16, q[1] + t[1] * 0.16, q[2] + t[2] * 0.16]; for (const u of [-1, 1]) { const A = [q[0] - t[0] * 0.08 + w[0] * 0.1, q[1] - t[1] * 0.08, q[2] - t[2] * 0.08 + w[2] * 0.1], B = [q[0] - t[0] * 0.08 - w[0] * 0.1, q[1] - t[1] * 0.08, q[2] - t[2] * 0.08 - w[2] * 0.1], ny = u * 1, n = m.v(...tip, 0, ny, 0, 0, 0.1), n1 = m.v(...A, 0, ny, 0, 0, 0.1), n2 = m.v(...B, 0, ny, 0, 0, 0.1); m.i.push(n, n1, n2); } }
-    CAVE.lineR.push([Z[Z.length >> 1], i0, m.i.length - i0]); } }
+  CAVE.lineR = []; CAVE.mouths = []; const UP = [0, 1, 0];
+  for (let e = 0; e < L.length; e++) { const P = CAVE.edges[e], l = L[e]; if (P.ent !== undefined) { mouthLine(m, P); continue; }
+    for (let k = 0; k < P.length - 1; k += 6) { const i0 = m.i.length, Z = []; for (let j = k; j <= min(k + 6, P.length - 1); j++) { const p = P[j]; let y = p[1]; for (let t = 0; t < p[3] * 0.62; t += 0.4) { if (caveD(p[0], y - 0.9, p[2]) > 0) break; y -= 0.4; } Z.push([p[0], y, p[2]]); } m.set(ROPE, 0.95); m.tube(Z, 0.02, 5);
+      for (let j = 0; j < Z.length - 1; j++) { pin(m, Z[j], UP); if (j & 1) continue; const a = pts[l[k + j]][2], b = pts[l[k + j + 1]][2], s = a > b ? 1 : -1, t = nrm3([(Z[j + 1][0] - Z[j][0]) * s, (Z[j + 1][1] - Z[j][1]) * s, (Z[j + 1][2] - Z[j][2]) * s]); lineArrow(m, mix3(Z[j], Z[j + 1], 0.5), t, nrm3(crs3(t, crs3(UP, t)))); }
+      CAVE.lineR.push([Z[Z.length >> 1], i0, m.i.length - i0]); } }
 }

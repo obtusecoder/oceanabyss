@@ -124,6 +124,10 @@ svg { width: 1.5em; height: 1.5em; fill: currentColor; }
 #mp[hidden], body:not(.g) #mp { display: none; }
 #mc { width: min(86vh, 62vw); height: min(86vh, 62vw); border-radius: 14px; box-shadow: 0 0 0 1px #7ff3ff55, 0 0 0 6px #04121b, 0 0 0 7px #7ff3ff33, 0 1.2em 3em #000c; }
 #ml { width: min(22em, 30vw); max-height: min(86vh, 62vw); overflow: hidden; font: 600 clamp(7px, min(1.0vh, .8vw), 16px)/1 system-ui, sans-serif; letter-spacing: .02em; }
+#mk { position: absolute; left: 0; top: 0; display: flex; align-items: flex-start; will-change: transform; }
+#mk svg { width: 22px; height: 22px; fill: #fff; stroke: #03222d; stroke-width: 1.6; filter: drop-shadow(0 1px 3px #000); }
+#mq { margin: 20px 0 0 -4px; padding: .3em .6em; border-radius: .4em; background: #04121be6; font-size: 13px; font-weight: 600; white-space: nowrap; }
+#mq:empty { display: none; }
 #ml .mh { display: flex; flex-direction: column; gap: .45em; padding: 0 0 .9em .2em; margin-bottom: .5em; border-bottom: 1px solid #7ff3ff33; }
 #ml .mh b { font-size: 1.35em; letter-spacing: .06em; text-transform: uppercase; }
 #ml .mh span { opacity: .6; font-size: .85em; text-transform: uppercase; letter-spacing: .12em; }
@@ -171,7 +175,7 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
 <body class=l>
 <canvas id=c></canvas>
 <div id=hd><canvas id=cp></canvas><div id=dw><b id=dp>0</b><span>m deep</span></div><div id=pg></div><div id=ts></div><div id=ht></div><div id=pr></div></div>
-<div id=mp hidden><canvas id=mc width=1024 height=1024></canvas><div id=ml></div></div>
+<div id=mp hidden><canvas id=mc width=1024 height=1024></canvas><div id=ml></div><div id=mk><svg viewBox="0 0 24 24"><path d="M2 1l7 20 3.2-8.2L20.5 10z"/></svg><span id=mq></span></div></div>
 <div id=m>
   <h1>Ocean Abyss</h1>
   <div id=a>

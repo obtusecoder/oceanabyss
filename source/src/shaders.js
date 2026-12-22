@@ -324,7 +324,8 @@ fn caus2(p: vec3f, d: f32) -> f32 {
 }
 // caves. g.cv: x how dark it is where the camera is (0 open sea, 1 deep in a cave), y the eye is in air, z water level of
 // the chamber around, w 1 near a chamber. Daylight reaching p: fades with the depth of rock above it
-fn day(p: vec3f) -> f32 { if (g.cv.x <= 0.) { return 1.; } return exp(-max(hS(p.xz).x - p.y - 2., 0.) / 7.5); }
+var<private> openSea: bool = false; // set for the seabed itself: its far, coarser patches may dip below the exact height
+fn day(p: vec3f) -> f32 { if (g.cv.x <= 0. || openSea) { return 1.; } return exp(-max(hS(p.xz).x - p.y - 2., 0.) / 7.5); }
 // length of the line of sight that runs through water
 fn wet(p: vec3f, d: f32) -> f32 {
   if (g.cv.w < .5) { return d; } let a = g.cam.y - g.cv.z; let b = p.y - g.cv.z;
@@ -509,7 +510,7 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
 @fragment fn fs(i: VO, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
   let mat = i32(i.m.x + .5); let sd = i.m.y; let fl_ = select(-1., 1., ff);
   let on = normalize(i.on) * fl_; let n0 = normalize(i.n) * fl_;
-  if (sd < -.5 && g.cv.x > 0.) { for (var k = 0; k < NENT; k++) { let e = ENT[k]; if (distance(i.wp.xz, e.xy) < e.z) { discard; } } } // the seabed grid opens at the sinkholes
+  openSea = sd < -.5; if (openSea && g.cv.x > 0.) { for (var k = 0; k < NENT; k++) { let e = ENT[k]; if (distance(i.wp.xz, e.xy) < e.z) { discard; } } } // the seabed grid opens at the sinkholes
   let dist = length(i.wp - g.cam.xyz);
   let ts = select(1., i.m.z, mat >= 2);
   let A = tri(i.op, on, .1 * ts); let B = tri(i.op, on, .43 * ts); let C = tri(i.op, on, 1.9 * ts); let F = tri(i.op, on, 6.7 * ts); let fk = ss(10., 1.5, dist) * f32(mat <= 1);
@@ -983,7 +984,7 @@ struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f };
   return o;
 }
 @fragment fn fsB(i: VO) -> @location(0) vec4f {
-  let p = g.cam.xyz + normalize(i.wp - g.cam.xyz) * 600.;
+  let p = g.cam.xyz + normalize(i.wp - g.cam.xyz) * 600.; openSea = g.cv.x < .02; // seen from the open sea the backdrop is water, not rock
   return fin(fog(vec3f(0.), p, zone(p)));
 }
 `;

@@ -14,7 +14,7 @@ This version is built on **[Abyssal Garden](https://github.com/Noniv/abyssal-gar
 - **A reason to explore:** 32 places to discover and 28 relics to recover, tracked on the map and compass. Your dive is saved in the browser.
 - **Swimming with weight:** thrust against water drag, glide, drift and swell, a scooter that spools up, and solid collision with rock, wrecks and the galleon's decks.
 - **A diver's torch.** It gets brighter the deeper you go and inside the wreck.
-- **A map** of the whole ocean with scroll-wheel zoom, your trail, and the distance and direction to every place. Pick a destination and the compass leads you there. There is no teleporting.
+- **A map** of the whole ocean with scroll-wheel zoom, your trail, and the distance and direction to every place. Track a place, or right-click to set a waypoint, and the compass leads you there. There is no teleporting.
 - **A natural Earth-ocean colour grade**, with no glowing plants.
 
 The earlier engine is preserved in this branch's history (commit `6e31319`).
@@ -33,7 +33,7 @@ Download `index.html`, open it in Chrome or Edge (WebGPU), wait for the world to
 | Close the map or the menu | `Esc` |
 | Torch on / off | `F` |
 | In the air chambers | `W` `A` `S` `D` walk, `Space` jump, `R` or click to use things |
-| Map | `M`, scroll to zoom, `↑` `↓` choose a destination, `Backspace` clear |
+| Map | `M`, right-click to set or remove a waypoint, click a place to track it, scroll to zoom, drag to move |
 | Menu | `Esc` |
 | Sound | `U` |
 | Stats | `H` |

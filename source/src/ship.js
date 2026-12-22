@@ -129,9 +129,11 @@ fn hullInner(q: vec3f) -> f32 { return max(max((abs(q.z) - hb(q.x, q.y) + .32) *
 fn bx(q: vec3f, lo: vec3f, hi: vec3f) -> f32 { return sdBox(q - (lo + hi) * .5, (hi - lo) * .5); }
 fn cylY(q: vec3f, c: vec3f, r: f32, h: f32) -> f32 { let d = vec2f(length(q.xz - c.xz) - r, abs(q.y - c.y) - h); return min(max(d.x, d.y), 0.) + length(max(d, vec2f(0.))); }
 // transverse bulkhead at x = xc spanning y0..y1 with a doorway |z - dz| < dw, up to 2.6 m high
+// (openings are cut by boxes that reach well past the wall: with short ones the distance dips inside the opening, which
+// the diver would feel as an invisible sheet)
 fn bulk(q: vec3f, xc: f32, y0: f32, y1: f32, dz: f32, dw: f32) -> f32 {
   let w = bx(q, vec3f(xc - .11, y0, -8.), vec3f(xc + .11, y1, 8.));
-  return max(w, -bx(q, vec3f(xc - .5, y0 - .2, dz - dw), vec3f(xc + .5, y0 + min(y1 - y0 - .35, 2.6), dz + dw)));
+  return max(w, -bx(q, vec3f(xc - 2., y0 - .2, dz - dw), vec3f(xc + 2., y0 + min(y1 - y0 - .35, 2.6), dz + dw)));
 }
 fn rep(x: f32, s: f32, lo: f32, hi: f32) -> f32 { return x - clamp(round(x / s), lo, hi) * s; }
 fn nz(p: vec3f) -> vec2f { return vec2f(vn(p), vn(p + vec3f(31.7, 17.3, 5.9))); }
@@ -183,13 +185,13 @@ fn shipSDF(q: vec3f) -> f32 {
   d = min(d, bx(q, vec3f(-29.9, -7.4, -.17), vec3f(-28., -.8, .17)));
   // ---- decks (clipped to the hull) with hatches, beams beneath
   var hatch = 1e3;
-  hatch = min(hatch, bx(q, vec3f(2.5, -.6, -1.7), vec3f(6.5, .6, 1.7)));             // main hatch (weather deck)
-  hatch = min(hatch, bx(q, vec3f(9.4, -3.9, -1.3), vec3f(12., .6, 1.3)));            // fore hatch: weather + gun deck
-  hatch = min(hatch, bx(q, vec3f(-10.6, -3.9, -1.2), vec3f(-8.2, .6, 1.2)));         // aft companion: weather + gun deck
-  hatch = min(hatch, bx(q, vec3f(2.8, -3.9, -1.5), vec3f(6.2, -2.7, 1.5)));          // gun deck -> hold
-  hatch = min(hatch, bx(q, vec3f(-24.6, 2.6, -1.), vec3f(-22.4, 3.8, 1.)));          // skylight over the great cabin
-  hatch = min(hatch, sdEll(q - vec3f(20., 2.8, 2.2), vec3f(2.3, 1.2, 1.9)));  // collapsed forecastle deck
-  hatch = min(hatch, sdEll(q - vec3f(-4., 0., -3.4), vec3f(2.1, .8, 1.5))); // rotted weather deck
+  hatch = min(hatch, bx(q, vec3f(2.5, -2., -1.7), vec3f(6.5, 2., 1.7)));             // main hatch (weather deck)
+  hatch = min(hatch, bx(q, vec3f(9.4, -5., -1.3), vec3f(12., 2., 1.3)));            // fore hatch: weather + gun deck
+  hatch = min(hatch, bx(q, vec3f(-10.6, -5., -1.2), vec3f(-8.2, 2., 1.2)));         // aft companion: weather + gun deck
+  hatch = min(hatch, bx(q, vec3f(2.8, -5., -1.5), vec3f(6.2, -1.8, 1.5)));          // gun deck -> hold
+  hatch = min(hatch, bx(q, vec3f(-24.6, 1.4, -1.), vec3f(-22.4, 5., 1.)));          // skylight over the great cabin
+  hatch = min(hatch, sdEll(q - vec3f(20., 2.8, 2.2), vec3f(2.3, 2.2, 1.9)));  // collapsed forecastle deck
+  hatch = min(hatch, sdEll(q - vec3f(-4., 0., -3.4), vec3f(2.1, 2., 1.5))); // rotted weather deck
   var decks = 1e3;
   decks = min(decks, abs(q.y + 6.3) - .12);
   decks = min(decks, abs(q.y + 3.3) - .12);
@@ -207,7 +209,7 @@ fn shipSDF(q: vec3f) -> f32 {
   var walls = 1e3;
   walls = min(walls, bulk(q, 14., 0., 2.8, 0., 1.1));          // forecastle
   walls = min(walls, bulk(q, -12., 0., 3.2, 0., 1.1));         // wardroom front
-  walls = max(walls, -sdBox(vec3f(q.x + 12., q.y - 1.8, az - 3.), vec3f(.5, .5, .55)));
+  walls = max(walls, -sdBox(vec3f(q.x + 12., q.y - 1.8, az - 3.), vec3f(2., .5, .55)));
   walls = min(walls, bulk(q, -20., 0., 3.2, 0., 1.1));         // great cabin
   walls = min(walls, bulk(q, -20., 3.2, 6.1, 0., 1.1));        // poop cabin
   walls = min(walls, bulk(q, -14., -3.3, 0., 0., 1.1));        // gun deck aft
@@ -216,7 +218,7 @@ fn shipSDF(q: vec3f) -> f32 {
   walls = min(walls, bulk(q, 12., -6.3, -3.3, 0., 1.1));       // hold fore
   // aft gun-deck corridor with four cabins
   var corr = max(abs(az - 1.4) - .1, max(q.x + 14., max(-27.5 - q.x, max(abs(q.y + 1.65) - 1.65, 0.))));
-  corr = max(corr, -sdBox(vec3f(rep(q.x + 17.5, 6., -1., 0.), q.y + 2.15, az - 1.4), vec3f(.85, 1.2, .5)));
+  corr = max(corr, -sdBox(vec3f(rep(q.x + 17.5, 6., -1., 0.), q.y + 2.15, az - 1.4), vec3f(.85, 1.2, 2.)));
   walls = min(walls, corr);
   walls = min(walls, max(bx(q, vec3f(-20.8, -3.3, -8.), vec3f(-20.6, 0., 8.)), 1.4 - az));
   d = min(d, max(walls, ho));

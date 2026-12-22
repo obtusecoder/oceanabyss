@@ -514,11 +514,12 @@ function inView(px, py, pz, r) {
 }
 // is a solid body (galleon, monument) in view and near enough to show through the water?
 function bodyVis(b, cx, cy, cz, maxD) { const x = b.c[0] - cx, y = b.c[1] - cy, z = b.c[2] - cz, m = maxD + b.r; return x * x + y * y + z * z < m * m && inView(x, y, z, b.r); }
+const ENTR = 230; // from this close the sinkholes are open, and their rock is drawn
 // cave rock, dripstone, the guideline and the chambers near the camera
 function drawCaves(r, cx, cy, cz) {
-  const O = CAVE.org, I = CAVE.info, D = F[CVK] > 0.9 ? 135 : 95, H = CCH / 2;
+  const O = CAVE.org, I = CAVE.info, D = F[CVK] > 0.9 ? 135 : 95, H = CCH / 2, far = F[CVK] < 0.02;
   r.setPipeline(pSolid); r.setVertexBuffer(0, CAVE.vb); r.setVertexBuffer(1, inCave); r.setIndexBuffer(CAVE.ib, 'uint16');
-  for (let i = 0; i < CAVE.n; i++) { const n = I[i * 4 + 2]; if (!n) continue; const x = O[i * 3] + H - cx, y = O[i * 3 + 1] + H - cy, z = O[i * 3 + 2] + H - cz; if (x * x + y * y + z * z < D * D && inView(x, y, z, 26)) r.drawIndexed(n, 1, I[i * 4 + 1], I[i * 4]); }
+  for (let i = 0; i < CAVE.n; i++) { const n = I[i * 4 + 2]; if (!n) continue; const x = O[i * 3] + H - cx, y = O[i * 3 + 1] + H - cy, z = O[i * 3 + 2] + H - cz; let near = x * x + y * y + z * z < D * D; if (!near && far) for (let k = 0; k < CAVE.ents.length && !near; k++) { const e = CAVE.ents[k], ex = e.x - cx, ez = e.z - cz; near = ex * ex + ez * ez < ENTR * ENTR && abs(x - ex) < 34 && abs(z - ez) < 34 && abs(y - e.h + cy) < 45; } if (near && inView(x, y, z, 26)) r.drawIndexed(n, 1, I[i * 4 + 1], I[i * 4]); }
   r.setVertexBuffer(0, vbMesh); r.setVertexBuffer(1, CAVE.decB); r.setIndexBuffer(ibMesh, 'uint32');
   for (const [mi, L] of CAVE.dec) { const m = meshes[mi]; for (let i = 0; i < L.length; i++) { const q = L[i], x = q[0] - cx, y = q[1] - cy, z = q[2] - cz; if (x * x + y * y + z * z < 90 * 90 && inView(x, y, z, 28)) r.drawIndexed(m.ib.length, q[4], m.i0, m.v0, q[3]); } }
   r.setPipeline(pShip); r.setVertexBuffer(0, vbCavX); r.setVertexBuffer(1, inId); r.setIndexBuffer(ixCavX, 'uint32');
@@ -529,7 +530,7 @@ function drawCaves(r, cx, cy, cz) {
 // where the diver is with respect to the caves: darkness, chamber, water level; fills the cave part of the uniforms
 function caveTick(dt) {
   const x = F[CX], y = F[CY], z = F[CZ], below = hAt(x, z) - y, c = below > 1 ? caveD(x, y, z) : 3; let k = 0;
-  if (c < 2.9 && below > 1) k = clamp((below - 1) / 14, 0.02, 1); else for (const e of CAVE.ents) if (hypot(e.x - x, e.z - z) < 130) k = 0.001;
+  if (c < 2.9 && below > 1) k = clamp((below - 1) / 14, 0.02, 1); else for (const e of CAVE.ents) if (hypot(e.x - x, e.z - z) < ENTR) k = 0.001;
   F[CVK] = k; PZ.act = -1; for (let i = 0; i < 4; i++) { const C = CAVE.ch[i]; if (hypot(C.x - x, C.z - z) < 46 && abs(y - C.W) < 26) PZ.act = i; }
   const C = PZ.act < 0 ? null : CAVE.ch[PZ.act], inC = C && hypot(C.x - x, C.z - z) < 24; F[SUB] = inC ? clamp((C.W - y + 1.45) / 1.35, 0, 1) : 1;
   UB[80] = k; UB[81] = inC && y > C.W ? 1 : 0; UB[82] = C ? C.W : -1e3; UB[83] = C ? 1 : 0; if (C) puzzleTick(dt); else if (PZ.prompt) { PZ.prompt = null; $g('pr').className = ''; } for (let i = 0; i < 32; i++) UB[84 + i] = LAMP[i];
@@ -877,8 +878,8 @@ const capture = () => { sound(); const p = canvas.requestPointerLock({ unadjuste
 let freeT = -1e9, wantLock = false, grabT = 0, dived = false;
 const regrab = () => { const n = performance.now(); if (wantLock && !menu && !mob && !document.pointerLockElement && n - freeT > 1300 && n - grabT > 300 && (!navigator.userActivation || navigator.userActivation.isActive)) { grabT = n; capture(); } };
 function back() { if (performance.now() - freeT < 250) return; if (mapOn) { mapKey(); wantLock = true; } else ui(true); }
-canvas.addEventListener('click', () => { if (document.pointerLockElement === canvas) puzzleUse(); else capture(); });
-addEventListener('mousemove', (e) => { if (document.pointerLockElement === canvas) { const k = lookK * F[FOV] / 0.6; mdx += e.movementX * k; mdy += e.movementY * k; } else regrab(); });
+canvas.addEventListener('click', () => { if (mapOn) return; if (document.pointerLockElement === canvas) puzzleUse(); else capture(); });
+addEventListener('mousemove', (e) => { if (mapOn && !menu) { mapMove(e, document.pointerLockElement === canvas); return; } if (document.pointerLockElement === canvas) { const k = lookK * F[FOV] / 0.6; mdx += e.movementX * k; mdy += e.movementY * k; } else regrab(); });
 addEventListener('blur', release);
 const touch = (e) => {
   e.preventDefault(); sound(); tN = e.touches.length;
@@ -948,7 +949,7 @@ if (CAP) {
   window.__vel = (p, yaw, pitch) => { F[YAW] = yaw; F[PIT] = pitch; };
   window.__local = (x, y, z) => shipW(x, y, z); window.__solid = (x, y, z) => { const p = shipW(x, y, z); return bodyD(SHIP, p[0], p[1], p[2]); };
   window.__info = () => ({ life: LIFE.map((a) => Array.from(a.subarray(0, 40))), jel: Array.from(JEL.subarray(0, 8)), mantas: Array.from(Wd.mantas), rel: RELICS.map((r) => [r.p, max(...BODIES.map((b) => bodyD(b, r.p[0], r.p[1] + .35, r.p[2]))), hAt(r.p[0], r.p[2])]), places: PLACES, ship: SHIP.c });
-  window.__cave = () => ({ len: CAVE.len, reach: CAVE.reach, chunks: CAVE.n, tris: CAVE.ni / 3, verts: CAVE.nv, ents: CAVE.ents, ch: CAVE.ch, edges: CAVE.edges.map((P) => ({ ent: P.ent, P })) }); window.__cd = caveD; window.__chW = chW; window.__pz = PZ; window.__use = puzzleUse; window.__F = F; window.__got = () => Array.from(RELGOT);
+  window.__cave = () => ({ len: CAVE.len, reach: CAVE.reach, chunks: CAVE.n, tris: CAVE.ni / 3, verts: CAVE.nv, ents: CAVE.ents, mouths: CAVE.mouths, ch: CAVE.ch, edges: CAVE.edges.map((P) => ({ ent: P.ent, P })) }); window.__cd = caveD; window.__chW = chW; window.__pz = PZ; window.__use = puzzleUse; window.__F = F; window.__got = () => Array.from(RELGOT);
   window.__fauna = (k) => ANIM.map((a, i) => ({ i, k: a.k, x: a.x, y: a.y, z: a.z, hx: a.hx, hy: a.hy, hz: a.hz, R: a.R, d: a.d, sp: a.sp, yaw: a.yaw, len: a.len, near: a.near, flee: a.flee, look: a.look, cap: a.K.cap, ell: a.K.ell })).filter((a) => k === undefined || a.k === k); window.__solidAt = solidAt; window.__anim = ANIM; window.__ftick = fauna;
   window.__map = mapKey; window.__save = gameSave;
   window.__levels = async (on) => { sound(); for (const k in VOLS) setLevel(k, k === 'all' || on.includes(k) ? 1 : 0); menu = false; F[SPD] = 1; const an = new AnalyserNode(AC, { fftSize: 2048 }); OUT.connect(an); await new Promise((r) => setTimeout(r, 900)); let e = 0, n = 0; const d = new Float32Array(2048); for (let i = 0; i < 30; i++) { if (i === 3) for (const k in VOLS) if (k !== 'all') preview(k); F[BST] = 1; await new Promise((r) => setTimeout(r, 60)); an.getFloatTimeDomainData(d); for (const v of d) { e += v * v; n++; } } OUT.disconnect(an); return sqrt(e / n); };

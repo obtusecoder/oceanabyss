@@ -46,7 +46,7 @@ function takeRelic(i, quiet) {
 // ---- progress, kept in localStorage
 function gameSave() {
   const f = [], r = []; PLACES.forEach((p, i) => { if (FOUND[i]) f.push(p[0]); }); for (let i = 0; i < NREL; i++) if (RELGOT[i]) r.push(i);
-  keep('abyssDive', JSON.stringify({ v: 1, p: [F[CX], F[CY], F[CZ], F[YAW], F[PIT]].map((x) => +x.toFixed(2)), f, r, z: PZ.open.map((o) => +(o >= 1)), t: trackI < 0 ? '' : PLACES[trackI][0] }));
+  keep('abyssDive', JSON.stringify({ v: 1, p: [F[CX], F[CY], F[CZ], F[YAW], F[PIT]].map((x) => +x.toFixed(2)), f, r, z: PZ.open.map((o) => +(o >= 1)), t: trackI < 0 ? '' : dest()[0], w: trackI === WP ? [round(WPT[1]), round(WPT[2])] : 0 }));
 }
 function gameLoad() {
   let s; try { s = JSON.parse(localStorage.abyssDive || 'null'); } catch {}
@@ -54,6 +54,7 @@ function gameLoad() {
   if (s && s.v === 1 && Array.isArray(s.p) && s.p.length === 5 && s.p.every(Number.isFinite)) {
     F[CX] = clamp(s.p[0], -2500, 2500); F[CY] = clamp(s.p[1], -262, -1); F[CZ] = clamp(s.p[2], -2500, 2500); F[YAW] = s.p[3]; F[PIT] = clamp(s.p[4], -1.5, 1.5);
     PLACES.forEach((p, i) => { if ((s.f || []).includes(p[0])) { FOUND[i] = 1; foundN++; } if (p[0] === s.t) trackI = i; });
+    if (Array.isArray(s.w) && s.w.length === 2 && s.w.every(Number.isFinite)) { trackI = WP; WPT[1] = clamp(s.w[0], -2500, 2500); WPT[2] = clamp(s.w[1], -2500, 2500); }
     for (const i of s.r || []) if (i >= 0 && i < NREL) takeRelic(i, true);
     (s.z || []).forEach((o, c) => { if (o && c < 4) { puzzleRestore(c); relicFree(24 + c); } });
     if (foundN || nRel) { $g('d').textContent = 'Continue dive'; $g('nw').hidden = false; }
@@ -81,8 +82,10 @@ function progress() { pEl.textContent = `${foundN}/${PLACES.length} places   ${n
 const CMPW = 900, CMPH = 92, DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 cmpCv.width = CMPW; cmpCv.height = CMPH;
 let cmpYaw = 1e9, cmpD = -1;
+// the tracked destination: a place, or the waypoint set on the map (trackI === WP)
+const WP = 99, WPT = ['Waypoint', 0, 0]; const dest = () => (trackI < 0 ? null : trackI === WP ? WPT : PLACES[trackI]);
 function compass() {
-  const yaw = F[YAW] * 180 / PI, d = trackI < 0 ? -1 : hypot(PLACES[trackI][1] - F[CX], PLACES[trackI][2] - F[CZ]);
+  const yaw = F[YAW] * 180 / PI, T = dest(), d = T ? hypot(T[1] - F[CX], T[2] - F[CZ]) : -1;
   if (abs(yaw - cmpYaw) < 0.03 && abs(d - cmpD) < 0.5) return;
   cmpYaw = yaw; cmpD = d; const c = cmpX, k = CMPW / 150, mid = CMPW / 2; // 150 degrees across
   c.clearRect(0, 0, CMPW, CMPH); c.textAlign = 'center'; c.shadowColor = '#001018'; c.shadowBlur = 6; c.fillStyle = '#eaf8ff';
@@ -90,8 +93,8 @@ function compass() {
     const x = mid + (a - yaw) * k, f = 1 - abs(a - yaw) / 75, n = ((a % 360) + 360) % 360; c.globalAlpha = f * (n % 15 ? 0.45 : 0.9);
     if (n % 45 === 0) { c.font = n % 90 ? '600 22px system-ui, sans-serif' : '800 30px system-ui, sans-serif'; c.fillText(DIRS[n / 45], x, 34); } else c.fillRect(x - 1, n % 15 ? 20 : 14, 2, n % 15 ? 10 : 18);
   }
-  if (trackI >= 0) {
-    let a = (atan2(PLACES[trackI][1] - F[CX], -(PLACES[trackI][2] - F[CZ])) * 180 / PI - yaw) % 360; if (a > 180) a -= 360; if (a < -180) a += 360;
+  if (T) {
+    let a = (atan2(T[1] - F[CX], -(T[2] - F[CZ])) * 180 / PI - yaw) % 360; if (a > 180) a -= 360; if (a < -180) a += 360;
     const out = abs(a) > 70, x = mid + clamp(a, -70, 70) * k; c.globalAlpha = 1; c.fillStyle = '#ffd36b';
     c.beginPath(); if (out) { const s = a > 0 ? 1 : -1; c.moveTo(x + 12 * s, 54); c.lineTo(x - 6 * s, 44); c.lineTo(x - 6 * s, 64); } else { c.moveTo(x, 44); c.lineTo(x + 9, 54); c.lineTo(x, 64); c.lineTo(x - 9, 54); } c.fill();
     c.font = '700 20px system-ui, sans-serif'; c.textAlign = out ? (a > 0 ? 'right' : 'left') : 'center';
@@ -124,12 +127,13 @@ function gameTick(dt) {
     const x = PLACES[i][1] - F[CX], z = PLACES[i][2] - F[CZ], r = PLACES[i][3] || 28, Y = PLACES[i][4];
     if (x * x + z * z < r * r && (Y === undefined ? F[CVK] < 0.9 : abs(F[CY] - Y) < 20)) { FOUND[i] = 1; foundN++; sfx |= 2; toast(PLACES[i][0], foundN === PLACES.length ? 'Every place in the ocean charted' : `Discovered · ${foundN} of ${PLACES.length}`); progress(); if (trackI === i) trackI = -1; gameSave(); }
   }
+  if (trackI === WP && hypot(WPT[1] - F[CX], WPT[2] - F[CZ]) < 10) { trackI = -1; cmpYaw = 1e9; sfx |= 16; toast('Waypoint reached', ''); }
   if (toastT > 0 && (toastT -= dt) <= 0) toastEl.className = '';
   compass();
   if ((hudT += dt) > 0.2) { hudT = 0; const s = `${max(0, -F[CY]).toFixed(0)}`; if (dEl.textContent !== s) dEl.textContent = s; }
   if ((saveT += dt) > 10) { saveT = 0; if (!CAP) gameSave(); }
 }
 // first dive: the controls, one line at a time
-const HINTS = ['W A S D  to swim, the mouse to look', 'E  up · Q  down · hold Shift  for the scooter', 'F  torch · M  map, then ↑ ↓ to pick a destination', 'Sinkholes lead down into the caves. The arrows on the guideline point to the way out', 'Find every place, and the relics that glint near them'];
+const HINTS = ['W A S D  to swim, the mouse to look', 'E  up · Q  down · hold Shift  for the scooter', 'F  torch · M  map, right-click it to set a waypoint', 'Sinkholes lead down into the caves. The arrows on the guideline point to the way out', 'Find every place, and the relics that glint near them'];
 let hintI = 0;
 function hints() { if (hintI || foundN || nRel) return; const next = () => { if (hintI >= HINTS.length) { hintEl.className = ''; return; } hintEl.textContent = HINTS[hintI++]; hintEl.className = 'on'; setTimeout(next, 6000); }; setTimeout(next, 1500); }
