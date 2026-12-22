@@ -151,6 +151,7 @@ svg { width: 1.5em; height: 1.5em; fill: currentColor; }
 #ts span { font-size: .95em; font-weight: 600; color: #ffd36b; }
 #ht { position: absolute; bottom: 15%; left: 0; right: 0; text-align: center; font-weight: 600; opacity: 0; transition: opacity .8s; }
 #ht.on { opacity: .95; }
+body:has(#i:not(:empty)) #cp { opacity: 0; }
 /* menu: options */
 #op { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .5em 1.2em; padding: .8em 1.6em; border-radius: .7em; background: #03131cb3; font-size: .8em; text-align: left; }
 #op input { width: 100%; accent-color: #19c3d6; }

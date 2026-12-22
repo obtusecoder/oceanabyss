@@ -3,7 +3,7 @@
 // report. G flies the same route just to watch. B, G or 1-6 stop it.
 // ============================================================================
 {
-  const LOGN = 1 << 16, logFrame = new Float32Array(LOGN), logGpu = new Float32Array(LOGN);
+  const LOGN = 1 << 16, logFrame = new Float32Array(LOGN), logGpu = new Float32Array(LOGN), logT = new Float32Array(LOGN), logGT = new Float32Array(LOGN); // times into the route (s)
   let resume = null, flying = false, bench = false, last = 0, nFrame = 0, nGpu = 0;
   const stop = () => { flying = bench = false; dynT = 0; benching = false; [F[CX], F[CY], F[CZ], F[YAW], F[PIT]] = resume; F[VX] = F[VY] = F[VZ] = 0; };
   const report = () => {
@@ -11,8 +11,11 @@
     const fm = (o) => `avg ${o.avg.toFixed(2)}  p99 ${o.p99.toFixed(2)}  max ${o.max.toFixed(2)} ms`;
     const f = st(logFrame, nFrame);
     let late = 0; for (let i = 0; i < nFrame; i++) if (logFrame[i] > 16.8) late++;
+    // where on the route the slowest frames were: the 3 worst, and the heaviest second for the GPU
+    const worst = Array.from({ length: nFrame }, (_, i) => i).sort((x, y) => logFrame[y] - logFrame[x]).slice(0, 3).map((i) => `${logFrame[i].toFixed(0)} ms at ${logT[i].toFixed(1)} s`).join(', ');
+    let hs = 0, hv = 0; for (let k = 0; k < FLYT; k++) { let q = 0, c = 0; for (let i = 0; i < nGpu; i++) if (logGT[i] >= k && logGT[i] < k + 1) { q += logGpu[i]; c++; } if (c && q / c > hv) { hv = q / c; hs = k; } }
     const a = adapter.info || {};
-    info.textContent = `Ocean Abyss benchmark, ${FLYT} s, ${W}x${H}, ${f.n} frames (${(1000 / f.avg).toFixed(0)} fps average)\nframe  ${fm(f)}   over 16.8 ms: ${late}\nGPU    ${nGpu ? fm(st(logGpu, nGpu)) : 'timing unavailable'}\nCPU    ${fm(st(logCpu, nFrame))}\n${a.vendor || ''} ${a.architecture || ''} ${a.description || ''}\nB to run again, H to clear`;
+    info.textContent = `Ocean Abyss benchmark, ${FLYT} s, ${W}x${H}, ${f.n} frames (${(1000 / f.avg).toFixed(0)} fps average)\nframe  ${fm(f)}   over 16.8 ms: ${late}\nslowest ${worst}\nGPU    ${nGpu ? fm(st(logGpu, nGpu)) : 'timing unavailable'}${hv ? `   heaviest at ${hs} s (${hv.toFixed(1)} ms)` : ''}\nCPU    ${fm(st(logCpu, nFrame))}\n${a.vendor || ''} ${a.architecture || ''} ${a.description || ''}\nB to run again, H to clear`;
   };
   // frame() moves the free camera and then calls render(): step in between and put the camera on the path instead
   let t0 = 0; const logCpu = new Float32Array(LOGN), draw = render;
@@ -20,7 +23,7 @@
     if (flying) {
       const dtr = F[LAST] - last; last = F[LAST]; F[ROL] = F[FEX] = F[FEY] = F[SPD] = 0; F[FOV] = 0.6;
       F[FLT] += min(dtr / 1000, 0.1); flyAt();
-      if (bench) { if (nFrame < LOGN) logFrame[nFrame++] = dtr; if (F[GPU] > 0 && nGpu < LOGN) logGpu[nGpu++] = F[GPU]; }
+      if (bench) { if (nFrame < LOGN) { logT[nFrame] = F[FLT]; logFrame[nFrame++] = dtr; } if (F[GPU] > 0 && nGpu < LOGN) { logGT[nGpu] = F[FLT]; logGpu[nGpu++] = F[GPU]; } }
       if (F[FLT] >= FLYT) { if (bench) report(); stop(); }
     }
     t0 = performance.now(); if (!CAP || !window.__nodraw) draw(); if (bench && nFrame) logCpu[nFrame - 1] = performance.now() - t0;
