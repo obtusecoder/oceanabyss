@@ -52,7 +52,7 @@ function gameSave() {
 }
 function gameLoad() {
   let s; try { s = JSON.parse(localStorage.abyssDive || 'null'); } catch {}
-  try { const o = JSON.parse(localStorage.abyssOpt || '{}'); setOpt('look', o.look ?? 1); setOpt('fov', o.fov ?? 1); setOpt('fx', o.fx ?? 1); setOpt('stick', o.stick ?? 1); setOpt('rum', o.rum ?? 0.6); setInv(o.inv); for (const k in VOLS) setLevel(k, o.vol?.[k] ?? 1); } catch {}
+  try { const o = JSON.parse(localStorage.abyssOpt || '{}'); setOpt('look', o.look ?? 1); setOpt('fov', o.fov ?? 1); setOpt('fx', o.fx ?? 1); setOpt('stick', o.stick ?? 1); setOpt('rum', o.rum ?? 0.6); setInv(o.inv); setSwap(o.swap); for (const k in VOLS) setLevel(k, o.vol?.[k] ?? 1); } catch {}
   if (s && s.v === 1 && Array.isArray(s.p) && s.p.length === 5 && s.p.every(Number.isFinite)) {
     F[CX] = clamp(s.p[0], -2500, 2500); F[CY] = clamp(s.p[1], -262, -1); F[CZ] = clamp(s.p[2], -2500, 2500); F[YAW] = s.p[3]; F[PIT] = clamp(s.p[4], -1.5, 1.5);
     PLACES.forEach((p, i) => { if ((s.f || []).includes(p[0])) { FOUND[i] = 1; foundN++; } if (p[0] === s.t) trackI = i; });
@@ -68,14 +68,14 @@ $g('nw').onclick = () => { try { localStorage.removeItem('abyssDive'); localStor
 let saveOff = true; // until the saved dive has been read
 addEventListener('pagehide', () => { if (!saveOff && !CAP && !benching) gameSave(); });
 // ---- options (menu sliders)
-function fill(e, t) { const p = (e.value - e.min) / (e.max - e.min); e.style.setProperty('--v', `calc(${(p * 100).toFixed(1)}% + ${(0.5 - p).toFixed(3)}em)`); $g(e.id.replace('vo-', 'vn-').replace('op-', 'on-')).textContent = t; }
+function fill(e, t) { const p = (e.value - e.min) / (e.max - e.min); e.style.setProperty('--v', `calc(${(p * 100).toFixed(1)}% + ${(0.5 - p).toFixed(3)} * var(--k, 1em))`); $g(e.id.replace('vo-', 'vn-').replace('op-', 'on-')).textContent = t; }
 function setOpt(k, v) {
   v = clamp(+v || 0, 0, 2); const e = $g('op-' + k);
   if (k === 'look') v = lookK = max(v, 0.2); else if (k === 'fov') v = fovK = clamp(v, 0.8, 1.4); else if (k === 'fx') v = camFx = min(v, 1); else if (k === 'stick') v = padK = max(v, 0.3); else v = padRum = min(v, 1);
   e.value = v; fill(e, `${round(v * 100)}`);
 }
 function setInv(v) { padInv = !!v; $g('iv').textContent = padInv ? 'On' : 'Off'; }
-const keepOpt = () => keep('abyssOpt', JSON.stringify({ look: lookK, fov: fovK, fx: camFx, stick: padK, rum: padRum, inv: padInv, vol: VOLS }));
+const keepOpt = () => keep('abyssOpt', JSON.stringify({ look: lookK, fov: fovK, fx: camFx, stick: padK, rum: padRum, inv: padInv, swap: tcSwap, vol: VOLS }));
 for (const k of ['look', 'fov', 'fx', 'stick', 'rum']) $g('op-' + k).oninput = (e) => { setOpt(k, e.target.value); keepOpt(); };
 $g('iv').onclick = () => { setInv(!padInv); keepOpt(); };
 // sound levels: 100 is the mix as made, 0 silent, 150 the most; letting go of a slider plays a sample of the group
@@ -87,7 +87,7 @@ function soundPanel() {
 // ---- HUD
 function toast(a, b) { toastEl.innerHTML = ''; const h = document.createElement('b'), p = document.createElement('span'); h.textContent = a; p.textContent = b; toastEl.append(h, p); toastEl.className = 'on'; toastT = 4.5; }
 function progress() { pEl.textContent = `${foundN}/${PLACES.length} places   ${nRel}/${NREL} relics`; }
-const CMPW = 900, CMPH = 92, DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+const CMPW = mob ? 560 : 900, CMPH = 92, DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 cmpCv.width = CMPW; cmpCv.height = CMPH;
 let cmpYaw = 1e9, cmpD = -1;
 // the tracked destination: a place, or the waypoint set on the map (trackI === WP)
@@ -95,15 +95,15 @@ const WP = 99, WPT = ['Waypoint', 0, 0]; const dest = () => (trackI < 0 ? null :
 function compass() {
   const yaw = F[YAW] * 180 / PI, T = dest(), d = T ? hypot(T[1] - F[CX], T[2] - F[CZ]) : -1;
   if (abs(yaw - cmpYaw) < 0.03 && abs(d - cmpD) < 0.5) return;
-  cmpYaw = yaw; cmpD = d; const c = cmpX, k = CMPW / 150, mid = CMPW / 2; // 150 degrees across
+  cmpYaw = yaw; cmpD = d; const c = cmpX, k = 6, mid = CMPW / 2, half = mid / k; // 150 degrees across, 93 in larger type on a phone
   c.clearRect(0, 0, CMPW, CMPH); c.textAlign = 'center'; c.shadowColor = '#001018'; c.shadowBlur = 6; c.fillStyle = '#eaf8ff';
   for (let a = Math.ceil((yaw - 75) / 5) * 5; a < yaw + 75; a += 5) {
-    const x = mid + (a - yaw) * k, f = 1 - abs(a - yaw) / 75, n = ((a % 360) + 360) % 360; c.globalAlpha = f * (n % 15 ? 0.45 : 0.9);
+    const x = mid + (a - yaw) * k, f = max(0, 1 - abs(a - yaw) / half), n = ((a % 360) + 360) % 360; c.globalAlpha = f * (n % 15 ? 0.45 : 0.9);
     if (n % 45 === 0) { c.font = n % 90 ? '600 22px system-ui, sans-serif' : '800 30px system-ui, sans-serif'; c.fillText(DIRS[n / 45], x, 34); } else c.fillRect(x - 1, n % 15 ? 20 : 14, 2, n % 15 ? 10 : 18);
   }
   if (T) {
     let a = (atan2(T[1] - F[CX], -(T[2] - F[CZ])) * 180 / PI - yaw) % 360; if (a > 180) a -= 360; if (a < -180) a += 360;
-    const out = abs(a) > 70, x = mid + clamp(a, -70, 70) * k; c.globalAlpha = 1; c.fillStyle = '#ffd36b';
+    const out = abs(a) > half - 5, x = mid + clamp(a, 5 - half, half - 5) * k; c.globalAlpha = 1; c.fillStyle = '#ffd36b';
     c.beginPath(); if (out) { const s = a > 0 ? 1 : -1; c.moveTo(x + 12 * s, 54); c.lineTo(x - 6 * s, 44); c.lineTo(x - 6 * s, 64); } else { c.moveTo(x, 44); c.lineTo(x + 9, 54); c.lineTo(x, 64); c.lineTo(x - 9, 54); } c.fill();
     c.font = '700 20px system-ui, sans-serif'; c.textAlign = out ? (a > 0 ? 'right' : 'left') : 'center';
     c.fillText(d < 15 ? 'here' : d >= 1000 ? (d / 1000).toFixed(1) + ' km' : round(d) + ' m', out ? x - 14 * Math.sign(a) : x, out ? 61 : 86);
@@ -119,7 +119,7 @@ function gameTick(dt) {
   if (menu || benching) return;
   // breathing: out for the first 40% of each breath; faster when working hard
   const b0 = F[BRE]; F[BRE] += dt * (0.2 + 0.12 * F[SPD]); if (F[BRE] >= 1) F[BRE] -= 1;
-  const dry = F[SUB] < 0.9; if (dry !== wasDry) { wasDry = dry; sfx |= 256; if (dry && !PZ.told) { PZ.told = 1; toast('Air', say2('W A S D to walk, Space to jump, R to use things', 'Left stick to walk, {A} to jump, {X} to use things')); } }
+  const dry = F[SUB] < 0.9; if (dry !== wasDry) { wasDry = dry; sfx |= 256; if (dry && !PZ.told) { PZ.told = 1; toast('Air', say2('W A S D to walk, Space to jump, R to use things', 'Left stick to walk, {A} to jump, {X} to use things', 'Left thumb to walk, the up arrow to jump. Tap a label to use things')); } }
   if (F[BRE] < b0 && !UB[81]) { sfx |= 1; bubN = 9 + rnd() * 6 | 0; bubT = 0; }
   if (bubN > 0 && (bubT -= dt) <= 0) {
     const n = bubN > 5 ? 2 : 1; bubT = 0.06 + rnd() * 0.09; bubN -= n;
@@ -145,5 +145,6 @@ function gameTick(dt) {
 // first dive: the controls, one line at a time
 const HINTS = ['W A S D  to swim, the mouse to look', 'E  up · Q  down · hold Shift  for the scooter', 'F  torch · M  map, right-click it to set a waypoint', 'Race to the surface with Shift, aiming up, to leap out of the water', 'Sinkholes lead down into the caves. Press R at the stake on the rim to clip on your line', 'Find every place, and the relics that glint near them'];
 const PHINTS = ['Left stick to swim, right stick to look', '{A} or {RB} up · {B} or {LB} down · hold {RT} for the scooter', 'D-pad up for the torch · {Y} for the map, {X} on it sets a waypoint', 'Race to the surface with {RT}, aiming up, to leap out of the water', 'Sinkholes lead down into the caves. Press {X} at the stake on the rim to clip on your line'];
+const THINTS = ['Left thumb to swim, right thumb to look', 'Hold the double arrow for the scooter, or tap it twice to keep it on', 'Arrows to go up and down, torch and map at the top', 'Race to the surface on the scooter, aiming up, to leap out of the water', 'Sinkholes lead down into the caves. At the stake on the rim, tap the label to clip on your line'];
 let hintI = 0;
-function hints() { if (hintI || foundN || nRel) return; const next = () => { if (hintI >= HINTS.length) { hintEl.className = ''; return; } hintEl.textContent = say2(HINTS[hintI], PHINTS[hintI] || HINTS[hintI]); hintI++; hintEl.className = 'on'; setTimeout(next, 6000); }; setTimeout(next, 1500); }
+function hints() { if (hintI || foundN || nRel) return; const next = () => { if (hintI >= HINTS.length) { hintEl.className = ''; return; } hintEl.textContent = say2(HINTS[hintI], PHINTS[hintI] || HINTS[hintI], THINTS[hintI]); hintI++; hintEl.className = 'on'; setTimeout(next, 6000); }; setTimeout(next, 1500); }

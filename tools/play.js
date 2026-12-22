@@ -4,7 +4,8 @@ const { chromium } = require('playwright'); const fs = require('fs'), cp = requi
 (async () => {
   const [pg, sc, out, w = 960, h = 540] = process.argv.slice(2); fs.mkdirSync(out, { recursive: true });
   const b = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader'] });
-  const page = await b.newPage({ viewport: { width: 1280, height: 720 } }); const seen = new Set();
+  const [vw, vh] = (process.env.PHONE || '').split('x').map(Number); // PHONE=844x390: a touch screen of that size
+  const page = await b.newPage(vw ? { viewport: { width: vw, height: vh }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : { viewport: { width: 1280, height: 720 } }); const seen = new Set();
   const log = (...a) => console.log(...a);
   page.on('console', (m) => { const t = m.text().slice(0, 600); if (m.type() === 'error' && !seen.has(t)) { seen.add(t); log('console:', t); } });
   page.on('pageerror', (e) => log('pageerror:', e.stack.slice(0, 500)));

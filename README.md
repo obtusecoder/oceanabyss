@@ -42,9 +42,25 @@ Download `index.html`, open it in Chrome or Edge (WebGPU), wait for the world to
 | Stats | `H` |
 | Benchmark, 120 s (fly the route only) | `B` (`G`) |
 
-Mouse speed, field of view and camera motion are in the menu.
+Look speed, field of view and camera motion are in the menu.
 
 The resolution adapts to hold your display's refresh rate (60 to 165 Hz). The benchmark always runs at full resolution, up to 2560x1440.
+
+### Phone or tablet
+
+The page always plays in landscape; held upright, it turns on its side. Needs WebGPU: a current Chrome on Android, or iOS / iPadOS 26.
+
+| | |
+|---|---|
+| Swim | Left thumb: a stick appears where it lands |
+| Look | Drag with the right thumb, also from the buttons |
+| Scooter (faster) | Hold the double arrow, or tap it twice to keep it on |
+| Up / down | The arrows. Up also jumps in the air chambers |
+| Torch, map, menu | Buttons at the top |
+| Clip on your line, use things | Tap the white label when it appears |
+| On the map | Tap to set a waypoint or track a place, pinch to zoom, drag to move |
+
+Swap sides, for left-handed play, is under Controls in the menu.
 
 ### Controller
 

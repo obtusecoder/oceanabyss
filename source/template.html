@@ -3,20 +3,31 @@
 <head>
 <meta charset=utf-8>
 <title>Ocean Abyss</title>
-<meta name=viewport content="width=device-width,initial-scale=1">
+<meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name=theme-color content=#03131c>
+<meta name=mobile-web-app-capable content=yes>
+<meta name=apple-mobile-web-app-capable content=yes>
+<meta name=apple-mobile-web-app-status-bar-style content=black-translucent>
 <style>
 /* The class on <body> is the state of the page:
    l = loading, m = menu (m f = the front page, before a dive), g = in the scene (g p while the mouse is captured), l e = failed to start */
-html { background: #03131c; }
+/* --vw, --vh: a hundredth of the page's width and height; --sl to --sb: what a phone's notch and corners take from its sides */
+html {
+  background: #03131c; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: #0000; -webkit-touch-callout: none; --vw: 1vw; --vh: 1vh;
+  --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px);
+}
 body {
   position: fixed; top: 0; left: 0; width: 100%; height: 100%; margin: 0; overflow: hidden;
   background: radial-gradient(#0b3a4d, #03131c 70%);
-  font: 700 clamp(13px, .7vw + .9vh, 36px)/1.4 system-ui, sans-serif; color: #e8fbff;
+  font: 700 clamp(13px, calc(.7 * var(--vw)) + calc(.9 * var(--vh)), 36px)/1.4 system-ui, sans-serif; color: #e8fbff;
   -webkit-user-select: none; user-select: none;
 }
 /* a phone held upright gets the whole page turned on its side, so the scene is always landscape */
 @media (orientation: portrait) and (pointer: coarse) {
+  html {
+    --vw: 1dvh; --vh: 1dvw;
+    --sl: env(safe-area-inset-top, 0px); --sr: env(safe-area-inset-bottom, 0px); --st: env(safe-area-inset-right, 0px); --sb: env(safe-area-inset-left, 0px);
+  }
   body { width: 100dvh; height: 100dvw; transform-origin: 0 0; transform: rotate(90deg) translateY(-100%); }
 }
 
@@ -27,16 +38,17 @@ body {
 
 /* menu: type down the left edge, one hairline marks the line you are on, settings open on the right */
 #m {
-  --x: max(6.9vw, env(safe-area-inset-left, 0px) + 2em); position: absolute; inset: 0; color: #f2fbfc;
+  --x: max(calc(6.9 * var(--vw)), var(--sl) + 2em); position: absolute; inset: 0; color: #f2fbfc;
   background: linear-gradient(90deg, #021b27e6, #021b2799 26%, #021b2700 56%);
-  font: 400 clamp(13px, .55vw + .95vh, 34px)/1.4 Inter, "Segoe UI", system-ui, sans-serif; transition: opacity .4s, visibility .4s;
+  font: 400 clamp(13px, calc(.55 * var(--vw)) + calc(.95 * var(--vh)), 34px)/1.4 Inter, "Segoe UI", system-ui, sans-serif; transition: opacity .4s, visibility .4s;
 }
 .m:not(.f) #m { background: linear-gradient(90deg, #021b27e6, #021b2799 26%, #021b2700 56%), linear-gradient(270deg, #021b27b3, #021b2700 60%); }
 .m #m:has(#pn > :not([hidden])) { background: linear-gradient(90deg, #021b27e6, #021b2799 26%, #021b2700 56%), linear-gradient(270deg, #021b27d9, #021b27a6 38%, #021b2700 66%); }
+.g #m { pointer-events: none; } /* its buttons are still there while it fades */
 .g #m, .m #l, .l #g { opacity: 0; visibility: hidden; }
-#a { position: absolute; left: var(--x); top: 0; bottom: 0; width: 30em; max-width: 46vw; display: flex; flex-direction: column; justify-content: center; }
-h1 { margin: 0 0 .62em; font-size: min(5em, 17vh); font-weight: 200; line-height: .98; letter-spacing: -.035em; text-wrap: balance; }
-.m:not(.f) h1 { margin-bottom: .9em; font-size: min(2.8em, 11vh); }
+#a { position: absolute; left: var(--x); top: 0; bottom: 0; width: 30em; max-width: calc(46 * var(--vw)); display: flex; flex-direction: column; justify-content: center; }
+h1 { margin: 0 0 .62em; font-size: min(5em, calc(17 * var(--vh))); font-weight: 200; line-height: .98; letter-spacing: -.035em; text-wrap: balance; }
+.m:not(.f) h1 { margin-bottom: .9em; font-size: min(2.8em, calc(11 * var(--vh))); }
 p { margin: 0; }
 #b0 { display: grid; }
 #b0 > * { grid-area: 1/1; transition: opacity .6s, visibility .6s; }
@@ -51,14 +63,14 @@ p { margin: 0; }
 button { border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 :focus-visible { outline: 2px solid #ffd36b; outline-offset: 4px; }
 #g { display: flex; flex-direction: column; align-items: flex-start; }
-#g > button { position: relative; padding: 0 1em 0 0; font-size: min(1.5em, 5.4vh); font-weight: 300; line-height: 2; opacity: .72; text-align: left; transition: opacity .15s; outline: none; }
-#g > button:before { content: ""; position: absolute; right: calc(100% + 1.1em); top: 50%; width: 100vw; height: 2px; margin-top: -1px; background: #ffd36b; transform: scaleX(0); transform-origin: 100%; transition: transform .2s; }
+#g > button { position: relative; padding: 0 1em 0 0; font-size: min(1.5em, calc(5.4 * var(--vh))); font-weight: 300; line-height: 2; opacity: .72; text-align: left; transition: opacity .15s; outline: none; }
+#g > button:before { content: ""; position: absolute; right: calc(100% + 1.1em); top: 50%; width: calc(100 * var(--vw)); height: 2px; margin-top: -1px; background: #ffd36b; transform: scaleX(0); transform-origin: 100%; transition: transform .2s; }
 #g > .cur, #g > .on { opacity: 1; font-weight: 500; }
 #g > .cur:before { transform: none; }
 .f .pz, .m:not(.f) .fr, #g > [hidden] { display: none; }
 
 /* bottom line: what has been found, and where the game came from */
-#fo { position: absolute; left: var(--x); right: max(6.2vw, 2em); bottom: 5.9vh; display: flex; justify-content: space-between; gap: 2em; font-size: .92em; }
+#fo { position: absolute; left: var(--x); right: max(calc(6.2 * var(--vw)), 2em); bottom: calc(5.9 * var(--vh)); display: flex; justify-content: space-between; gap: 2em; font-size: .92em; }
 #fo span { opacity: .75; }
 #f { display: flex; gap: 1.6em; }
 .l #f, .l #ft { visibility: hidden; }
@@ -66,29 +78,27 @@ a { color: inherit; opacity: .6; text-decoration: none; }
 a:hover, a:focus-visible { opacity: 1; text-decoration: underline; text-underline-offset: .25em; }
 
 /* settings, sound, controls */
-#pn { position: absolute; right: max(6.2vw, 2em); top: 0; bottom: 0; width: min(33em, 44vw); display: flex; flex-direction: column; justify-content: safe center; gap: 1.6em; overflow: auto; scrollbar-width: none; font-size: 1.06em; }
+#pn { position: absolute; right: max(calc(6.2 * var(--vw)), 2em); top: 0; bottom: 0; width: min(33em, calc(44 * var(--vw))); display: flex; flex-direction: column; justify-content: safe center; gap: 1.6em; overflow: auto; scrollbar-width: none; font-size: 1.06em; }
 .l #pn, .g #pn, #pn [hidden] { display: none; }
-#op, #au, #gp { display: grid; grid-template-columns: 11.5em 1fr 3em; align-items: center; gap: min(1.25em, 3vh) 0; }
+#op, #au, #gp { display: grid; grid-template-columns: 11.5em 1fr 3em; align-items: center; gap: min(1.25em, calc(3 * var(--vh))) 0; }
 #pn output { text-align: right; font-variant-numeric: tabular-nums; }
 #q, #au p, #gp p { display: flex; gap: 1.6em; grid-column: 2 / 4; }
-#q button, #au button, #gp button { opacity: .65; padding: .2em 0; border-bottom: 2px solid #0000; }
+#q button, #au button, #gp button, #kt button { opacity: .65; padding: .2em 0; border-bottom: 2px solid #0000; }
 #q button:hover, #au button:hover, #gp button:hover { opacity: 1; }
 #q .on { opacity: 1; border-color: #ffd36b; pointer-events: none; }
 input[type=range] { font: inherit; -webkit-appearance: none; appearance: none; width: 100%; height: 1.8em; margin: 0; background: linear-gradient(var(--t, #fff), var(--t, #fff)) 0 50% / var(--v, 50%) 2px no-repeat, linear-gradient(#ffffff40, #ffffff40) 0 50% / 100% 2px no-repeat; cursor: pointer; }
 input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 1em; height: 1em; border-radius: 50%; background: var(--t, #fff); }
 input[type=range]::-moz-range-thumb { width: 1em; height: 1em; border: 0; border-radius: 50%; background: var(--t, #fff); }
-#k, #kp { display: grid; grid-template-columns: auto auto; justify-content: end; gap: min(.75em, 1.8vh) 2em; }
-#k b, #kp b { font-weight: 500; }
-#k span, #kp span { opacity: .8; }
-#h { display: none; }
-@media (pointer: coarse) { #k { display: none; } html:not(.pad) #h:not([hidden]) { display: block; } }
+#k, #kp, #kt { display: grid; grid-template-columns: auto auto; justify-content: end; gap: min(.75em, calc(1.8 * var(--vh))) 2em; }
+#k b, #kp b, #kt b { font-weight: 500; }
+#k span, #kp span, #kt span { opacity: .8; }
 /* a controller: its own list of buttons while it is in use, its settings while it is connected, no mouse pointer */
-html:not(.pad) #kp, html:not(.pads) #gp, .pad #k { display: none; }
-#kp { grid-template-columns: 11.5em 1fr; justify-content: stretch; column-gap: 0; }
+html:not(.pad) #kp, html:not(.pads) #gp, .pad #k, .touch #k, .pad #kt, html:not(.touch) #kt { display: none; }
+#kp, #kt { grid-template-columns: 11.5em 1fr; justify-content: stretch; column-gap: 0; }
 .pad #pn :focus { outline: none; opacity: 1; color: #ffd36b; --t: #ffd36b; }
 .pad body, .pad #c, .pad button { cursor: none !important; }
 .pad #o { display: none !important; }
-@media (max-height: 30em) { #g > button { line-height: 1.75; } h1 { margin-bottom: .35em; } .m:not(.f) h1 { display: none; } #fo { bottom: 3vh; } #f { display: none; } .f #f { display: flex; } }
+@media (max-height: 30em), (orientation: portrait) and (pointer: coarse) and (max-width: 30em) { #g > button { line-height: 1.75; } h1 { margin-bottom: .35em; } .m:not(.f) h1 { display: none; } #fo { bottom: calc(3 * var(--vh)); } #f { display: none; } .f #f { display: flex; } }
 
 /* in the scene: a small menu button (hidden while the mouse is captured, Esc does the same) and the stats line */
 #o {
@@ -96,6 +106,8 @@ html:not(.pad) #kp, html:not(.pads) #gp, .pad #k { display: none; }
   font-size: 1.3em; color: #f2fbfc; opacity: .8;
 }
 .g #o { display: flex; }
+#o svg { width: 1.1em; height: 1.1em; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.touch #o svg { width: 1.7em; height: 1.7em; }
 .p #o { display: none; }
 #i {
   position: absolute; top: 1em; left: 1.2em; margin: 0; font: .8em/1.6 ui-monospace, Consolas, monospace;
@@ -106,8 +118,8 @@ html:not(.pad) #kp, html:not(.pads) #gp, .pad #k { display: none; }
   background: radial-gradient(ellipse at center, #04121bd0 0%, #020a10f2 75%); pointer-events: none; color: #eaf8ff;
 }
 #mp[hidden], body:not(.g) #mp { display: none; }
-#mc { width: min(86vh, 62vw); height: min(86vh, 62vw); border-radius: 14px; box-shadow: 0 0 0 1px #7ff3ff55, 0 0 0 6px #04121b, 0 0 0 7px #7ff3ff33, 0 1.2em 3em #000c; }
-#ml { width: min(22em, 30vw); max-height: min(86vh, 62vw); overflow: hidden; font: 600 clamp(7px, min(1.0vh, .8vw), 16px)/1 system-ui, sans-serif; letter-spacing: .02em; }
+#mc { width: min(calc(86 * var(--vh)), calc(62 * var(--vw))); height: min(calc(86 * var(--vh)), calc(62 * var(--vw))); border-radius: 14px; box-shadow: 0 0 0 1px #7ff3ff55, 0 0 0 6px #04121b, 0 0 0 7px #7ff3ff33, 0 1.2em 3em #000c; }
+#ml { width: min(22em, calc(30 * var(--vw))); max-height: min(calc(86 * var(--vh)), calc(62 * var(--vw))); overflow: hidden; font: 600 clamp(7px, min(calc(1.0 * var(--vh)), calc(.8 * var(--vw))), 16px)/1 system-ui, sans-serif; letter-spacing: .02em; }
 #mk { position: absolute; left: 0; top: 0; display: flex; align-items: flex-start; will-change: transform; }
 #mk svg { width: 22px; height: 22px; fill: #fff; stroke: #03222d; stroke-width: 1.6; filter: drop-shadow(0 1px 3px #000); }
 #mq { margin: 20px 0 0 -4px; padding: .3em .6em; border-radius: .4em; background: #04121be6; font-size: 13px; font-weight: 600; white-space: nowrap; }
@@ -128,7 +140,7 @@ html:not(.pad) #kp, html:not(.pads) #gp, .pad #k { display: none; }
 /* in the scene: compass, depth, progress, messages */
 #hd { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .8s; text-shadow: 0 1px 6px #001018; }
 .g #hd { opacity: 1; }
-#cp { position: absolute; top: 1em; left: 50%; width: min(32em, 60vw); height: auto; transform: translateX(-50%); }
+#cp { position: absolute; top: 1em; left: 50%; width: min(32em, calc(60 * var(--vw))); height: auto; transform: translateX(-50%); }
 #dw { position: absolute; left: 1.6em; bottom: 1.3em; display: flex; align-items: baseline; gap: .3em; }
 #dp { font-size: 2.6em; font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums; }
 #dw span { font-size: .85em; opacity: .75; }
@@ -146,12 +158,80 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
 #pr b:before { content: "R"; }
 .pad #pr b:before { content: var(--px, "X"); }
 #pr b { display: inline-block; min-width: 1.3em; margin-right: .5em; padding: .15em .4em; border-radius: .3em; background: #e8fbff; color: #03222d; text-shadow: none; }
+
+/* touch: a stick under the left thumb, buttons around the right one, HUD numbers out of their way at the top left */
+#tc { display: none; position: absolute; inset: 0; pointer-events: none; font-size: clamp(14px, calc(4 * var(--vh)), 23px); color: #f2fbfc; }
+.touch:not(.pad) .g #tc { display: block; }
+.touch body { touch-action: none; }
+.touch #m, .touch #pn { touch-action: manipulation; }
+#tc svg, #kt svg { width: 1.7em; height: 1.7em; display: block; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+#tc > button, .touch .g #o { position: absolute; display: grid; place-items: center; width: 3.3em; height: 3.3em; padding: 0; border-radius: 50%; background: #021b2766; box-shadow: inset 0 0 0 1px #ffffff40; pointer-events: auto; opacity: .85; }
+#tc > button.on { background: #f2fbfcd9; color: #03222d; opacity: 1; }
+#tc > [data-t=fast] { right: calc(var(--sr) + 1.3em); bottom: calc(var(--sb) + 1.7em); width: 5.2em; height: 5.2em; }
+#tc.lock > [data-t=fast] { box-shadow: 0 0 0 3px #ffd36b; }
+#tc > [data-t=up] { right: calc(var(--sr) + 7.4em); bottom: calc(var(--sb) + 5em); }
+#tc > [data-t=down] { right: calc(var(--sr) + 7.4em); bottom: calc(var(--sb) + 1.1em); }
+.swap #tc > [data-t=fast] { right: auto; left: calc(var(--sl) + 1.3em); }
+.swap #tc > [data-t=up], .swap #tc > [data-t=down] { right: auto; left: calc(var(--sl) + 7.4em); }
+.touch .g #o { font-size: clamp(14px, calc(4 * var(--vh)), 23px); top: calc(var(--st) + .8em); right: calc(var(--sr) + 1em); }
+#tc > [data-t=chart] { top: calc(var(--st) + .8em); right: calc(var(--sr) + 5em); }
+#tc > [data-t=torch] { top: calc(var(--st) + .8em); right: calc(var(--sr) + 9em); }
+#st { position: absolute; left: calc(var(--sl) + 2.2em); bottom: calc(var(--sb) + 2em); width: 7.6em; height: 7.6em; border-radius: 50%; box-shadow: inset 0 0 0 1px #ffffff38; opacity: .55; transition: opacity .3s; }
+.swap #st:not(.on) { left: auto; right: calc(var(--sr) + 2.2em); }
+#st.on { left: 0; top: 0; opacity: 1; background: #021b2740; }
+#sn { position: absolute; inset: 32%; border-radius: 50%; background: #f2fbfc73; }
+#st.on #sn { background: #f2fbfcd0; }
+#mp:not([hidden]) ~ #tc > :not([data-t=chart]), #mp:not([hidden]) ~ #o, #mp[hidden] ~ #tc .mx, #mp:not([hidden]) ~ #tc .mo { display: none !important; }
+#mp:not([hidden]) ~ #tc > [data-t=chart] { right: calc(var(--sr) + 1em); }
+.touch:not(.pad) #dw { left: calc(var(--sl) + 1.4em); bottom: auto; top: calc(var(--st) + .9em); }
+.touch:not(.pad) #pg { right: auto; left: calc(var(--sl) + 1.5em); bottom: auto; top: calc(var(--st) + 4.6em); }
+.touch:not(.pad) #ln { left: calc(var(--sl) + 1.7em); bottom: auto; top: calc(var(--st) + 6.6em); }
+.touch:not(.pad) #cp { width: min(24em, calc(38 * var(--vw))); top: calc(var(--st) + 1em); }
+.touch:not(.pad) #ht { bottom: 34%; }
+.touch:not(.pad) #pr { top: auto; bottom: calc(var(--sb) + 1.4em); left: 50%; right: auto; transform: translateX(-50%); padding: .7em 1.3em; border-radius: 2em; background: #f2fbfc; color: #03222d; font-size: 1.15em; text-shadow: none; }
+.touch:not(.pad) #pr.on { pointer-events: auto; }
+.touch:not(.pad) #pr b { display: none; }
+/* the map and the menu, sized for fingers */
+.touch #mp { gap: 1em; padding: 0 calc(var(--sr) + 5em) 0 calc(var(--sl) + 1em); }
+.touch #mc { width: min(calc(94 * var(--vh)), calc(54 * var(--vw))); height: min(calc(94 * var(--vh)), calc(54 * var(--vw))); }
+.touch #ml { width: min(26em, calc(36 * var(--vw))); max-height: calc(92 * var(--vh)); font-size: 13px; }
+.touch #ml .mr { padding: .85em .7em; }
+.touch #ml .mf { font-size: .9em; }
+.touch #mk { display: none; }
+.touch #m:has(#pn > :not([hidden])) #f { visibility: hidden; }
+.touch #m { font-size: clamp(14px, calc(.55 * var(--vw) + .95 * var(--vh)), 34px); }
+.touch #g > button { line-height: 2.3; font-size: min(1.5em, calc(5 * var(--vh))); }
+.touch input[type=range] { --k: 1.7em; height: 2.6em; touch-action: pan-y; }
+.touch input[type=range]::-webkit-slider-thumb { width: 1.7em; height: 1.7em; }
+.touch input[type=range]::-moz-range-thumb { width: 1.7em; height: 1.7em; }
+.touch #op, .touch #au, .touch #gp { row-gap: .3em; grid-template-columns: 9.5em 1fr 3em; }
+.touch #q button, .touch #au button, .touch #gp button, .touch #kt button { padding: .65em .3em; }
+.touch #kt { grid-template-columns: 7.5em 1fr; gap: .5em 0; align-items: center; }
+.touch #kt b { display: flex; }
+.touch #pn { padding: calc(4 * var(--vh)) 0; right: calc(var(--sr) + 2em); box-sizing: border-box; }
+@media (orientation: portrait) and (pointer: coarse) { .touch input[type=range] { touch-action: pan-x; } }
 </style>
 </head>
 <body class=l>
 <canvas id=c></canvas>
-<div id=hd><canvas id=cp></canvas><div id=dw><b id=dp>0</b><span>m deep</span></div><div id=pg></div><div id=ln></div><div id=ts></div><div id=ht></div><div id=pr></div></div>
+<div id=hd><canvas id=cp></canvas><div id=dw><b id=dp>0</b><span>m deep</span></div><div id=pg></div><div id=ln></div><div id=ts></div><div id=ht></div><div id=pr data-t=use></div></div>
 <div id=mp hidden><canvas id=mc width=1024 height=1024></canvas><div id=ml></div><div id=mk><svg viewBox="0 0 24 24"><path d="M2 1l7 20 3.2-8.2L20.5 10z"/></svg><span id=mq></span></div></div>
+<div id=tc>
+  <div id=st><i id=sn></i></div>
+  <button data-t=fast aria-label=Scooter><svg><use href=#i-fast /></svg></button>
+  <button data-t=up aria-label=Up><svg><use href=#i-up /></svg></button>
+  <button data-t=down aria-label=Down><svg><use href=#i-down /></svg></button>
+  <button data-t=torch aria-label=Torch><svg><use href=#i-torch /></svg></button>
+  <button data-t=chart aria-label=Map><svg class=mo><use href=#i-map /></svg><svg class=mx><use href=#i-close /></svg></button>
+  <svg hidden>
+    <symbol id=i-up viewBox="0 0 24 24"><path d="M6 14.5l6-6 6 6"/></symbol>
+    <symbol id=i-down viewBox="0 0 24 24"><path d="M6 9.5l6 6 6-6"/></symbol>
+    <symbol id=i-fast viewBox="0 0 24 24"><path d="M5.5 6l6 6-6 6M12.5 6l6 6-6 6"/></symbol>
+    <symbol id=i-torch viewBox="0 0 24 24"><path d="M7.5 3h9v4.5L14.500 11v9.500h-5V11l-2-3.500zM7.500 7.500h9M12 13.500v2"/></symbol>
+    <symbol id=i-map viewBox="0 0 24 24"><path d="M3.500 6.500L9 4.500l6 2 5.500-2v13L15 19.500l-6-2-5.500 2zM9 4.500v13M15 6.500v13"/></symbol>
+    <symbol id=i-close viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  </svg>
+</div>
 <div id=m>
   <div id=a>
     <h1 id=h1>Ocean<br>Abyss</h1>
@@ -164,14 +244,14 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
         <button class=fr data-p="op au">Settings</button>
         <button class=pz data-p=op>View</button>
         <button class=pz data-p=au>Sound</button>
-        <button data-p="k kp gp h">Controls</button>
+        <button data-p="k kp gp kt">Controls</button>
         <button id=lv class=pz>Leave dive</button>
       </div>
     </div>
   </div>
   <div id=pn>
     <div id=op hidden>
-      <label for=op-look>Mouse speed</label><input id=op-look type=range min=.3 max=2 step=.05><output id=on-look></output>
+      <label for=op-look>Look speed</label><input id=op-look type=range min=.3 max=2 step=.05><output id=on-look></output>
       <label for=op-fov>Field of view</label><input id=op-fov type=range min=.8 max=1.4 step=.02><output id=on-fov></output>
       <label for=op-fx>Camera motion</label><input id=op-fx type=range min=0 max=1 step=.05><output id=on-fx></output>
       <span>Detail</span><p id=q><button>Low</button><button>Medium</button><button>High</button></p>
@@ -215,11 +295,20 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
       <label for=op-rum>Vibration</label><input id=op-rum type=range min=0 max=1 step=.05><output id=on-rum></output>
       <span>Invert look</span><p><button id=iv>Off</button></p>
     </div>
-    <p id=h hidden>Hold to swim forward, slide to steer, second finger to go faster</p>
+    <div id=kt hidden>
+      <b>Left thumb</b><span>Swim</span>
+      <b>Right thumb</b><span>Look</span>
+      <b><svg><use href=#i-fast /></svg></b><span>Scooter. Tap twice to keep it on</span>
+      <b><svg><use href=#i-up /></svg><svg><use href=#i-down /></svg></b><span>Up, down. Up also jumps, in air chambers</span>
+      <b><svg><use href=#i-torch /></svg></b><span>Torch</span>
+      <b><svg><use href=#i-map /></svg></b><span>Map. Tap to set a waypoint, pinch to zoom</span>
+      <b>A white label</b><span>Tap it to clip on your line or use things</span>
+      <b>Swap sides</b><p><button id=tw>Off</button></p>
+    </div>
   </div>
   <div id=fo><span id=ft></span><p id=f><a href=https://github.com/Noniv/abyssal-garden target=_blank>Based on Abyssal Garden</a><a href=https://ko-fi.com/noniv target=_blank>Support its author</a></p></div>
 </div>
-<button id=o aria-label=Menu>≡</button>
+<button id=o aria-label=Menu><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
 <pre id=i></pre>
 <script>
 /*SCRIPT*/

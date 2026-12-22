@@ -63,7 +63,7 @@ function mapDraw() {
   const w = MWW / mapZ; if (mapFol) { MA.x = cx; MA.z = cz; MA.u = MA.v = 0.5; } let x0 = MA.x - MA.u * w, z0 = MA.z - MA.v * w;
   x0 = clamp(x0, MW0, MW0 + MWW - w); z0 = clamp(z0, MW0, MW0 + MWW - w);
   MV.x = x0; MV.z = z0; MV.w = w;
-  const P = (x) => (x - x0) / w * N, Pz = (z) => (z - z0) / w * N, s = N / 720;
+  const P = (x) => (x - x0) / w * N, Pz = (z) => (z - z0) / w * N, s0 = N / 720, s = touchOn ? N / clamp(mapCv.clientWidth * 1.15, 300, 720) : s0; // text stays readable on a phone's small chart
   c.fillStyle = '#04121b'; c.fillRect(0, 0, N, N);
   c.imageSmoothingQuality = 'high';
   c.drawImage(mapBase, (x0 - MW0) / MWW * N, (z0 - MW0) / MWW * N, w / MWW * N, w / MWW * N, 0, 0, N, N);
@@ -89,7 +89,7 @@ function mapDraw() {
   // the line you are clipped to
   if (RL.n > 1) { c.strokeStyle = '#ff9a3d'; c.lineWidth = 2.5 * s; c.beginPath(); for (let i = 0; i < RL.n; i++) { const x = P(RL.P[i * 3]), y = Pz(RL.P[i * 3 + 2]); i ? c.lineTo(x, y) : c.moveTo(x, y); } c.lineTo(P(cx), Pz(cz)); c.stroke(); }
   // places, labels only where they fit
-  const rects = [[N - 112 * s, 0, 112 * s, 112 * s], [0, N - 64 * s, 230 * s, 64 * s]]; // the compass and the scale bar
+  const rects = [touchOn ? [0, 0, 0, 0] : [N - 112 * s, 0, 112 * s, 112 * s], [0, N - 64 * s, 230 * s, 64 * s]]; // the compass and the scale bar
   const hit = (a) => a[0] < 4 || a[1] < 4 || a[0] + a[2] > N - 4 || a[1] + a[3] > N - 4 || rects.some((r) => a[0] < r[0] + r[2] && r[0] < a[0] + a[2] && a[1] < r[1] + r[3] && r[1] < a[1] + a[3]);
   for (const p of PLACES) { const x = P(p[1]), y = Pz(p[2]); rects.push([x - 12 * s, y - 13 * s, 24 * s, 26 * s]); }
   c.font = `600 ${13 * s}px system-ui, sans-serif`;
@@ -112,11 +112,11 @@ function mapDraw() {
   c.fillStyle = g; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 90 * s, -PI / 2 - 0.55, -PI / 2 + 0.55); c.closePath(); c.fill();
   c.shadowColor = '#000'; c.shadowBlur = 8 * s; c.fillStyle = '#ff6a4d'; c.strokeStyle = '#fff'; c.lineWidth = 2 * s;
   c.beginPath(); c.moveTo(0, -14 * s); c.lineTo(9 * s, 10 * s); c.lineTo(0, 5 * s); c.lineTo(-9 * s, 10 * s); c.closePath(); c.fill(); c.stroke(); c.restore();
-  // compass rose and scale bar
-  c.save(); c.translate(N - 62 * s, 62 * s); c.fillStyle = '#071c28cc'; c.beginPath(); c.arc(0, 0, 44 * s, 0, TAU); c.fill();
+  // compass rose (there is no room for it on a phone) and scale bar
+  if (!touchOn) { c.save(); c.translate(N - 62 * s, 62 * s); c.fillStyle = '#071c28cc'; c.beginPath(); c.arc(0, 0, 44 * s, 0, TAU); c.fill();
   c.strokeStyle = '#cfefff66'; c.lineWidth = 1.5 * s; c.beginPath(); c.arc(0, 0, 38 * s, 0, TAU); c.stroke();
   for (let k = 0; k < 4; k++) { c.rotate(PI / 2); c.fillStyle = k === 3 ? '#ff6a4d' : '#eaf8ff'; c.beginPath(); c.moveTo(0, -34 * s); c.lineTo(6 * s, 0); c.lineTo(-6 * s, 0); c.closePath(); c.fill(); }
-  c.fillStyle = '#eaf8ff'; c.font = `700 ${12 * s}px system-ui, sans-serif`; c.textAlign = 'center'; c.fillText('N', 0, -46 * s + 4 * s); c.restore();
+  c.fillStyle = '#eaf8ff'; c.font = `700 ${12 * s}px system-ui, sans-serif`; c.textAlign = 'center'; c.fillText('N', 0, -46 * s + 4 * s); c.restore(); }
   const sl = w > 3000 ? 1000 : w > 1200 ? 500 : w > 500 ? 200 : 50, sb = sl / w * N, bx = 24 * s, by = N - 34 * s;
   c.fillStyle = '#071c28cc'; c.beginPath(); c.roundRect(bx - 10 * s, by - 22 * s, sb + 80 * s, 34 * s, 6 * s); c.fill();
   c.fillStyle = '#eaf8ff'; c.fillRect(bx, by, sb, 4 * s); c.fillRect(bx, by - 6 * s, 2 * s, 10 * s); c.fillRect(bx + sb - 2 * s, by - 6 * s, 2 * s, 10 * s);
@@ -135,12 +135,12 @@ function mapDraw() {
     const p = PLACES[i], dx = p[1] - cx, dz = p[2] - cz, d = hypot(dx, dz); let rt = 0, rg = 0; for (let k = 0; k < NREL; k++) if (RELICS[k].place === p[0]) { rt++; rg += RELGOT[k]; }
     h += `<div class="mr${i === trackI ? ' on' : ''}" data-i=${i}><i style="transform:rotate(${atan2(dx, -dz) - yaw - PI / 2}rad)">➤</i><span>${p[0]}${FOUND[i] ? ' <s>✓</s>' : ''}${rt ? `<u>${rg}/${rt} relics</u>` : ''}</span><em>${d < 15 ? 'here' : d >= 1000 ? (d / 1000).toFixed(1) + ' km' : d.toFixed(0) + ' m'}</em></div>`;
   }
-  mapLg.innerHTML = h + `<div class=mf>${say2('Right-click: waypoint · Click: track a place<br>Scroll to zoom · Drag to move · M or Esc to close', '{X}: waypoint · {A}: track a place<br>{LT} {RT}: zoom · Right stick: move<br>D-pad: pick from the list · {B}: close')}</div>`;
+  mapLg.innerHTML = h + `<div class=mf>${say2('Right-click: waypoint · Click: track a place<br>Scroll to zoom · Drag to move · M or Esc to close', '{X}: waypoint · {A}: track a place<br>{LT} {RT}: zoom · Right stick: move<br>D-pad: pick from the list · {B}: close', 'Tap: waypoint, or track a place<br>Pinch to zoom · Drag to move')}</div>`;
 }
 let mapOrd = [];
 // moves the tracked destination up or down the list; 0 clears it. The compass and the map point to it
 function mapPick(d) { const n = mapOrd.length, k = mapOrd.indexOf(trackI); trackI = d ? mapOrd[k < 0 ? (d > 0 ? 0 : n - 1) : (k + d + n) % n] : -1; cmpYaw = 1e9; mapDraw(); gameSave(); }
-function mapKey() { mapOn = !mapOn; mapEl.hidden = !mapOn; if (mapOn) { mapOrd = PLACES.map((p, i) => i).sort((a, b) => hypot(PLACES[a][1] - F[CX], PLACES[a][2] - F[CZ]) - hypot(PLACES[b][1] - F[CX], PLACES[b][2] - F[CZ])); mapT = 0; mapFol = true; MC.x = MC.y = 0.5; MC.down = 0; mapDraw(); mapCursor(); } canvas.style.cursor = mapOn ? 'none' : ''; }
+function mapKey() { mapOn = !mapOn; touchDrop(); mapEl.hidden = !mapOn; if (mapOn) { mapOrd = PLACES.map((p, i) => i).sort((a, b) => hypot(PLACES[a][1] - F[CX], PLACES[a][2] - F[CZ]) - hypot(PLACES[b][1] - F[CX], PLACES[b][2] - F[CZ])); mapT = 0; mapFol = true; MC.x = MC.y = 0.5; MC.down = 0; mapDraw(); mapCursor(); } canvas.style.cursor = mapOn ? 'none' : ''; }
 addEventListener('wheel', (e) => { if (!mapOn || menu) return; e.preventDefault(); if (!MC.in) { mapLg.scrollTop += e.deltaY; return; } mapHold(); mapZT = clamp(mapZT * (e.deltaY < 0 ? 1.25 : 0.8), 1, 12); mapT = 0.05; }, { passive: false });
 // ---- the mouse belongs to the map while it is open. With the mouse captured the pointer is moved here, inside the panel;
 // MC: position on the chart (0 to 1, outside for the list), over the chart or not, button held, distance dragged
@@ -153,15 +153,15 @@ function mapMove(e, locked) {
   if (MC.down === 1) { MC.moved += abs(e.movementX) + abs(e.movementY); if (MC.moved > 5 && mapZ > 1) { MA.u = MC.x; MA.v = MC.y; mapT = 1; } } else mapLabel();
 }
 // what is under the pointer: the place, or position and depth
-const placeAt = () => { let b = -1, bd = 0.02; PLACES.forEach((p, i) => { const d = hypot((p[1] - MV.x) / MV.w - MC.x, (p[2] - MV.z) / MV.w - MC.y); if (d < bd) { bd = d; b = i; } }); return b; };
+const placeAt = (bd = 0.02) => { let b = -1; PLACES.forEach((p, i) => { const d = hypot((p[1] - MV.x) / MV.w - MC.x, (p[2] - MV.z) / MV.w - MC.y); if (d < bd) { bd = d; b = i; } }); return b; };
 function mapLabel() {
   let t = ''; if (MC.in) { const i = placeAt(), x = clamp(MV.x + MC.x * MV.w, -2500, 2500), z = clamp(MV.z + MC.y * MV.w, -2500, 2500); t = i >= 0 ? PLACES[i][0] : `${round(-hAt(x, z))} m deep · ${round(hypot(x - F[CX], z - F[CZ]))} m away`; } if (labEl.textContent !== t) labEl.textContent = t;
 }
 const track = (i) => { trackI = i; cmpYaw = 1e9; sfx |= 16; mapDraw(); gameSave(); };
 // set the waypoint under the pointer, or take it away by a click on its pin
-function mapPin() {
+function mapPin(near = 0.017) {
   const x = clamp(MV.x + MC.x * MV.w, -2500, 2500), z = clamp(MV.z + MC.y * MV.w, -2500, 2500), px = (WPT[1] - MV.x) / MV.w - MC.x, pz = (WPT[2] - MV.z) / MV.w - MC.y;
-  if (trackI === WP && abs(px) < 0.017 && pz > -0.012 && pz < 0.045) track(-1); else { WPT[1] = x; WPT[2] = z; track(WP); }
+  if (trackI === WP && abs(px) < near && pz > -near * 0.7 && pz < near * 2.65) track(-1); else { WPT[1] = x; WPT[2] = z; track(WP); }
 }
 addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('mousedown', (e) => { if (!mapOn || menu) return; e.preventDefault(); if (e.button === 0 && MC.in) { mapHold(); MC.down = 1; MC.moved = 0; } });

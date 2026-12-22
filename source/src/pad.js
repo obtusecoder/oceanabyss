@@ -8,8 +8,8 @@ let padOn = false, padN = 0, padI = -1, padWas = 0, padEat = 0, padMode = -1, pa
 let padK = 1, padRum = 0.6, padInv = false;             // options: stick speed, vibration, inverted look
 let pmf = 0, pmr = 0, pmu = 0, pbst = 0;                // what the pad asks of swim(): forward, right, up, scooter
 const PST = new Float64Array(4), PNAME = { A: 'A', B: 'B', X: 'X', Y: 'Y', LB: 'LB', RB: 'RB', LT: 'LT', RT: 'RT', MENU: 'Menu' };
-// text with button names for the pad ({X}) or for the keyboard, whichever is in use
-const say2 = (k, p) => padOn ? p.replace(/\{(\w+)\}/g, (_, b) => PNAME[b]) : k;
+// text for what is in use: the keyboard, the pad (with its button names: {X}) or touch
+const say2 = (k, p, t = k) => !padOn ? touchOn ? t : k : p.replace(/\{(\w+)\}/g, (_, b) => PNAME[b]);
 const promptHtml = (label) => `<b></b> ${label}`; // the button itself is drawn by the style sheet, so it changes with the device
 function padNames(id) {
   const ps = /054c|playstation|dualshock|dualsense|sony/i.test(id), nin = /057e|nintendo|pro controller|joy-con/i.test(id);

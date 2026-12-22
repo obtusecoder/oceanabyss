@@ -3,8 +3,6 @@
 // ============================================================================
 const $ = (id) => document.getElementById(id);
 const canvas = $('c'), info = $('i'), body = document.body;
-// a phone held upright gets the page turned on its side (see template.html)
-const rot = matchMedia('(orientation:portrait) and (pointer:coarse)');
 // loading bar: each stage glides it to `to` (the share done) over ~`ms` on the compositor, so it moves while this
 // thread is busy
 let loaded = 0, dead; // dead: the graphics device was lost
@@ -16,10 +14,11 @@ const say = (m, to, ms) => {
   return new Promise((r) => { a.ready.then(() => setTimeout(r)); setTimeout(r, document.hidden ? 0 : 1e3); });
 };
 const fail = (m) => { throw new Error(m, { cause: 1 }); }; // cause marks a message that is shown as it is
-if (!navigator.gpu) fail('This scene needs WebGPU. Try a current Chrome or Edge.');
+const ios = /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+if (!navigator.gpu) fail(ios ? 'This scene needs WebGPU: iOS or iPadOS 26 or newer.' : 'This scene needs WebGPU. Try a current Chrome or Edge.');
 const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
 if (!adapter) fail('No WebGPU adapter found.');
-$('w').hidden = !!navigator.userAgentData; // only Chromium-based browsers have it
+$('w').hidden = ios || !!navigator.userAgentData; // only Chromium-based browsers have it
 const hasTS = adapter.features.has('timestamp-query');
 const device = await adapter.requestDevice({ requiredFeatures: hasTS ? ['timestamp-query'] : [] });
 device.addEventListener('uncapturederror', (e) => console.error('GPU: ' + e.error.message));
@@ -467,7 +466,7 @@ if (hasTS) {
 // ---------------------------------------------------------------- frame
 let hud = false, torchOn = true;
 let rfT = 1e3 / 60, rfN = 0, rfMin = 1e9, dynTgt = 11.7; // display refresh period (ms) and the GPU time to aim for
-let kf = 0, kb = 0, kl = 0, kr = 0, ku = 0, kd = 0, ks = 0, mdx = 0, mdy = 0, lkx = 0, lky = 0, l2x = 0, l2y = 0, hN = 0, hMax = 0, hMin = 1e9, hPer = 1e9, hLate = 0, hTot = 0, tId = -1, tN = 0, tx0 = 0, ty0 = 0, tx = 0, ty = 0;
+let kf = 0, kb = 0, kl = 0, kr = 0, ku = 0, kd = 0, ks = 0, mdx = 0, mdy = 0, lkx = 0, lky = 0, l2x = 0, l2y = 0, hN = 0, hMax = 0, hMin = 1e9, hPer = 1e9, hLate = 0, hTot = 0;
 const NEAR = 0.1, EXPO = 0.72, RAYS = 0.54;
 const submitList = [null];
 const passSh2 = { colorAttachments: [], depthStencilAttachment: { view: tShadow2.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } };
@@ -839,12 +838,6 @@ function step(dtr) {
   }
   F[TIME] += dt;
   {
-    // touch: holding the finger away from where it went down keeps turning, like a joystick
-    if (tId >= 0) {
-      const tr = 4 / (innerWidth < innerHeight ? innerWidth : innerHeight); let jx = (tx - tx0) * tr, jy = (ty - ty0) * tr;
-      jx = jx > 1 ? 1 : jx < -1 ? -1 : jx; jy = jy > 1 ? 1 : jy < -1 ? -1 : jy;
-      lkx += jx * 1.5 * dt; lky += jy * dt;
-    }
     if (padN) padTick(dt);
     // mouse look through two cascaded low-pass stages
     const kq = 1 - exp(-dt * 30); lkx += mdx * 0.0022; lky += mdy * 0.0022; mdx = 0; mdy = 0;
@@ -852,7 +845,7 @@ function step(dtr) {
     const dyw = l2x * kq, dpt = l2y * kq; l2x -= dyw; l2y -= dpt;
     const yaw = F[YAW] + dyw; let pitch = F[PIT] - dpt; pitch = pitch < -1.55 ? -1.55 : pitch > 1.55 ? 1.55 : pitch;
     F[YAW] = yaw; F[PIT] = pitch; if (F[AIR] && abs(dpt) > 0.003) AR.auto = 0; caveTick(dt);
-    if (front) frontPose(dt); else swim(dt, dyw, tId >= 0 ? 0.7 : kf - kb + pmf, kr - kl + pmr, ku - kd + pmu, ks || pbst || tN > 1 ? 1 : 0); airTick(dt);
+    if (front) frontPose(dt); else swim(dt, dyw, kf - kb + pmf + tmf, kr - kl + pmr + tmr, ku - kd + pmu + tmu, ks || pbst || tbst ? 1 : 0); airTick(dt);
     // torch: brighter the deeper it gets and inside the wreck, faint in the sunlit shallows
     shipL(F[CX], F[CY], F[CZ], _sl);
     inWreck = F[CVK] > 0.5 ? 0 : shullOuter(_sl[0], _sl[1], _sl[2]) < 0 && _sl[1] < stopY(_sl[0]) - 0.3 ? 1 : 0;
@@ -895,28 +888,16 @@ addEventListener('keydown', (e) => {
   if (menu && e.code !== 'KeyH' && e.code !== 'KeyU') return; sound(); if (e.code !== 'Escape') regrab(); key(e, 1);
 });
 addEventListener('keyup', (e) => key(e, 0));
-const release = () => { kf = kb = kl = kr = ku = kd = ks = 0; tId = -1; tN = 0; };
+const release = () => { kf = kb = kl = kr = ku = kd = ks = 0; touchDrop(); };
 const capture = () => { sound(); const p = canvas.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => canvas.requestPointerLock()).catch(() => 0); };
 // Esc in the browser frees the mouse, and it can't be taken back until a second later and a key or button is pressed:
 // after Esc has closed the map or the menu, the first chance is used
 let freeT = -1e9, wantLock = false, grabT = 0, dived = false;
-const regrab = () => { const n = performance.now(); if (wantLock && !menu && !mob && !document.pointerLockElement && n - freeT > 1300 && n - grabT > 300 && (!navigator.userActivation || navigator.userActivation.isActive)) { grabT = n; capture(); } };
+const regrab = () => { const n = performance.now(); if (wantLock && !menu && !mob && !touchOn && !document.pointerLockElement && n - freeT > 1300 && n - grabT > 300 && (!navigator.userActivation || navigator.userActivation.isActive)) { grabT = n; capture(); } };
 function back() { if (performance.now() - freeT < 250) return; if (mapOn) { mapKey(); wantLock = true; } else ui(true); }
 canvas.addEventListener('click', () => { if (mapOn) return; if (document.pointerLockElement === canvas) puzzleUse(); else capture(); });
 addEventListener('mousemove', (e) => { if (mapOn && !menu) { mapMove(e, document.pointerLockElement === canvas); return; } if (document.pointerLockElement === canvas) { const k = lookK * F[FOV] / 0.6; mdx += e.movementX * k; mdy += e.movementY * k; } else regrab(); });
 addEventListener('blur', release);
-const touch = (e) => {
-  e.preventDefault(); sound(); tN = e.touches.length;
-  let f = null, first = false; for (let i = 0; i < tN; i++) if (e.touches[i].identifier === tId) f = e.touches[i];
-  if (!f) { tId = -1; if (tN) { f = e.touches[0]; tId = f.identifier; first = true; } }
-  if (f) {
-    // the touch axes turn with the page when it lies on its side
-    const x = rot.matches ? f.clientY : f.clientX, y = rot.matches ? -f.clientX : f.clientY, s = 1100 / min(innerWidth, innerHeight);
-    if (first) { tx0 = x; ty0 = y; } else { mdx += (x - tx) * s; mdy += (y - ty) * s; } // the view follows the finger at once
-    tx = x; ty = y;
-  }
-};
-for (const n of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) canvas.addEventListener(n, touch, { passive: false });
 
 // ---------------------------------------------------------------- menu
 // Two pages in one: the front page, with the galleon in view, and the pause page over wherever the diver is. The scene keeps
@@ -924,7 +905,7 @@ for (const n of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) canvas.a
 let menu = true, front = 0; // front: seconds spent on the front page
 const HOME = new Float64Array(6), bDive = $('d'), ITEMS = [...$('g').children], seen = (b) => !b.hidden && !b.classList.contains(front ? 'pz' : 'fr');
 const mark = (b) => { for (const x of ITEMS) x.classList.toggle('cur', x === b); };
-const panel = (b) => { const on = b && !b.classList.contains('on'); for (const x of ITEMS) x.classList.toggle('on', on && x === b); const P = on ? b.dataset.p.split(' ') : []; for (const k of ['op', 'au', 'k', 'kp', 'gp', 'h']) $(k).hidden = !P.includes(k); };
+const panel = (b) => { const on = b && !b.classList.contains('on'); for (const x of ITEMS) x.classList.toggle('on', on && x === b); const P = on ? b.dataset.p.split(' ') : []; for (const k of ['op', 'au', 'k', 'kp', 'gp', 'kt']) $(k).hidden = !P.includes(k); };
 for (const b of ITEMS) { b.onmouseenter = b.onfocus = () => mark(b); if (b.dataset.p) b.onclick = () => panel(b); }
 $('g').onmouseleave = () => mark(ITEMS.find((b) => b.classList.contains('on')) || bDive);
 addEventListener('keydown', (e) => { // arrows walk the list
@@ -937,7 +918,7 @@ const whereAmI = () => {
 };
 const words = () => {
   const T = front ? ['Ocean', 'Abyss'] : whereAmI(); $('h1').replaceChildren(T[0], document.createElement('br'), T[1]); bDive.textContent = !front ? 'Resume' : foundN || nRel ? 'Continue dive' : 'Dive in'; $('nw').hidden = !(foundN || nRel);
-  $('ft').textContent = !front ? say2(mob ? '' : 'Esc to go back to the water', '{B} to go back to the water') : foundN || nRel ? `${foundN} of ${PLACES.length} places found, ${nRel} of ${NREL} relics` : '';
+  $('ft').textContent = !front ? say2('Esc to go back to the water', '{B} to go back to the water', '') : foundN || nRel ? `${foundN} of ${PLACES.length} places found, ${nRel} of ${NREL} relics` : '';
 };
 // off the galleon's bow, rocking a little
 const BOWV = bowView();
@@ -958,7 +939,8 @@ const go = () => {
   sound(); ui(false); dived = wantLock = true; hints();
   // phones: go fullscreen and ask for landscape; where that is refused the CSS rotation still applies
   if (mob) document.documentElement.requestFullscreen?.()?.then(() => screen.orientation.lock('landscape')).catch(() => 0);
-  if (padOn) padSound(); else if (!mob) capture();
+  if (mob) navigator.wakeLock?.request('screen').catch(() => 0); // the scooter can run on without a finger on the screen
+  if (padOn) padSound(); else if (!mob && !touchOn) capture();
 };
 bDive.onclick = go; $('o').onclick = () => ui(true); $('mm').onclick = () => { go(); if (!mapOn) mapKey(); };
 $('lv').onclick = () => { if (!CAP) gameSave(); if (mapOn) mapKey(); dived = false; toFront(); ui(true); };
@@ -970,7 +952,7 @@ document.addEventListener('pointerlockchange', () => {
 });
 
 // draw the first frame and wait for the GPU to finish it (pipelines get compiled on first use) before the reveal
-soundPanel(); lookAt(...POSES[0]); gameLoad(); if (!CAP || CAPQ.has('front')) toFront();
+if (mob) setTouch(true); soundPanel(); lookAt(...POSES[0]); gameLoad(); if (!CAP || CAPQ.has('front')) toFront();
 await say('Letting the light in…', 1, 400);
 if (!CAPQ.has('quick')) render();
 await Q.onSubmittedWorkDone();
@@ -1000,7 +982,7 @@ if (CAP) {
   window.__vel = (p, yaw, pitch) => { F[YAW] = yaw; F[PIT] = pitch; };
   window.__local = (x, y, z) => shipW(x, y, z); window.__solid = (x, y, z) => { const p = shipW(x, y, z); return bodyD(SHIP, p[0], p[1], p[2]); };
   window.__info = () => ({ life: LIFE.map((a) => Array.from(a.subarray(0, 40))), jel: Array.from(JEL.subarray(0, 8)), mantas: Array.from(Wd.mantas), rel: RELICS.map((r) => [r.p, max(...BODIES.map((b) => bodyD(b, r.p[0], r.p[1] + .35, r.p[2]))), hAt(r.p[0], r.p[2])]), places: PLACES, ship: SHIP.c });
-  window.__step = (n, dt) => { const rd = render; render = () => {}; for (let i = 0; i < n; i++) step(dt * 1e3); render = rd; }; window.__pad = () => ({ padOn, menu, mapOn, torchOn, mapZ, mapZT, MC: [MC.x, MC.y], MV: [MV.x, MV.z, MV.w], trackI, wp: Array.from(WPT).slice(1, 3), bst: F[BST], yaw: F[YAW], pitch: F[PIT], front, prompt: PZ.prompt && PZ.prompt.label });
+  window.__step = (n, dt) => { const rd = render; render = () => {}; for (let i = 0; i < n; i++) step(dt * 1e3); render = rd; }; window.__touch = () => ({ touchOn, tmf, tmr, tmu, tbst, n: TF.size }); window.__pad = () => ({ padOn, menu, mapOn, torchOn, mapZ, mapZT, MC: [MC.x, MC.y], MV: [MV.x, MV.z, MV.w], trackI, wp: Array.from(WPT).slice(1, 3), bst: F[BST], yaw: F[YAW], pitch: F[PIT], front, prompt: PZ.prompt && PZ.prompt.label });
   window.__front = () => front; window.__ui = ui; window.__home = HOME; window.__bow = BOWV;
   window.__cave = () => ({ len: CAVE.len, reach: CAVE.reach, chunks: CAVE.n, tris: CAVE.ni / 3, verts: CAVE.nv, ents: CAVE.ents, mouths: CAVE.mouths, ch: CAVE.ch, edges: CAVE.edges.map((P) => ({ ent: P.ent, P })) }); window.__cd = caveD; window.__great = GREAT; window.__reel = RL; window.__air = AR; window.__crit = CR_; window.__gt = (dt) => { menu = false; saveOff = false; caveTick(dt); gameTick(dt); }; window.__use = puzzleUse; window.__rload = reelLoad; window.__gW = gW; window.__nodes = CAVE.nodes; window.__chW = chW; window.__pz = PZ; window.__use = puzzleUse; window.__F = F; window.__got = () => Array.from(RELGOT);
   window.__fauna = (k) => ANIM.map((a, i) => ({ i, k: a.k, x: a.x, y: a.y, z: a.z, hx: a.hx, hy: a.hy, hz: a.hz, R: a.R, d: a.d, sp: a.sp, yaw: a.yaw, len: a.len, near: a.near, flee: a.flee, look: a.look, cap: a.K.cap, ell: a.K.ell })).filter((a) => k === undefined || a.k === k); window.__solidAt = solidAt; window.__anim = ANIM; window.__ftick = fauna;
