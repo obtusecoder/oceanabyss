@@ -239,7 +239,7 @@ fn shipSDF(q: vec3f) -> f32 {
   d = min(d, max(sdCapsule(q, vec3f(0., -7., 0.), vec3f(0., 31., 0.), .6 - .011 * (q.y + 7.)), q.y - 29.6));
   d = min(d, max(sdCapsule(q, vec3f(16., -6.5, 0.), vec3f(16.9, 26., 0.), .52 - .01 * (q.y + 6.5)), q.y - 23.6));
   d = min(d, max(sdCapsule(q, vec3f(-16., -3.3, 0.), vec3f(-16., 20., 0.), .42 - .007 * (q.y + 3.3)), q.y - 18.6));
-  d = min(d, sdCapsule(q, vec3f(-15.6, 18.4, .3), vec3f(-4., 6.5, 6.8), .26));                 // fallen mizzen topmast on the main yard
+  d = min(d, sdCapsule(q, vec3f(-15.75, 18.2, .1), vec3f(-3.2, .2, 6.95), .24));             // fallen mizzen topmast leaning on the port rail
   d = min(d, cylY(q, vec3f(0., 17.5, 0.), 1.9, .16));
   d = min(d, cylY(q, vec3f(0., 26.5, 0.), 1.1, .12));
   d = min(d, cylY(q, vec3f(16.6, 15., 0.), 1.6, .15));
@@ -285,8 +285,8 @@ fn shipSDF(q: vec3f) -> f32 {
     }
     d = min(d, max(cargo, hi + .1));
   }
-  // stanchions down the centreline of the gun deck and hold
-  d = min(d, max(sdBox(vec3f(rep(q.x - 3.5, 7., -3., 1.), q.y + 3.3, q.z), vec3f(.14, 3., .14)), ho));
+  // posts down the centreline of the gun deck and hold (POSTS in galleon.js)
+  if (abs(q.z) < 3.) { for (var k = 0; k < NPOST; k++) { let c = POSTS[k]; d = min(d, bx(q, vec3f(c.x - .13, c.y, -.13), vec3f(c.x + .13, c.z, .13))); } }
   return d;
 }
 fn SDF(q: vec3f) -> f32 { return shipSDF(q); }
@@ -421,7 +421,7 @@ fn gat(c: vec3i) -> f32 { let n = vec3i(u.n.xyz); let k = clamp(c, vec3i(0), n -
 }`;
 async function buildShip() {
   const g = meshGalleon(), nv = g.n, P = g.p, B = g.b; let hs = 2166136261; for (let i = 0; i < nv * 5; i += 7) hs = Math.imul(hs ^ round(P[i] * 1000), 16777619);
-  const code = W_SHIP.replace('/*CARGO*/', `const NCARGO = ${CARGO.length}; const CARGO = array<vec4f, ${CARGO.length}>(${CARGO.map((c) => `vec4f(${c.map((v) => v.toFixed(3)).join(', ')})`).join(', ')});`) + SDF_PASSES;
+  const code = W_SHIP.replace('/*CARGO*/', `const NPOST = ${POSTS.length}; const POSTS = array<vec3f, ${POSTS.length}>(${POSTS.map((c) => `vec3f(${c.map((v) => v.toFixed(3)).join(', ')})`).join(', ')}); const NCARGO = ${CARGO.length}; const CARGO = array<vec4f, ${CARGO.length}>(${CARGO.map((c) => `vec4f(${c.map((v) => v.toFixed(3)).join(', ')})`).join(', ')});`) + SDF_PASSES;
   const pack = await memo('Galleon', code + W_AOV + hs + nv, async () => {
     const { bg, br, ub } = await sdfGrid(code, SMIN, SN, SVS); bodyGrid(SHIP, new Float32Array(br.getMappedRange())); br.unmap(); br.destroy();
     const V = new Float32Array(nv * 4), uu = new Uint32Array(ub), out = new Uint8Array(SHIP.g.length + nv); out.set(new Uint8Array(SHIP.g.buffer));

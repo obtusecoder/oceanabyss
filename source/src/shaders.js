@@ -235,7 +235,7 @@ const WK = array<vec3f, 10>(vec3f(1., 2., 1.), vec3f(-2., 1., .9), vec3f(3., 1.,
 
 // ---------------------------------------------------------------- shared scene code
 const S_G = /*wgsl*/`
-struct G { vp: mat4x4f, sm: mat4x4f, cam: vec4f, right: vec4f, up: vec4f, fwd: vec4f, sun: vec4f, res: vec4f, mis: vec4f, sm2: mat4x4f, dv: vec4f, cv: vec4f, lp: array<vec4f, 8> };
+struct G { vp: mat4x4f, sm: mat4x4f, cam: vec4f, right: vec4f, up: vec4f, fwd: vec4f, sun: vec4f, res: vec4f, mis: vec4f, sm2: mat4x4f, dv: vec4f, cv: vec4f, lp: array<vec4f, 8>, pr: vec4f, md: vec4f };
 const SIG = vec3f(.058, .0235, .0195);
 const KD = vec3f(.056, .0245, .0170);
 const WCOL = vec3f(.13, .52, .78);
@@ -810,13 +810,17 @@ struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
   var T = normalize(vec3f(-R * sin(ta), 6.6 * cos(3. * ta + ph), R * .6 * cos(ta))) * sign(i.b.y);
   // startled by the diver: each fish veers off radially and the school closes again behind
   let fl0 = P + T * ((h.x - .5) * 2.) - g.dv.xyz; let fd = length(fl0);
-  let fk = ss(7. + 5. * g.dv.w, 1., fd); let fa = fl0 / max(fd, .1);
-  T = normalize(T + fa * fk * 1.6);
+  // (they come closer to someone who holds still); the same before a hunting shark or dolphin
+  let calm = g.md.x; let fk = ss(mix(7. + 5. * g.dv.w, 2.4, calm), .6, fd); let fa = fl0 / max(fd, .1);
+  let hl = P + T * ((h.x - .5) * 2.) - g.pr.xyz; let hd = length(hl); let hk = ss(6.5, 1., hd) * g.pr.w; let ha = hl / max(hd, .1);
+  T = normalize(T + fa * fk * 1.6 + ha * hk * 1.4);
   let S = normalize(cross(vec3f(0., 1., 0.), T)); let Up = cross(T, S);
   let off = S * ((h.y - .5) * 5. + sin(t * .6 + s * 40.) * .5) + Up * ((h.z - .5) * 3.2 + cos(t * .5 + s * 31.) * .4);
   var l = i.p * i.b.z * (.75 + .5 * h.z);
   l.z += sin(t * 9. + s * 50. + l.x * 5.) * .22 * (.25 * i.b.z - l.x);
-  let w = P + off + fa * (fk * (3. + 2. * h.y)) + T * l.x + Up * l.y + S * l.z;
+  var ct = P + off + fa * (fk * mix(3. + 2. * h.y, 1. + h.y, calm)) + ha * (hk * (2.5 + 2. * h.y));
+  let me = ct - g.dv.xyz; let ml = length(me); ct += me / max(ml, .05) * max(.95 + .5 * h.x - ml, 0.); // never through the diver
+  let w = ct + T * l.x + Up * l.y + S * l.z;
   o.cp = g.vp * vec4f(w, 1.); o.wp = w; o.n = T * i.n.x + Up * i.n.y + S * i.n.z; o.op = i.p; o.sd = s;
   o.lt = shadow1(w);
   return o;
@@ -831,28 +835,27 @@ struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
   c += E * pow(sat(dot(n, normalize(V + L))), 24.) * 1.6 + vec3f(.3, .6, .7) * pow(1. - sat(dot(n, V)), 3.) * .25 * vv.g;
   return fin(fog(c, i.wp, z));
 }
-@vertex fn vsManta(i: VI) -> VO {
+// where a larger animal is and how it lies (fauna.js): instance a = position + tail phase, b = yaw, pitch, roll, length,
+// c = seed, kind, stroke strength. Frame: left, up, ahead
+struct VA { @location(0) p: vec3f, @location(1) n: vec4f, @location(2) a: vec4f, @location(3) b: vec4f, @location(4) c: vec4f };
+fn animF(r: vec3f) -> mat3x3f {
+  let T = vec3f(sin(r.x) * cos(r.y), sin(r.y), -cos(r.x) * cos(r.y)); let S = normalize(cross(vec3f(0., 1., 0.), T)); let U = cross(T, S);
+  return mat3x3f(S * cos(r.z) + U * sin(r.z), U * cos(r.z) - S * sin(r.z), T);
+}
+@vertex fn vsManta(i: VA) -> VO {
   var o: VO;
-  let t = g.cam.w; let R = i.a.w; let sz = i.b.z;
-  let ta = t * i.b.y + i.b.x;
-  var P = i.a.xyz + vec3f(R * cos(ta), 2.5 * sin(2. * ta + i.b.w), R * .75 * sin(ta));
-  if (distance(P.xz, g.cam.xz) > 230.) { o.cp = vec4f(0., 0., 2., 1.); return o; }
-  P.y = swimY(P, 2.5);
-  let T = normalize(vec3f(-R * sin(ta), 5. * cos(2. * ta + i.b.w) * 1., R * .75 * cos(ta))) * sign(i.b.y);
-  var S = normalize(cross(vec3f(0., 1., 0.), T)); var Up = cross(T, S);
-  let bank = -.28 * sign(i.b.y);
-  let S2 = S * cos(bank) + Up * sin(bank); Up = Up * cos(bank) - S * sin(bank); S = S2;
+  let t = i.a.w; let sz = i.b.w; let P = i.a.xyz; let F = animF(i.b.xyz); let S = F[0]; let Up = F[1]; let T = F[2];
   let u = i.n.w; let au = abs(u);
-  let fp = t * 1.25 + i.b.w * 5. - au * 1.2;
-  let amp = .36 * pow(au, 1.6);
+  let fp = t - au * 1.2;
+  let am = i.c.z; let amp = .36 * pow(au, 1.6) * am;
   var l = i.p;
-  l.y += amp * sin(fp) - .1 * sin(t * 1.25 + i.b.w * 5.);
+  l.y += amp * sin(fp) - .1 * sin(t);
   let tail = ss(-.5, -1.9, l.z) * step(au, .001);
-  l.x += tail * sin(t * .8 + l.z * 2.) * .12;
-  let sl = (.576 * pow(au, .6) * sin(fp) - .43 * pow(au, 1.6) * cos(fp)) * sign(u);
+  l.x += tail * sin(t * .5 + l.z * 2.) * .12;
+  let sl = am * (.576 * pow(au, .6) * sin(fp) - .43 * pow(au, 1.6) * cos(fp)) * sign(u);
   let ln = normalize(vec3f(i.n.x - sl * i.n.y, i.n.y + sl * i.n.x, i.n.z));
   let w = P + (S * l.x + Up * l.y + T * l.z) * sz;
-  o.cp = g.vp * vec4f(w, 1.); o.wp = w; o.n = S * ln.x + Up * ln.y + T * ln.z; o.op = i.p; o.sd = i.b.w;
+  o.cp = g.vp * vec4f(w, 1.); o.wp = w; o.n = S * ln.x + Up * ln.y + T * ln.z; o.op = i.p; o.sd = i.c.x;
   o.lt = 1.;
   return o;
 }
@@ -881,30 +884,18 @@ struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
   c += alb * sky * ca * .45 * (1. - top) + sky * pow(1. - ndv, 3.) * .35;
   return fin(fog(c, i.wp, z));
 }
-// larger animals (life.js): instance a = loop centre + radius, b = seed, angular speed, length (m), kind
-@vertex fn vsSwim(i: VI) -> VO {
+@vertex fn vsSwim(i: VA) -> VO {
   var o: VO;
-  let t = g.cam.w; let R = i.a.w; let s = i.b.x; let k = i.b.w; let len = i.b.z;
-  let ta = t * i.b.y + s * 6.283;
-  let bf = select(2., 7., k > .5 && k < 1.5); let ba = select(1.5, 2.2, k > .5 && k < 1.5);
-  var P = i.a.xyz + vec3f(R * cos(ta), ba * sin(bf * ta + s * 9.), R * .8 * sin(ta));
-  if (distance(P.xz, g.cam.xz) > 230.) { o.cp = vec4f(0., 0., 2., 1.); return o; }
-  let clr = select(1.6 + len * .4, 1., k > 2.5);
-  let e = 1.5 / R * sign(i.b.y); let tb = ta + e;
-  var P2 = i.a.xyz + vec3f(R * cos(tb), ba * sin(bf * tb + s * 9.), R * .8 * sin(tb));
-  P.y = swimY(P, clr); P2.y = swimY(P2, clr);
-  let T = normalize(P2 - P);
-  let S = normalize(cross(vec3f(0., 1., 0.), T)); let Up = cross(T, S);
+  let s = i.c.x; let k = i.c.y; let len = i.b.w; let P = i.a.xyz; let F = animF(i.b.xyz); let S = F[0]; let Up = F[1]; let T = F[2];
   let au = sat(i.p.z + .5); let ax = abs(i.p.x);
   var l = i.p;
-  let ph = t * select(select(2.4, 2.8, k > .5), .8, k > 1.5) + s * 20.;
-  let tail = pow(1. - au, 1.7);
+  let ph = i.a.w; let tail = pow(1. - au, 1.7) * i.c.z;
   if (k < .5) { l.x += sin(ph - au * 5.) * (tail * .15 + .012); }                            // sharks sweep the tail side to side
   else if (k < 2.5) {                                                                       // dolphins and whales beat it up and down
     l.y += sin(ph - au * 4.) * (tail * .13 + .008);
-    l.y += sin(t * .45 + s * 9.) * max(ax - .11, 0.) * .3 * step(1.5, k);
+    l.y += sin(ph * .5) * max(ax - .11, 0.) * .3 * step(1.5, k);
   } else {                                                                                  // turtles row with the front flippers
-    let f = max(ax - .28, 0.); let fr = step(0., l.z + .05); let q = t * 1.5 + s * 20.;
+    let f = max(ax - .28, 0.); let fr = step(0., l.z + .05); let q = ph;
     l.y += (sin(q) * 1.1 * fr + sin(q + 2.) * .25 * (1. - fr)) * f; l.z += cos(q) * .45 * f * fr; l.y += sin(q) * -.012;
   }
   l *= len;
@@ -1111,7 +1102,8 @@ fn quad(i: u32) -> vec2f { return vec2f(f32(i & 1u), f32(i >> 1u)) * 2. - 1.; }
 // jellyfish (life.js): camera-facing, a pulsing translucent bell with trailing tentacles; a = position + size, b.x = seed
 @vertex fn vsJelly(@builtin(vertex_index) vi: u32, @location(0) a: vec4f, @location(1) b: vec4f) -> VO {
   var o: VO; let q = quad(vi); let t = g.cam.w; let sd = b.x * 100.;
-  let p = a.xyz + vec3f(sin(t * .07 + sd) * 3., sin(t * .11 + sd * 1.3) * 1.5, cos(t * .06 + sd * .7) * 3.);
+  var p = a.xyz + vec3f(sin(t * .07 + sd) * 3., sin(t * .11 + sd * 1.3) * 1.5, cos(t * .06 + sd * .7) * 3.);
+  let me = p - g.dv.xyz; let ml = length(me); p += me / max(ml, .05) * max(.7 + a.w - ml, 0.) * .9; // the bow wave carries them aside
   let d = length(p - g.cam.xyz);
   if (d > 120.) { o.cp = vec4f(0., 0., 2., 1.); return o; }
   let w = p + (g.right.xyz * q.x * .6 + g.up.xyz * (q.y * 1.1 - .45)) * a.w;

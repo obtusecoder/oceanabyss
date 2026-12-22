@@ -9,6 +9,10 @@ let wasDry = false;
 let sfx = 0;          // sound cues for audio.js: 1 breathe out, 2 discovery, 4 relic, 8 knock, 16 torch click
 let foundN = 0, nRel = 0, trackI = -1, camFx = 1, lookK = 1, fovK = 1, saveT = 0, hudT = 0, toastT = 0, bubT = 0, bubN = 0, siltT = 0, lastTrk = '';
 const FOUND = new Uint8Array(64);
+// sound state lives here because the saved options are read before audio.js runs
+let AC, OUT, chimeNow, setVol, preview, muted = false;
+// volumes from the menu, 0 to 1.5: everything, then each group
+const VOLS = { all: 1, sea: 1, music: 1, life: 1, diver: 1, fx: 1 };
 // ---- relics: [place it belongs to, position]. In a set piece's own frame (body index), or on open ground
 const RELICS = [], NREL = 28; // 24 in the open, then one in each air chamber
 const RELD = new Float32Array(NREL * 12), RELM = new Float32Array(NREL * 8), RELP = new Float32Array(NREL * 3), RELGOT = new Uint8Array(NREL);
@@ -46,7 +50,7 @@ function gameSave() {
 }
 function gameLoad() {
   let s; try { s = JSON.parse(localStorage.abyssDive || 'null'); } catch {}
-  try { const o = JSON.parse(localStorage.abyssOpt || '{}'); setOpt('look', o.look ?? 1); setOpt('fov', o.fov ?? 1); setOpt('fx', o.fx ?? 1); } catch {}
+  try { const o = JSON.parse(localStorage.abyssOpt || '{}'); setOpt('look', o.look ?? 1); setOpt('fov', o.fov ?? 1); setOpt('fx', o.fx ?? 1); for (const k in VOLS) setLevel(k, o.vol?.[k] ?? 1); } catch {}
   if (s && s.v === 1 && Array.isArray(s.p) && s.p.length === 5 && s.p.every(Number.isFinite)) {
     F[CX] = clamp(s.p[0], -2500, 2500); F[CY] = clamp(s.p[1], -262, -1); F[CZ] = clamp(s.p[2], -2500, 2500); F[YAW] = s.p[3]; F[PIT] = clamp(s.p[4], -1.5, 1.5);
     PLACES.forEach((p, i) => { if ((s.f || []).includes(p[0])) { FOUND[i] = 1; foundN++; } if (p[0] === s.t) trackI = i; });
@@ -61,7 +65,16 @@ let saveOff = true; // until the saved dive has been read
 addEventListener('pagehide', () => { if (!saveOff && !CAP && !benching) gameSave(); });
 // ---- options (menu sliders)
 function setOpt(k, v) { v = clamp(+v || 0, 0, 2); if (k === 'look') lookK = max(v, 0.2); else if (k === 'fov') fovK = clamp(v, 0.8, 1.4); else camFx = min(v, 1); const e = $g('op-' + k); if (e) e.value = k === 'look' ? lookK : k === 'fov' ? fovK : camFx; }
-for (const k of ['look', 'fov', 'fx']) $g('op-' + k).oninput = (e) => { setOpt(k, e.target.value); keep('abyssOpt', JSON.stringify({ look: lookK, fov: fovK, fx: camFx })); };
+const keepOpt = () => keep('abyssOpt', JSON.stringify({ look: lookK, fov: fovK, fx: camFx, vol: VOLS }));
+for (const k of ['look', 'fov', 'fx']) $g('op-' + k).oninput = (e) => { setOpt(k, e.target.value); keepOpt(); };
+// sound levels: 100 is the mix as made, 0 silent, 150 the most; letting go of a slider plays a sample of the group
+function setLevel(k, v) { v = Number.isFinite(+v) ? clamp(+v, 0, 1.5) : 1; VOLS[k] = v; $g('vo-' + k).value = v; $g('vn-' + k).textContent = round(v * 100); if (setVol) setVol(k); }
+function soundPanel() {
+  for (const k in VOLS) { const e = $g('vo-' + k); e.oninput = () => { sound(); setLevel(k, e.value); keepOpt(); }; e.onchange = () => { if (preview && k !== 'all') preview(k); }; }
+  $g('mu').onclick = () => { sound(); mute(); }; $g('vr').onclick = () => { for (const k in VOLS) setLevel(k, 1); keepOpt(); };
+  // the three pages of the menu
+  const T = [...$g('tb').children]; T.forEach((b) => { b.onclick = () => { for (const x of T) { x.className = x === b ? 'on' : ''; $g(x.dataset.p).hidden = x !== b; } }; });
+}
 // ---- HUD
 function toast(a, b) { toastEl.innerHTML = ''; const h = document.createElement('b'), p = document.createElement('span'); h.textContent = a; p.textContent = b; toastEl.append(h, p); toastEl.className = 'on'; toastT = 4.5; }
 function progress() { pEl.textContent = `${foundN}/${PLACES.length} places   ${nRel}/${NREL} relics`; }

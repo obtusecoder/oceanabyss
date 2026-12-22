@@ -1,7 +1,7 @@
 // ============================================================================
 // larger wildlife out in the open ocean: sharks, dolphins, humpback whales, sea turtles. Each species is a smooth
 // distance function (body profile + wing-section fins) meshed like the set pieces (ship.js), modelled 10 units long
-// with the nose along +z and stored at length 1. Shaders.js W_ANIM vsSwim moves them along slow loops.
+// with the nose along +z and stored at length 1. fauna.js moves them, W_ANIM vsSwim bends them.
 // ============================================================================
 const LIFE_HEAD = SDF_HEAD + /*wgsl*/`
 // fin: elliptic wing section swept from root a to tip b, half chord ca -> cb along z, thickness th of the chord
