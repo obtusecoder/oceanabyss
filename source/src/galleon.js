@@ -166,6 +166,12 @@ function meshGalleon() {
     for (const [zc, w, a, b] of STERNW) if (y0 + 0.14 > a && y0 + 0.14 < b) Z = Z.flatMap((q) => cutI([q], zc - w, zc + w));
     for (const [z0, z1] of Z) { const hw = shb(-28, y0 + 0.14), a = clamp(z0, -hw, hw), b = clamp(z1, -hw, hw); if (b - a < 0.02 || y0 > crown((a + b) / 2)) continue; const t = (z) => min(y1, crown(z)) - 0.012, rn = ihash(row, 9, 9), o = 0.03 + rn * 0.02; m.set(row > 7 && row < 13 ? OCHRE : OAK, rn); m.i = EXT; m.quad([strn(y0) - o, y0 + 0.012, a], [strn(y0) - o, y0 + 0.012, b], [strn(y1) - o, t(b), b], [strn(y1) - o, t(a), a], 0.01, a); m.i = INT; m.set(FINE, rn); m.quad([strn(y1) + 0.3, t(a), a], [strn(y1) + 0.3, t(b), b], [strn(y0) + 0.3, y0, b], [strn(y0) + 0.3, y0, a], 0, a); }
   }
+  // below the transom the planking has gone, leaving broken ends on the frames: a way into the hold (cut in the SDF too)
+  m.i = EXT; for (const s of [-1, 1]) {
+    const P = []; for (let k = 0; k <= 9; k++) { const y = mix(-7.1, -2.5, k / 9); P.push([strn(y) + 0.02, y, s * max(shb(-28, y) - 0.1, 0.2)]); } m.set(OAK, 0.3); m.beam(P, 0.24, 0.3, [1, 0, 0], 0.03);
+    for (let row = 0; row < 16; row++) { const y = -7.0 + row * 0.275, hw = shb(-28, y) - 0.05, rn = ihash(row, 31, s + 2), full = y < -6.3, L = full ? hw : min(hw * 0.4, 0.2 + rn * 0.75); if (hw < 0.35) continue; m.set(OAK, rn);
+      m.beam([[strn(y) - 0.05, y, s * hw], [strn(y) - 0.05 - (full ? 0 : 0.05 * rn), y + (full ? 0 : (rn - 0.6) * 0.1), s * (hw - L)]], 0.05, 0.262, [0, 1, 0], 0.012); if (!full && ihash(row, 7, s + 5) > 0.55) m.beam([[strn(y) - 0.05, y, s * 0.12], [strn(y) - 0.07, y - 0.04, s * (0.3 + rn * 0.5)]], 0.05, 0.262, [0, 1, 0], 0.012); }
+  }
   m.i = EXT;
   const X = (y, o = 0) => strn(y) - o, cross = (y, w, h, mat, o = 0.1, z = null) => { m.set(mat, 0.4); const hw = z ?? shb(-28, y) + 0.12; m.beam([[X(y, o), y, -hw], [X(y, o), y, hw]], w, h, [0, 1, 0], 0.03); };
   cross(0.22, 0.26, 0.22, GILT); cross(2.95, 0.34, 0.26, GILT, 0.14); cross(3.3, 0.16, 0.14, OAK, 0.1); cross(5.95, 0.3, 0.24, GILT, 0.12); cross(-0.9, 0.3, 0.2, OAK); cross(-2.55, 0.34, 0.24, OAK, 0.05);

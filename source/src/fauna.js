@@ -11,7 +11,7 @@ const animTold = {};
 // tail beat base and per length swum; body: capsule tail, nose, radius or flat ellipsoid across, up, along (in lengths)
 const KIND = [
   { n: 'shark', vmax: 8, turn: 1.5, acc: 7, s0: 1.6, s1: 0.75, clr: 1.2, mass: 10, bank: 0.35, t0: 0.9, t1: 1.5, cap: [-0.36, 0.42, 0.09] },
-  { n: 'dolphin', vmax: 31, turn: 2.6, acc: 20, s0: 0.2, s1: 0.1, clr: 1.2, mass: 12, bank: 0.35, t0: 1, t1: 0.8, cap: [-0.36, 0.4, 0.1] },
+  { n: 'dolphin', vmax: 46, turn: 2.8, acc: 32, s0: 0.2, s1: 0.1, clr: 1.2, mass: 12, bank: 0.35, t0: 1, t1: 0.8, cap: [-0.36, 0.4, 0.1] },
   { n: 'whale', vmax: 4.5, turn: 0.22, acc: 0.5, s0: 2, s1: 0.8, clr: 3.5, mass: 9, bank: 0.9, t0: 0.6, t1: 1.4, cap: [-0.4, 0.42, 0.122] },
   { n: 'turtle', vmax: 3.6, turn: 1.1, acc: 2.4, s0: 0.9, s1: 0.65, clr: 0.7, mass: 90, bank: 0.4, t0: 0.9, t1: 0.9, ell: [0.3, 0.12, 0.37] },
   { n: 'ray', vmax: 6.5, turn: 0.8, acc: 2.5, s0: 1.8, s1: 0.7, clr: 1.3, mass: 12, bank: 0.8, t0: 0.7, t1: 1.1, ell: [0.78, 0.17, 0.5] }];

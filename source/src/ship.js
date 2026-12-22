@@ -163,6 +163,7 @@ fn shipSDF(q: vec3f) -> f32 {
   cut = min(cut, sdBox(vec3f(q.x + 28., q.y - 1.65, az - 1.6), vec3f(1.4, .75, .5)));   // the two broken-out windows of the great cabin
   cut = min(cut, sdBox(vec3f(q.x + 28.5, q.y - 4.75, q.z), vec3f(1.4, .6, .5)));         // and of the poop cabin
   cut = min(cut, sdBox(vec3f(q.x + 28., q.y + 1.9, az - 1.6), vec3f(1.2, .4, .45)));     // stern chasers
+  cut = min(cut, max(bx(q, vec3f(-30., -6.2, -8.), vec3f(-26., -3.6, 8.)), az - hb(q.x, q.y) + .3)); // planking gone below the transom: a way into the hold
   let cutP = cut; // ports and windows, clear of frames
   cut = min(cut, sdEll(q - vec3f(5., -4.7, -5.8), vec3f(3.1, 2.3, 3.)));
   cut = min(cut, sdEll(q - vec3f(20.5, -1.4, 3.6), vec3f(2.3, 1.8, 2.8)));

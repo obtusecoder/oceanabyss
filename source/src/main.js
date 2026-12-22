@@ -726,7 +726,7 @@ function swim(dt, turn, mf, mr, mu, bst) {
   // kicks: thrust pulses gently with the fin stroke
   F[STP] += dt * (on ? 5.2 + 2 * b : 1.2);
   const kick = 1 + 0.22 * (1 - b) * sin(F[STP]);
-  const T = (13.5 * (1 - (inWreck ? 0.6 : 0.3 * tight)) * kick * (1 - b) + 38 * (1 - 0.45 * tight) * b), k1 = 0.9, k2 = 0.15 * (1 - b) + 0.021 * b;
+  const T = (13.5 * (1 - (inWreck ? 0.6 : 0.3 * tight)) * kick * (1 - b) + 68 * (1 - 0.45 * tight) * b), k1 = 0.9, k2 = 0.15 * (1 - b) + 0.021 * b;
   // water velocity: a slow wandering drift, plus the swell's orbital motion fading over the top 15 m; still in the wreck
   const sw = inWreck ? 0 : 0.55 * exp(F[CY] / 7), dr = inWreck ? 0 : 0.16;
   const wx = dr * sin(t * 0.05 + F[CZ] * 0.004) + sw * sin(t * 0.9 + F[CX] * 0.09), wz = dr * cos(t * 0.041 + F[CX] * 0.003) + sw * 0.4 * cos(t * 0.9 + F[CX] * 0.09);
