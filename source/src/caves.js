@@ -18,26 +18,64 @@ function caveD(x, y, z) {
   const p = G[o] + (G[o + 1] - G[o]) * fu, q = G[o + 17] + (G[o + 18] - G[o + 17]) * fu, r = G[o + 289] + (G[o + 290] - G[o + 289]) * fu, s = G[o + 306] + (G[o + 307] - G[o + 306]) * fu, t = p + (q - p) * fv;
   return (t + (r + (s - r) * fv - t) * fw) / 42;
 }
-// ---- layout: halls on a jittered grid, joined by a spanning tree plus some loops; sinkholes; air chambers on side passages
+// ---- the great caverns: kind, half size; their middle, turn, solid pieces (pillars, cones, bridges), lights and shafts of
+// light are worked out in planCaves. Local x runs along the longest side.
+const GREAT = [
+  { name: 'Crystal cavern', t: 1, e: [46, 25, 38], haze: [0.030, 0.026, 0.060] }, { name: 'Hall of pillars', t: 0, e: [64, 25, 48], haze: [0.012, 0.046, 0.052] },
+  { name: 'The chasm', t: 2, e: [88, 42, 13], haze: [0.008, 0.030, 0.056] }, { name: 'Cathedral cave', t: 3, e: [42, 34, 42], haze: [0.022, 0.078, 0.090] },
+  { name: 'Stone forest', t: 4, e: [58, 23, 56], haze: [0.030, 0.040, 0.026] }, { name: 'Buried temple', t: 5, e: [50, 24, 38], haze: [0.040, 0.038, 0.026] },
+  { name: 'The terraces', t: 6, e: [60, 30, 44], haze: [0.010, 0.056, 0.046] }];
+const gL = (g, x, z, o) => { const a = x - g.x, b = z - g.z; o[0] = a * g.c + b * g.s; o[1] = b * g.c - a * g.s; return o; }, gW = (g, u, y, v) => [g.x + u * g.c - v * g.s, g.y + y, g.z + u * g.s + v * g.c];
+// how far out of a cavern a point is: < 1 inside
+const _g = [0, 0], gIn = (g, x, y, z) => { gL(g, x, z, _g); const a = _g[0] / g.e[0], b = (y - g.y) / g.e[1], c = _g[1] / g.e[2]; return sqrt(a * a + b * b + c * c); };
+const greatAt = (x, y, z, m = 1) => { for (const g of GREAT) if (gIn(g, x, y, z) < m) return g; return null; };
+// ---- layout: caverns and halls scattered unevenly, joined by winding passages (a loose spanning tree, some loops, dead
+// ends) that change shape and cross at different depths; sinkholes; air chambers on side passages
 function planCaves() {
-  rseed(900); const N = CAVE.nodes, G = 5, S = 940;
-  for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const x = (i - 2) * S + rr(-210, 210), z = (j - 2) * S + rr(-210, 210), r = rr(9, 17); N.push({ x, z, r, y: max(min(hAt(x, z), hAt(x + 30, z), hAt(x, z + 30), hAt(x - 30, z - 30)) - r - rr(16, 34), -225) }); }
-  const E = [], D = (a, b) => hypot(N[a].x - N[b].x, N[a].z - N[b].z), inT = new Set([12]);
-  while (inT.size < N.length) { let b = null, bd = 1e9; for (const a of inT) for (let c = 0; c < N.length; c++) if (!inT.has(c) && D(a, c) < bd) { bd = D(a, c); b = [a, c]; } E.push(b); inT.add(b[1]); }
+  rseed(911); const N = CAVE.nodes, low = (x, z, r) => { let h = hAt(x, z); for (let a = 0; a < TAU; a += TAU / 12) for (const q of [0.5, 1]) h = min(h, hAt(x + cos(a) * r * q, z + sin(a) * r * q)); return h; };
+  const clearOf = (x, z, d) => SITES.every((s) => hypot(x - s[0], z - s[1]) > s[2] + d), far = (x, z, L, d) => L.every((n) => hypot(n.x - x, n.z - z) > d);
+  GREAT.forEach((g, i) => {
+    let b = null; const R = max(g.e[0], g.e[2]) + 12;
+    for (let t = 0; t < 500; t++) { const a = rnd() * TAU, d = i === 0 ? rr(560, 800) : 0, x = i ? rr(-2050, 2050) : cos(a) * d, z = i ? rr(-2050, 2050) : sin(a) * d; if (hypot(x, z) < 480 || !far(x, z, N, 830) || !clearOf(x, z, 70)) continue; const h = low(x, z, R), c = max(-70 - h, 0) + (g.t === 3 ? hypot(hAt(x + 8, z) - hAt(x - 8, z), hAt(x, z + 8) - hAt(x, z - 8)) * 9 + abs(h + 42) : 0) + rnd() * 50; if (!b || c < b[0]) b = [c, x, z, h]; }
+    const [, x, z, h] = b, a = g.t === 3 ? 0 : rnd() * TAU; g.x = x; g.z = z; g.y = max(h - g.e[1] - 15, -276 + g.e[1]); g.a = a; g.c = cos(a); g.s = sin(a); g.cols = []; g.lamps = []; g.beams = []; N.push({ x, z, r: 12, y: g.y, g });
+  });
+  for (let t = 0; t < 4000 && N.length < 36; t++) { const x = rr(-2320, 2320), z = rr(-2320, 2320); if (hypot(x, z) < 200 || !far(x, z, N, 230 + 330 * rnd()) || !far(x, z, GREAT, 330)) continue; const r = rnd() < 0.3 ? rr(16, 23) : rr(9, 14); N.push({ x, z, r, y: max(low(x, z, r + 14) - r - (rnd() < 0.4 ? rr(50, 110) : rr(16, 40)), -228) }); }
+  const M = N.length, E = [], D = (a, b) => hypot(N[a].x - N[b].x, N[a].z - N[b].z), W = new Map(), wt = (a, b) => { const k = min(a, b) * 99 + max(a, b); if (!W.has(k)) W.set(k, D(a, b) * rr(0.65, 1.5)); return W.get(k); }, inT = new Set([0]);
+  while (inT.size < M) { let b = null, bd = 1e9; for (const a of inT) for (let c = 0; c < M; c++) if (!inT.has(c) && wt(a, c) < bd) { bd = wt(a, c); b = [a, c]; } E.push(b); inT.add(b[1]); }
   const has = (a, c) => E.some(([p, q]) => (p === a && q === c) || (p === c && q === a)); let extra = 0;
-  for (let t = 0; t < 400 && extra < 8; t++) { const a = rnd() * 25 | 0, c = [a + 1, a + G][rnd() * 2 | 0]; if (c < 25 && !(c === a + 1 && a % G === 4) && !has(a, c)) { E.push([a, c]); extra++; } }
-  const path = (A, B, ra, rb, wig) => { // winding passage from A to B: [x, y, z, radius] every ~11 m
-    const L = hypot(B[0] - A[0], B[2] - A[2]), n = max(2, round(L / 11)), P = [], s = rnd() * 99, px = -(B[2] - A[2]) / L, pz = (B[0] - A[0]) / L;
-    for (let k = 0; k <= n; k++) { const t = k / n, e = sin(PI * t), w = ((fbm(t * L * 0.006, s, 1, 2) - 0.5) * 2.4 * wig + (fbm(t * L * 0.03, s, 7, 2) - 0.5) * 22) * min(1, e * 1.6); const r = mix(ra, rb, t) + (fbm(t * L * 0.02, s, 3, 2) - 0.5) * 5.5 * e + (fbm(t * L * 0.011, s, 9, 2) > 0.66 ? 3.5 * e : 0); P.push([mix(A[0], B[0], t) + px * w, mix(A[1], B[1], t) + (fbm(t * L * 0.012, s, 5, 2) - 0.5) * 34 * e, mix(A[2], B[2], t) + pz * w, clamp(r, 3.4, 11)]); }
-    for (const p of P) p[1] = clamp(p[1], -240, hAt(p[0], p[2]) - p[3] - 11); for (let q = 0; q < 6; q++) for (let k = 1; k < P.length - 1; k++) P[k][1] = min(P[k][1], (P[k - 1][1] + P[k][1] * 2 + P[k + 1][1]) / 4 + 0.6); return P;
+  for (let t = 0; t < 900 && extra < 9; t++) { const a = rnd() * M | 0, c = rnd() * M | 0; if (a !== c && D(a, c) < 1150 && !has(a, c)) { E.push([a, c]); extra++; } }
+  // winding passage from A to B: [x, y, z, radius, shape] every ~11 m; shapes: 0 round, 1 tall and narrow, 2 low and wide
+  const path = (A, B, ra, rb, wig, plain) => {
+    const L = hypot(B[0] - A[0], B[2] - A[2]), n = max(2, round(L / 11)), P = [], s = rnd() * 99, px = -(B[2] - A[2]) / L, pz = (B[0] - A[0]) / L, bow = plain ? 0 : rr(-0.24, 0.24) * L;
+    for (let k = 0; k <= n; k++) { const t = k / n, e = sin(PI * t), w = bow * e + ((fbm(t * L * 0.006, s, 1, 2) - 0.5) * 2.4 * wig + (fbm(t * L * 0.03, s, 7, 2) - 0.5) * 26) * min(1, e * 1.6), f = fbm(t * L * 0.009, s, 21, 2), sh = plain || k < 3 || k > n - 3 ? 0 : f > 0.56 ? 1 : f < 0.44 ? 2 : 0;
+      let r = clamp(mix(ra, rb, t) + (fbm(t * L * 0.02, s, 3, 2) - 0.5) * 5.5 * e + (fbm(t * L * 0.011, s, 9, 2) > 0.66 ? 3.5 * e : 0), 3.4, 11); if (sh) r = clamp(r, 3.8, 6.4); P.push([clamp(mix(A[0], B[0], t) + px * w, -2460, 2460), mix(A[1], B[1], t) + (fbm(t * L * 0.012, s, 5, 2) - 0.5) * 34 * e, clamp(mix(A[2], B[2], t) + pz * w, -2460, 2460), r, sh]); }
+    for (const p of P) p[1] = clamp(p[1], -240, hAt(p[0], p[2]) - p[3] * (p[4] === 1 ? 1.95 : 1) - 11); for (let q = 0; q < 6; q++) for (let k = 1; k < P.length - 1; k++) P[k][1] = min(P[k][1], (P[k - 1][1] + P[k][1] * 2 + P[k + 1][1]) / 4 + 0.6);
+    return P.flatMap((p, k) => { const q = P[k + 1]; if (!q || !greatAt(p[0], p[1], p[2], 1.35)) return [p]; return [p, ...[1 / 3, 2 / 3].map((t) => [...[0, 1, 2, 3].map((i) => mix(p[i], q[i], t)), p[4]])]; }); // finer inside the caverns
   };
-  for (const [a, b] of E) CAVE.edges.push(path([N[a].x, N[a].y, N[a].z], [N[b].x, N[b].y, N[b].z], 4.6, 4.6, 75));
-  // sinkholes: down from open ground beside a hall, away from set pieces and the garden
-  for (const i of [0, 2, 4, 8, 11, 16, 20, 23, 18, 6]) { const n = N[i]; let best = null; for (let t = 0; t < 40; t++) { const a = rnd() * TAU, d = rr(26, 60), x = n.x + cos(a) * d, z = n.z + sin(a) * d, h = hAt(x, z), sl = hypot(hAt(x + 6, z) - hAt(x - 6, z), hAt(x, z + 6) - hAt(x, z - 6)); if (abs(x) > 2400 || abs(z) > 2400 || hypot(x, z) < 330 || SITES.some((s) => hypot(x - s[0], z - s[1]) < s[2] + 60)) continue; const c = sl + abs(h + 45) * 0.05; if (!best || c < best[0]) best = [c, x, z, h]; }
-    if (!best) continue; const [, x, z, h] = best, r = rr(6, 8.5); CAVE.ents.push({ x, z, r, h }); const P = [], k = 9; for (let q = 0; q <= k; q++) { const t = q / k, e = t * t * (3 - 2 * t); P.push([mix(x, n.x, e), mix(h + 7, n.y, pow(t, 0.8)), mix(z, n.z, e), mix(r, 5, min(1, t * 1.4))]); } P.ent = CAVE.ents.length - 1; CAVE.edges.push(P); }
+  for (const [a, b] of E) CAVE.edges.push(path([N[a].x, N[a].y, N[a].z], [N[b].x, N[b].y, N[b].z], 4.6, 4.6, 95));
+  // dead ends, off the middle of long passages
+  const main = CAVE.edges.slice(); for (let t = 0, n = 0; t < 200 && n < 11; t++) { const P = main[rnd() * main.length | 0], k = floor(P.length * rr(0.3, 0.7)), p = P[k], q = P[k + 1]; if (P.length < 24 || greatAt(p[0], p[1], p[2], 2.5)) continue; const a = atan2(q[2] - p[2], q[0] - p[0]) + (rnd() < 0.5 ? -1 : 1) * rr(0.9, 1.9), L = rr(110, 290), x = p[0] + cos(a) * L, z = p[2] + sin(a) * L; if (abs(x) > 2420 || abs(z) > 2420 || !far(x, z, N, 160) || !far(x, z, GREAT, 170)) continue; const r = rr(8, 12), y = max(min(p[1] - rr(-10, 45), low(x, z, r + 8) - r - 14), -232), Q = path(p, [x, y, z], p[3], 4.2, 30); CAVE.edges.push(Q); N.push({ x, z, r, y: Q[Q.length - 1][1], dead: 1 }); n++; }
+  // sinkholes: down from open ground beside a hall, away from set pieces and the garden; one drops straight into the cathedral
+  const halls = N.filter((n) => !n.g && !n.dead), pick = [halls.reduce((a, b) => abs(hypot(a.x, a.z) - 700) < abs(hypot(b.x, b.z) - 700) ? a : b), N.find((n) => n.g && n.g.t === 3)], spread = (L, from) => L.reduce((a, b) => { const f = (n) => from.reduce((m, q) => min(m, hypot(q.x - n.x, q.z - n.z)), 1e9); return f(a) > f(b) ? a : b; });
+  while (pick.length < 15) pick.push(spread(halls.filter((n) => !pick.includes(n)), pick));
+  for (const n of pick) { if (CAVE.ents.length > 9) break; let best = null; if (n.g) best = [0, n.x + 9, n.z + 4, hAt(n.x + 9, n.z + 4)]; else for (let t = 0; t < 60; t++) { const a = rnd() * TAU, d = rr(26, 60), x = n.x + cos(a) * d, z = n.z + sin(a) * d, h = hAt(x, z), sl = hypot(hAt(x + 6, z) - hAt(x - 6, z), hAt(x, z + 6) - hAt(x, z - 6)); if (abs(x) > 2400 || abs(z) > 2400 || hypot(x, z) < 330 || !clearOf(x, z, 60)) continue; const c = sl + abs(h + 45) * 0.05; if (!best || c < best[0]) best = [c, x, z, h]; }
+    if (!best || best[0] > 9) continue; n.ent = 1; const [, x, z, h] = best, r = rr(6, 8.5); CAVE.ents.push({ x, z, r, h }); const P = [], k = max(9, ceil((h - n.y) / 9)); for (let q = 0; q <= k; q++) { const t = q / k, e = t * t * (3 - 2 * t); P.push([mix(x, n.x, e), mix(h + 7, n.y, pow(t, 0.8)), mix(z, n.z, e), mix(r, 5, min(1, t * 1.4)), 0]); } P.ent = CAVE.ents.length - 1; CAVE.edges.push(P); }
   // air chambers, on side passages off four halls far apart
-  ['Bell chamber', 'Mirror chamber', 'Column chamber', 'Animal chamber'].forEach((name, k) => { const n = N[[7, 3, 21, 15][k]]; let b = null; for (let t = 0; t < 60; t++) { const a = rnd() * TAU, d = rr(95, 150), x = n.x + cos(a) * d, z = n.z + sin(a) * d, h = min(hAt(x, z), hAt(x + 18, z), hAt(x - 18, z), hAt(x, z + 18), hAt(x, z - 18)); let cl = 1e9; for (const P of CAVE.edges) for (const p of P) cl = min(cl, hypot(p[0] - x, p[2] - z)); const c = min(cl, 60) + min(h, -30) * 0.1; if (cl > 34 && abs(x) < 2400 && abs(z) < 2400 && (!b || c > b[0])) b = [c, x, z, h, cos(a), sin(a)]; }
-    const [, x, z, h, dx, dz] = b, W = max(min(n.y + 4, h - 30), -232); CAVE.ch.push({ name, x, z, W, dx, dz }); CAVE.edges.push(path([n.x, n.y, n.z], [x - dx * 13, W - 5, z - dz * 13], 4.4, 4, 14)); const P = CAVE.edges[CAVE.edges.length - 1]; for (const p of P) if (hypot(p[0] - x, p[2] - z) < 26) { p[1] = min(p[1], W - 4.6); p[3] = min(p[3], 4); } P[P.length - 1][1] = W - 5; });
+  const homes = []; for (const name of ['Bell chamber', 'Mirror chamber', 'Column chamber', 'Animal chamber']) { const n = spread(halls.filter((q) => !q.ent && !homes.includes(q)), homes.length ? homes : [{ x: 0, z: 0 }]); homes.push(n); let b = null; for (let t = 0; t < 90; t++) { const a = rnd() * TAU, d = rr(95, 170), x = n.x + cos(a) * d, z = n.z + sin(a) * d, h = min(hAt(x, z), hAt(x + 18, z), hAt(x - 18, z), hAt(x, z + 18), hAt(x, z - 18)); let cl = 1e9; for (const P of CAVE.edges) for (const p of P) cl = min(cl, hypot(p[0] - x, p[2] - z)); const c = min(cl, 60) + min(h, -30) * 0.1; if (cl > 34 && far(x, z, GREAT, 125) && abs(x) < 2400 && abs(z) < 2400 && (!b || c > b[0])) b = [c, x, z, h, cos(a), sin(a)]; }
+    const [, x, z, h, dx, dz] = b, W = max(min(n.y + 4, h - 30), -232); CAVE.ch.push({ name, x, z, W, dx, dz }); CAVE.edges.push(path([n.x, n.y, n.z], [x - dx * 13, W - 5, z - dz * 13], 4.4, 4, 14, true)); const P = CAVE.edges[CAVE.edges.length - 1]; for (const p of P) if (hypot(p[0] - x, p[2] - z) < 26) { p[1] = min(p[1], W - 4.6); p[3] = min(p[3], 4); } P[P.length - 1][1] = W - 5; }
+  GREAT.forEach(furnish);
+}
+// the solid pieces, lights and shafts of light of a cavern; nothing stands in the way of a passage
+function furnish(g) {
+  const [ex, ey, ez] = g.e, ways = [], o = [0, 0]; for (const P of CAVE.edges) for (let k = 0; k < P.length - 1; k++) { const a = P[k], b = P[k + 1]; if (hypot(a[0] - g.x, a[2] - g.z) > ex + 30) continue; for (let t = 0; t < 1; t += 0.25) { gL(g, mix(a[0], b[0], t), mix(a[2], b[2], t), o); ways.push([o[0], o[1]]); } }
+  const free = (u, v, r) => ways.every((w) => hypot(w[0] - u, w[1] - v) > r) && g.cols.every((c) => hypot(c[0] - u, c[1] - v) > r + c[2] * 0.6), beam = (u, v, w, k, col, reach = 70) => { g.beams.push([gW(g, u, ey * 1.05, v), w, gW(g, u * 0.8, -ey * 0.72, v * 0.8), k]); g.lamps.push([gW(g, u, ey * 0.35, v), reach, col]); };
+  if (g.t === 0) for (let t = 0; t < 900 && g.cols.length < 20; t++) { const a = rnd() * TAU, q = sqrt(rnd()) * 0.8, r = rr(2.4, 4.6), u = cos(a) * q * ex, v = sin(a) * q * ez; if (free(u, v, r + 6)) g.cols.push([u, v, r, 0]); }
+  if (g.t === 1) for (let t = 0; t < 600 && g.cols.length < 12; t++) { const a = rnd() * TAU, q = sqrt(rnd()) * 0.75, r = rr(3, 5.5), u = cos(a) * q * ex, v = sin(a) * q * ez; if (free(u, v, r + 5)) g.cols.push([u, v, r, r * rr(0.7, 1.2)]); }
+  if (g.t === 2) for (const u of [-48, -9, 34]) g.cols.push([u, rr(-20, 16), rr(2.6, 4), 0]);
+  if (g.t === 4) for (let t = 0; t < 1500 && g.cols.length < 24; t++) { const a = rnd() * TAU, q = sqrt(rnd()) * 0.86, r = rr(2.6, 5.4), u = cos(a) * q * ex, v = sin(a) * q * ez; if (free(u, v, r + 2.5)) g.cols.push([u, v, r, (rnd() < 0.5 ? -1 : 1) * r * rr(4, 6.5)]); }
+  if (g.t === 5) for (let i = 0; i < 6; i++) for (const s of [-1, 1]) { const u = -20 + i * 8, v = s * 8; if (free(u, v, 3.2)) g.cols.push([u, v, 1.25, rnd() < 0.3 ? rr(-8, -2) : 1.4]); }
+  const C = { 0: [0.45, 0.95, 1], 1: [0.72, 0.62, 1], 2: [0.35, 0.72, 1], 3: [0.62, 0.95, 1], 4: [1, 0.86, 0.55], 5: [1, 0.88, 0.62], 6: [0.40, 1, 0.82] }[g.t], c = (k) => C.map((x) => x * k);
+  if (g.t === 3) { beam(9, 4, 4.5, 0.32, c(7), 90); beam(4, 8, 2, 0.18, c(3)); beam(13, -2, 1.6, 0.14, c(2)); } else if (g.t === 5) { beam(18, 0, 2.6, 0.24, c(5.5)); beam(-16, 5, 1.4, 0.12, c(2.6)); beam(-2, -6, 1, 0.1, c(1.8)); } else { beam(-ex * 0.42, ez * 0.2, 2, 0.16, c(4)); beam(ex * 0.4, -ez * 0.25, 1.5, 0.13, c(3.4)); beam(ex * 0.02, ez * 0.3, 1, 0.09, c(2.4)); }
 }
 const W_CAVE = W_NOISE + W_HFN + /*wgsl*/`
 struct S { a: vec4f, b: vec4f };            // capsule: ends and their radii
@@ -46,6 +84,29 @@ struct C { o: vec4f, s: vec4u };            // chunk: corner; first capsule, cou
 @group(0) @binding(1) var<storage, read> CK: array<C>;
 @group(0) @binding(2) var<storage, read_write> O: array<f32>;
 @group(0) @binding(3) var<uniform> CHM: array<vec4f, 8>; // chambers: x, water level, z, 0; direction inland x, z
+@group(0) @binding(4) var<uniform> GR: array<vec4f, ${GREAT.length * 26}>; // caverns: middle + kind; half size + turn; 24 pieces
+// a great cavern: x distance to its rock, y how far inside its shell, z height over its floor
+fn great(k: u32, p: vec3f, nz: f32) -> vec3f {
+  let O = GR[k * 26u]; let E = GR[k * 26u + 1u]; let t = i32(O.w); let w = p - O.xyz; let ca = cos(E.w); let sa = sin(E.w);
+  let q = vec3f(w.x * ca + w.z * sa, w.y, w.z * ca - w.x * sa); let big = (fbm(p * .035 + 9., 2) - .5) * 15.; let mn = min(E.x, min(E.y, E.z));
+  var s = (length(q / E.xyz) - 1.) * mn + big + nz;
+  if (t == 2) { // chasm: a winding cleft, narrowing downwards, crossed by bridges of rock
+    s = max(abs(q.z + 8. * sin(q.x * .04)) - (E.z * .72 + q.y * .13 + 2.5 * sin(q.x * .11 + q.y * .05)), max(abs(q.y) - E.y, abs(q.x) - E.x)) + nz + big * .22;
+    var b = s; for (var i = 0u; i < 24u; i++) { let c = GR[k * 26u + 2u + i]; if (c.z > 0.) { b = max(b, c.z - length(vec2f(q.x - c.x - 2. * sin(q.z * .2), (q.y - c.y - 1.5 * cos(q.z * .13)) * 1.3)) + nz * .4); } }
+    return vec3f(b, s, 9.);
+  }
+  var fl = -E.y * .58 + (fbm(p * .09, 2) - .5) * 5.;
+  if (t == 3) { fl += 11. * exp(-dot(q.xz - vec2f(9., 4.), q.xz - vec2f(9., 4.)) / 130.); }      // rubble under the fallen roof
+  if (t == 6) { let u = (q.x + big * .8) / 9.; fl = -E.y * .74 + (floor(u) + ss(.72, 1., fract(u)) + 5.) * 3.1 + (vn(p * .4) - .5) * .5; }
+  if (t == 5) { let r = max(abs(q.x) - 25., abs(q.z) - 12.); fl = mix(-10.9 - 1.1 * clamp(ceil(r / 1.2), 0., 3.), -13.6 + (fbm(p * .09, 2) - .5) * 4., ss(3.6, 7., r)); }
+  s = max(s, fl - q.y); var d = s;
+  for (var i = 0u; i < 24u; i++) { let c = GR[k * 26u + 2u + i]; if (c.z <= 0.) { continue; } let l = length(q.xz - c.xy);
+    if (t == 0) { d = max(d, c.z * (.8 + 1.5 * pow(abs(q.y) / E.y, 2.5)) - l + nz * .5); }
+    else if (t == 5) { d = max(d, min(c.z - l, c.w - q.y)); }
+    else if (c.w > 0.) { d = max(d, min(c.z * pow(clamp(1.02 - (q.y - fl) / c.w, 0., 1.), .8) - l + nz * .25, 3.)); }
+    else { d = max(d, c.z * pow(clamp(1.02 + (E.y * .95 - q.y) / c.w, 0., 1.), .8) - l + nz * .25); } }
+  return vec3f(d, s, q.y - fl);
+}
 fn smn(a: f32, b: f32, k: f32) -> f32 { let h = max(k - abs(a - b), 0.) / k; return min(a, b) - h * h * k * .25; }
 @compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) id: vec3u, @builtin(workgroup_id) wid: vec3u) {
   let n = ${CNS}u; let ci = id.z / n; let c = CK[ci]; let l = vec3u(id.xy, id.z % n); if (any(l.xy >= vec2u(n))) { return; }
@@ -53,11 +114,14 @@ fn smn(a: f32, b: f32, k: f32) -> f32 { let h = max(k - abs(a - b), 0.) / k; ret
   var d = 60.;
   for (var i = c.s.x; i < c.s.x + c.s.y; i++) {
     let s = SG[i]; let ba = s.b.xyz - s.a.xyz; let h = clamp(dot(p - s.a.xyz, ba) / max(dot(ba, ba), 1e-3), 0., 1.);
-    let q = p - s.a.xyz - ba * h; d = smn(d, length(q * vec3f(1., 1.18, 1.)) - mix(s.a.w, s.b.w, h), 2.);
+    let q = p - s.a.xyz - ba * h; let sh = floor(s.b.w / 100.); let m = select(select(vec3f(1., 1.18, 1.), vec3f(1., .52, 1.), sh == 1.), vec3f(.56, 1.15, .56), sh == 2.);
+    d = smn(d, length(q * m) - mix(s.a.w, s.b.w - sh * 100., h), 2.);
   }
   // rock: broad bulges, knobbly walls, bedding ledges
   let nz = (fbm(p * .10 + 5., 3) - .5) * 4. + (fbm(p * .42, 2) - .5) * 1.5 + abs(fract(p.y * .27 + vn(p * .06) * 2.) - .5) * .9 - .22;
-  if (c.s.w > 0u) {
+  if (c.s.w > 4u) { // in a cavern the passages only open its shell
+    let e = great(c.s.w - 5u, p, nz); d = min(d + nz + 60. * ss(-3., -9., e.y) * ss(-3., 1.5, e.z), e.x);
+  } else if (c.s.w > 0u) {
     let A = CHM[(c.s.w - 1u) * 2u]; let B = CHM[(c.s.w - 1u) * 2u + 1u]; let q = p - A.xyz; let u = dot(q.xz, B.xy);
     let dome = (length(q * vec3f(1. / 21., 1. / 14., 1. / 21.) - vec3f(0., .09, 0.)) - 1.) * 13. + nz * ss(1.5, 5., q.y) + (fbm(p * .3, 2) - .5) * .5;
     let fl = mix(-8.5, 1.1, ss(-8., 2., u)) + (vn(p * .5) - .5) * mix(1.2, .10, ss(-2., 2.5, u));
@@ -71,21 +135,23 @@ fn smn(a: f32, b: f32, k: f32) -> f32 { let h = max(k - abs(a - b), 0.) / k; ret
 `;
 // chunks touched by the network, their capsules, the mesh and the collision copies
 async function buildCaves() {
-  const M = new Map(), SEG = [], add = (a, b, ent) => { const id = SEG.length / 8; SEG.push(a[0], a[1], a[2], a[3], b[0], b[1], b[2], b[3]); const R = max(a[3], b[3]) + 3.4, n = max(1, Math.ceil(hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / 6)); for (let q = 0; q <= n; q++) { const p = mix3(a, b, q / n); for (let x = p[0] - R; ; x = min(x + CCH, p[0] + R)) { for (let y = p[1] - R; ; y = min(y + CCH, p[1] + R)) { for (let z = p[2] - R; ; z = min(z + CCH, p[2] + R)) { const k = caveKey(x, y, z); if (k >= 0) { let c = M.get(k); if (!c) M.set(k, c = { s: new Set(), e: 0, c: 0 }); c.s.add(id); if (ent) c.e = 1; } if (z === p[2] + R) break; } if (y === p[1] + R) break; } if (x === p[0] + R) break; } } };
+  const M = new Map(), SEG = [], add = (a, b, ent) => { const id = SEG.length / 8; SEG.push(a[0], a[1], a[2], a[3], b[0], b[1], b[2], b[3] + 100 * (a[4] || 0)); const R = max(a[3], b[3]) * (a[4] ? 1.95 : 1) + 3.4, n = max(1, Math.ceil(hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / 6)); for (let q = 0; q <= n; q++) { const p = mix3(a, b, q / n); for (let x = p[0] - R; ; x = min(x + CCH, p[0] + R)) { for (let y = p[1] - R; ; y = min(y + CCH, p[1] + R)) { for (let z = p[2] - R; ; z = min(z + CCH, p[2] + R)) { const k = caveKey(x, y, z); if (k >= 0) { let c = M.get(k); if (!c) M.set(k, c = { s: new Set(), e: 0, c: 0 }); c.s.add(id); if (ent) c.e = 1; } if (z === p[2] + R) break; } if (y === p[1] + R) break; } if (x === p[0] + R) break; } } };
   for (const P of CAVE.edges) for (let k = 0; k < P.length - 1; k++) add(P[k], P[k + 1], P.ent !== undefined && P[k][1] > CAVE.ents[P.ent].h - 26);
-  for (const n of CAVE.nodes) { add([n.x - n.r * 0.5, n.y, n.z, n.r * 0.8], [n.x + n.r * 0.5, n.y + 1, n.z + 2, n.r], 0); }
+  for (const n of CAVE.nodes) if (!n.g) { add([n.x - n.r * 0.5, n.y, n.z, n.r * 0.8], [n.x + n.r * 0.5, n.y + 1, n.z + 2, n.r], 0); }
   CAVE.ch.forEach((c, i) => { for (let x = -25; x <= 25; x += 5) for (let y = -13; y <= 19; y += 4) for (let z = -25; z <= 25; z += 5) { const k = caveKey(c.x + x, c.W + y, c.z + z); if (k < 0) continue; let q = M.get(k); if (!q) M.set(k, q = { s: new Set(), e: 0, c: 0 }); q.c = i + 1; } });
+  GREAT.forEach((g, i) => { const [a, b, c] = g.e; for (let u = -a - 12; u <= a + 12; u += 7) for (let y = -b - 9; y <= b + 9; y += 7) for (let v = -c - 14; v <= c + 14; v += 7) { if (g.t !== 2 && hypot(u / (a + 11), y / (b + 9), v / (c + 11)) > 1.1) continue; const w = gW(g, u, y, v), k = caveKey(w[0], w[1], w[2]); if (k < 0) continue; let q = M.get(k); if (!q) M.set(k, q = { s: new Set(), e: 0, c: 0 }); q.c = i + 5; } });
   for (const e of CAVE.ents) for (let x = -14; x <= 14; x += 7) for (let z = -14; z <= 14; z += 7) for (let y = -10; y <= 10; y += 5) { const k = caveKey(e.x + x, hAt(e.x + x, e.z + z) + y, e.z + z); if (k >= 0) { const c = M.get(k); if (c) c.e = 1; else M.set(k, { s: new Set(), e: 1, c: 0 }); } }
   const keys = [...M.keys()].sort((a, b) => a - b), nC = keys.length, CK = new ArrayBuffer(nC * 32), cf = new Float32Array(CK), cu = new Uint32Array(CK), LS = [];
   // capsule lists are flattened per chunk (each chunk reads one contiguous run)
   keys.forEach((k, i) => { const c = M.get(k), x = k % CGX, y = floor(k / CGX) % CGY, z = floor(k / CGX / CGY); CTAB[k] = i; cf[i * 8] = CX0 + x * CCH; cf[i * 8 + 1] = CY0 + y * CCH; cf[i * 8 + 2] = CX0 + z * CCH; cu[i * 8 + 4] = LS.length / 8; cu[i * 8 + 5] = c.s.size; cu[i * 8 + 6] = c.e; cu[i * 8 + 7] = c.c; for (const s of c.s) for (let q = 0; q < 8; q++) LS.push(SEG[s * 8 + q]); });
   const CHM = new Float32Array(32); CAVE.ch.forEach((c, i) => { CHM.set([c.x, c.W, c.z, 0, c.dx, c.dz, 0, 0], i * 8); });
-  let hs = 7; for (const v of LS) hs = Math.imul(hs ^ round(v * 100), 16777619); for (const v of CHM) hs = Math.imul(hs ^ round(v * 100), 16777619);
+  const GRU = new Float32Array(GREAT.length * 104); GREAT.forEach((g, i) => { GRU.set([g.x, g.y, g.z, g.t, ...g.e, g.a], i * 104); g.cols.forEach((c, k) => GRU.set(c, i * 104 + 8 + k * 4)); });
+  let hs = 7; for (const v of GRU) hs = Math.imul(hs ^ round(v * 100), 16777619); for (const v of LS) hs = Math.imul(hs ^ round(v * 100), 16777619); for (const v of CHM) hs = Math.imul(hs ^ round(v * 100), 16777619);
   const pack = await memo('caves', W_CAVE + hs + nC, async () => {
-    const N3 = CNS ** 3, B = 48, p = device.createComputePipeline({ layout: 'auto', compute: { module: mod(W_CAVE), entryPoint: 'main' } }), bs = buf(new Float32Array(LS), BU.STORAGE), bu = buf(CHM, BU.UNIFORM), size = B * N3 * 4;
+    const N3 = CNS ** 3, B = 48, p = device.createComputePipeline({ layout: 'auto', compute: { module: mod(W_CAVE), entryPoint: 'main' } }), bs = buf(new Float32Array(LS), BU.STORAGE), bu = buf(CHM, BU.UNIFORM), bg = buf(GRU, BU.UNIFORM), size = B * N3 * 4;
     const bo = device.createBuffer({ size, usage: BU.STORAGE | BU.COPY_SRC }), rd = [0, 1].map(() => device.createBuffer({ size, usage: BU.MAP_READ | BU.COPY_DST })), grid = new Int8Array(nC * 4913), info = new Uint32Array(nC * 4);
     let VB = new ArrayBuffer(1 << 24), vf = new Float32Array(VB), vs = new Int8Array(VB), nv = 0, IB = new Uint16Array(1 << 22), ni = 0;
-    const run = (o) => { const n = min(B, nC - o), bc = buf(new Uint8Array(CK, o * 32, n * 32), BU.STORAGE), e = device.createCommandEncoder(), c = e.beginComputePass(); c.setPipeline(p); c.setBindGroup(0, device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: [bs, bc, bo, bu].map((buffer, binding) => ({ binding, resource: { buffer } })) })); c.dispatchWorkgroups(CNS / 4, CNS / 4, n * CNS / 4); c.end(); const r = rd[(o / B) & 1]; e.copyBufferToBuffer(bo, 0, r, 0, size); Q.submit([e.finish()]); return r.mapAsync(GPUMapMode.READ).then(() => [r, n, bc]); };
+    const run = (o) => { const n = min(B, nC - o), bc = buf(new Uint8Array(CK, o * 32, n * 32), BU.STORAGE), e = device.createCommandEncoder(), c = e.beginComputePass(); c.setPipeline(p); c.setBindGroup(0, device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: [bs, bc, bo, bu, bg].map((buffer, binding) => ({ binding, resource: { buffer } })) })); c.dispatchWorkgroups(CNS / 4, CNS / 4, n * CNS / 4); c.end(); const r = rd[(o / B) & 1]; e.copyBufferToBuffer(bo, 0, r, 0, size); Q.submit([e.finish()]); return r.mapAsync(GPUMapMode.READ).then(() => [r, n, bc]); };
     let next = run(0);
     for (let o = 0; o < nC; o += B) {
       const [r, n, bc] = await next; if (o + B < nC) next = run(o + B); const all = new Float32Array(r.getMappedRange());
@@ -107,7 +173,7 @@ async function buildCaves() {
       }
       r.unmap(); bc.destroy();
     }
-    for (const b of [bs, bu, bo, ...rd]) b.destroy();
+    for (const b of [bs, bu, bg, bo, ...rd]) b.destroy();
     const h = 16, u = new Uint8Array(h + nC * 16 + ni * 2 + nv * 16 + ((grid.length + 3) & ~3)); new Uint32Array(u.buffer, 0, 4).set([nC, nv, ni]); u.set(new Uint8Array(info.buffer), h); u.set(new Uint8Array(IB.buffer, 0, ni * 2), h + nC * 16); u.set(new Uint8Array(VB, 0, nv * 16), h + nC * 16 + ni * 2); u.set(new Uint8Array(grid.buffer), h + nC * 16 + ni * 2 + nv * 16); return u;
   });
   const [, nv, ni] = new Uint32Array(pack.buffer, 0, 3), h = 16; CAVE.info = new Uint32Array(pack.buffer.slice(h, h + nC * 16)); CAVE.org = new Float32Array(nC * 3); for (let i = 0; i < nC; i++) for (let k = 0; k < 3; k++) CAVE.org[i * 3 + k] = cf[i * 8 + k];
@@ -118,12 +184,20 @@ function dressCaves(meshIds) {
   rseed(901); const I = meshIds.map(() => []);
   const wall = (x, y, z, dx, dy, dz) => { for (let t = 0; t < 26; t += 0.5) if (caveD(x + dx * t, y + dy * t, z + dz * t) > 0) return t; return -1; };
   const put = (m, x, y, z, s, q, mat) => I[m].push(x, y, z, s, q[0], q[1], q[2], q[3], mat, rnd(), 1, 0);
+  const reach = (x, y, z, s) => { for (let t = 0; t < 90; t += 0.6) if (caveD(x, y + s * t, z) > 0) return t; return -1; };
   const near = (x, z, W) => CAVE.ch.some((c) => hypot(c.x - x, c.z - z) < 26);
   for (const P of CAVE.edges) for (const p of P) { if (near(p[0], p[2])) continue; const k = rnd() < 0.4 ? 5 : 2; for (let j = 0; j < k; j++) {
     const x = p[0] + rr(-1, 1) * p[3] * 0.8, z = p[2] + rr(-1, 1) * p[3] * 0.8; if (caveD(x, p[1], z) > -0.8) continue; const u = wall(x, p[1], z, 0, 1, 0), d = wall(x, p[1], z, 0, -1, 0); if (u < 0 || d < 0) continue; const H = u + d, y1 = p[1] + u, y0 = p[1] - d;
     if (j < k - 1 || rnd() < 0.5) { const s = min(rr(0.5, 1.5) * (rnd() < 0.15 ? 2 : 1), H * 0.3); if (rnd() < 0.62) put(0, x, y1 + 0.35, z, s, qMul(qAxis(1, 0, 0, PI), qAxis(0, 1, 0, rnd() * 6)), 11); if (rnd() < 0.45) put(0, x + rr(-0.3, 0.3), y0 - 0.3, z + rr(-0.3, 0.3), s * 0.75, qAxis(0, 1, 0, rnd() * 6), 11); }
     else if (rnd() < 0.7) put(1 + (rnd() * 2 | 0), x, y0 + 0.1, z, rr(0.3, 1.2), qRand(), 11); } }
-  for (const n of CAVE.nodes) for (let k = 0; k < 46; k++) { const a = rnd() * TAU, r = n.r * sqrt(rnd()) * 1.1, x = n.x + cos(a) * r, z = n.z + sin(a) * r; if (caveD(x, n.y, z) > -0.8) continue; const u = wall(x, n.y, z, 0, 1, 0), d = wall(x, n.y, z, 0, -1, 0); if (u < 0 || d < 0) continue; if (rnd() < 0.6) put(0, x, n.y + u + 0.4, z, rr(0.8, 3.6), qMul(qAxis(1, 0, 0, PI), qAxis(0, 1, 0, rnd() * 6)), 11); else if (rnd() < 0.6) put(0, x, n.y - d - 0.4, z, rr(0.7, 2.6), qAxis(0, 1, 0, rnd() * 6), 11); else put(1 + (rnd() * 2 | 0), x, n.y - d + 0.2, z, rr(0.6, 2.2), qRand(), 11); }
+  for (const n of CAVE.nodes) if (!n.g) for (let k = 0; k < 46; k++) { const a = rnd() * TAU, r = n.r * sqrt(rnd()) * 1.1, x = n.x + cos(a) * r, z = n.z + sin(a) * r; if (caveD(x, n.y, z) > -0.8) continue; const u = wall(x, n.y, z, 0, 1, 0), d = wall(x, n.y, z, 0, -1, 0); if (u < 0 || d < 0) continue; if (rnd() < 0.6) put(0, x, n.y + u + 0.4, z, rr(0.8, 3.6), qMul(qAxis(1, 0, 0, PI), qAxis(0, 1, 0, rnd() * 6)), 11); else if (rnd() < 0.6) put(0, x, n.y - d - 0.4, z, rr(0.7, 2.6), qAxis(0, 1, 0, rnd() * 6), 11); else put(1 + (rnd() * 2 | 0), x, n.y - d + 0.2, z, rr(0.6, 2.2), qRand(), 11); }
+  // the great caverns: dripstone on roof and floor, fallen blocks, and in one of them crystals as tall as a diver
+  for (const g of GREAT) for (let k = 0; k < (g.t === 2 ? 260 : 330); k++) {
+    const a = rnd() * TAU, r = sqrt(rnd()) * 0.95, u = g.t === 2 ? rr(-0.95, 0.95) * g.e[0] : cos(a) * r * g.e[0], w = gW(g, u, g.t === 2 ? rr(-0.8, 0.8) * g.e[1] : 0, g.t === 2 ? -8 * sin(u * 0.04) + rr(-6, 6) : sin(a) * r * g.e[2]), [x, y, z] = w; if (caveD(x, y, z) > -0.8) continue; const up = reach(x, y, z, 1), dn = reach(x, y, z, -1); if (up < 0 || dn < 0) continue;
+    const top = rr(0.8, g.t === 4 || g.t === 0 ? 5 : 3.2); if (rnd() < 0.55 && !(g.t === 3 && r < 0.4)) put(0, x, y + up + 0.45, z, top, qMul(qAxis(1, 0, 0, PI), qAxis(0, 1, 0, rnd() * 6)), 11);
+    if (g.t === 1) { if (rnd() < 0.62) for (let j = 0; j < 6; j++) { const f = rnd() < 0.35 ? 1 : -1, n = nrm3([rr(-0.7, 0.7), -f, rr(-0.7, 0.7)]); put(3, x + rr(-0.9, 0.9), f > 0 ? y + up + 0.4 : y - dn - 0.4, z + rr(-0.9, 0.9), rr(0.8, 2.4) * (j ? 1 : 1.9), qMul(qFromY(...n), qAxis(0, 1, 0, rnd() * 6)), 12); } }
+    else if (g.t === 5 && r < 0.6) { if (rnd() < 0.12) put(1 + (rnd() * 2 | 0), x, y - dn + 0.1, z, rr(0.3, 0.8), qRand(), 11); }
+    else if (rnd() < 0.4) put(0, x, y - dn - 0.4, z, rr(0.6, g.t === 4 ? 4 : 2.2), qAxis(0, 1, 0, rnd() * 6), 11); else if (rnd() < 0.5) put(1 + (rnd() * 2 | 0), x, y - dn + 0.15, z, rr(0.5, g.t === 3 ? 3 : 1.6), qRand(), 11); }
   // crystals: clusters growing out of the walls
   for (const P of CAVE.edges) if (P.ent === undefined) for (let k = 4; k < P.length - 3; k += 5 + (rnd() * 9 | 0)) { const p = P[k], a = rnd() * TAU, e = rr(-0.9, 0.7), d = nrm3([cos(a), e, sin(a)]), t = wall(p[0], p[1], p[2], ...d); if (t < 0 || near(p[0], p[2])) continue; for (let j = 0; j < 9; j++) { const o = [p[0] + d[0] * (t + 0.15) + rr(-0.7, 0.7), p[1] + d[1] * (t + 0.15) + rr(-0.6, 0.6), p[2] + d[2] * (t + 0.15) + rr(-0.7, 0.7)], n = nrm3([-d[0] + rr(-0.6, 0.6), -d[1] + rr(-0.6, 0.6), -d[2] + rr(-0.6, 0.6)]); put(3, ...o, rr(0.25, 1.1), qMul(qFromY(...n), qAxis(0, 1, 0, rnd() * 6)), 12); } }
   let n = 0; CAVE.dec = []; const all = []; I.forEach((a, m) => { // sorted by table cell so each chunk's are one run
@@ -137,6 +211,7 @@ function lineArrow(m, q, t, n) { // both faces, so it reads from above and below
   const w = nrm3(crs3(n, t)), o = [0, 1, 2].map((k) => q[k] + n[k] * 0.03), at = (a, b) => [0, 1, 2].map((k) => o[k] + t[k] * a + w[k] * b); m.set(OCHRE, 0.9);
   for (const u of [-1, 1]) { const A = [at(0.26, 0), at(-0.13, 0.16), at(-0.13, -0.16)].map((p) => m.v(...p, n[0] * u, n[1] * u, n[2] * u, 0, 0.1)); u > 0 ? m.i.push(A[0], A[1], A[2]) : m.i.push(A[0], A[2], A[1]); }
 }
+const floorY = (x, y, z, m) => { for (let t = 0; t < m; t += 0.4) { if (caveD(x, y - 0.9, z) > 0) break; y -= 0.4; } return y; };
 function mouthLine(m, P) {
   const e = CAVE.ents[P.ent], end = P[P.length - 1], hx = end[0] - e.x, hz = end[2] - e.z, hl = hypot(hx, hz), H = [hx / hl, hz / hl], D = [], Z = [], N = [];
   for (let k = 0; k < P.length - 1; k++) { const a = P[k], b = P[k + 1], L = hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = Math.ceil(L / 1.5); for (let j = 0; j < n; j++) D.push(mix3(a, b, j / n)); } D.push(end.slice(0, 3));
@@ -145,7 +220,9 @@ function mouthLine(m, P) {
     const a = K[max(k - 4, 0)], b = K[min(k + 4, n - 1)], th = (b[0] - a[0]) * H[0] + (b[2] - a[2]) * H[1], ty = b[1] - a[1], l = hypot(th, ty), q = mix(ty / l, 0, sstep(n - 8, n - 1, k)), v = mix(-th / l, -1, sstep(n - 8, n - 1, k)), u = nrm3([H[0] * q, v, H[1] * q]);
     let t = 0; const lim = k > n - 8 ? 3.1 : 11; while (t < lim && caveD(K[k][0] + u[0] * (t + 0.1), K[k][1] + u[1] * (t + 0.1), K[k][2] + u[2] * (t + 0.1)) < -0.35) t += 0.1; off.push(t); nor.push(u);
   }
+  let ce = null; if (greatAt(end[0], end[1], end[2])) { ce = floorY(end[0], end[1], end[2], 80); }
   for (let k = 0; k < n; k++) { let o = off[k]; for (let j = -2; j <= 2; j++) o = min(o, off[clamp(k + j, 0, n - 1)] + abs(j) * 0.7); Z.push([0, 1, 2].map((q) => K[k][q] + nor[k][q] * o)); N.push([-nor[k][0], -nor[k][1], -nor[k][2]]); }
+  if (ce !== null) { const l = K[n - 1]; for (let k = 0; k <= 8; k++) { Z.push([mix(Z[n - 1][0], l[0], min(1, k / 3)), mix(Z[n - 1][1], ce, k / 8), mix(Z[n - 1][2], l[2], min(1, k / 3))]); N.push([0, 1, 0]); } }
   // the stake on the rim, and the cord over the lip: lifted wherever it would cut the ground
   const r = e.r + 4.5, sx = e.x - H[0] * r, sz = e.z - H[1] * r, sy = hAt(sx, sz), top = [sx, sy + 1.05, sz]; m.set(OAK, 0.4); m.tube([[sx - H[0] * 0.15, sy - 0.8, sz - H[1] * 0.15], [sx, sy + 1.25, sz]], 0.07, 8); m.set(ROPE, 0.8); m.tube([[sx, sy + 0.98, sz], [sx, sy + 1.12, sz]], 0.1, 8);
   const Y = [top]; for (let k = 1; k < 10; k++) { const p = mix3(top, Z[0], k / 10); for (let j = 0; j < 40 && caveD(...p) > -0.2 && p[1] < hAt(p[0], p[2]) + 0.12; j++) p[1] += 0.1; Y.push(p); }
@@ -165,7 +242,18 @@ function caveLine(m) {
   CAVE.reach = pts.every((p) => p[2] < 1e8); CAVE.len = CAVE.edges.reduce((s, P) => s + P.reduce((t, p, k) => k ? t + hypot(p[0] - P[k - 1][0], p[1] - P[k - 1][1], p[2] - P[k - 1][2]) : 0, 0), 0);
   CAVE.lineR = []; CAVE.mouths = []; const UP = [0, 1, 0];
   for (let e = 0; e < L.length; e++) { const P = CAVE.edges[e], l = L[e]; if (P.ent !== undefined) { mouthLine(m, P); continue; }
-    for (let k = 0; k < P.length - 1; k += 6) { const i0 = m.i.length, Z = []; for (let j = k; j <= min(k + 6, P.length - 1); j++) { const p = P[j]; let y = p[1]; for (let t = 0; t < p[3] * 0.62; t += 0.4) { if (caveD(p[0], y - 0.9, p[2]) > 0) break; y -= 0.4; } Z.push([p[0], y, p[2]]); } m.set(ROPE, 0.95); m.tube(Z, 0.02, 5);
+    for (let k = 0; k < P.length - 1; k += 6) { const i0 = m.i.length, Z = []; for (let j = k; j <= min(k + 6, P.length - 1); j++) { const p = P[j]; const g = greatAt(p[0], p[1], p[2], 1.08); Z.push([p[0], floorY(p[0], p[1], p[2], g ? (g.t === 2 ? 3 : 80) : p[3] * (p[4] === 1 ? 1.7 : 0.62)), p[2]]); } m.set(ROPE, 0.95); m.tube(Z, 0.02, 5);
       for (let j = 0; j < Z.length - 1; j++) { pin(m, Z[j], UP); if (j & 1) continue; const a = pts[l[k + j]][2], b = pts[l[k + j + 1]][2], s = a > b ? 1 : -1, t = nrm3([(Z[j + 1][0] - Z[j][0]) * s, (Z[j + 1][1] - Z[j][1]) * s, (Z[j + 1][2] - Z[j][2]) * s]); lineArrow(m, mix3(Z[j], Z[j + 1], 0.5), t, nrm3(crs3(t, crs3(UP, t)))); }
       CAVE.lineR.push([Z[Z.length >> 1], i0, m.i.length - i0]); } }
+}
+
+// the buried temple: paving, steps, columns (some broken off, their drums on the floor), lintels, an altar in the light
+function caveTemple(m) {
+  const g = GREAT.find((q) => q.t === 5), W = (u, y, v) => gW(g, u, y, v), i0 = m.i.length, up = (u, v, prof, sides) => m.lathe(prof, W(u, 0, v), [0, 1, 0], sides), slab = (a, b, w, h, U = [0, 1, 0]) => m.beam([W(...a), W(...b)], w, h, U, 0.05);
+  rseed(77); for (let u = -24; u < 25; u += 2) for (let v = -11; v < 12; v += 2) { if (rnd() < 0.09) continue; m.set(STONE, rnd()); const y = -10.78 + rr(-0.05, 0.03); slab([u + 0.03, y, v + 1], [u + 1.97, y, v + 1], 1.94, 0.24); }
+  for (const c of g.cols) { const [u, v, r, top] = c, whole = top > 0; m.set(STONE, rr(0.4, 1)); up(u, v, [[1.9, -10.7], [1.9, -10.2], [1.62, -10.1], [1.62, -9.8], [1.42, -9.7], [1.38, -5], [1.26, whole ? 0 : top - 0.4], ...(whole ? [[1.3, 0.1], [1.75, 0.7], [1.9, 0.75], [1.9, 1.35], [0, 1.35]] : [[1.05, top - 0.12], [0.6, top], [0, top + 0.06]])], 18);
+    if (!whole) for (let k = 0; k < 2; k++) { const a = rnd() * TAU, U = u + cos(a) * rr(3, 5), V = v + (v > 0 ? 1 : -1) * rr(1.5, 3.4), b = rnd() * TAU; m.set(STONE, rnd()); m.lathe([[0, 0], [1.25, 0], [1.25, rr(1.4, 2.6)], [0, 2.2]], W(U, -9.45, V), [cos(b), 0.02, sin(b)], 16); } }
+  for (const s of [-8, 8]) for (let i = 0; i < 5; i++) { const at = (k) => g.cols.some((c) => abs(c[0] - (-20 + k * 8)) < 0.1 && c[1] === s && c[3] > 0); if (at(i) && at(i + 1)) { m.set(STONE, rnd()); slab([-20 + i * 8, 1.95, s], [-12 + i * 8, 1.95, s], 1.9, 1.2); m.set(STONE, rnd()); slab([-20.2 + i * 8, 2.75, s], [-11.8 + i * 8, 2.75, s], 2.5, 0.4); } }
+  m.set(STONE, 0.9); slab([15.5, -10.3, 0], [20.5, -10.3, 0], 6, 0.7); slab([16.6, -9.4, 0], [19.4, -9.4, 0], 3.4, 1.1); m.set(STONE, 1); slab([16.2, -8.7, 0], [19.8, -8.7, 0], 4.2, 0.3);
+  CAVE.sets = [[W(0, -6, 0), i0, m.i.length - i0]];
 }

@@ -6,12 +6,13 @@ This version is built on **[Abyssal Garden](https://github.com/Noniv/abyssal-gar
 
 - **A 5 km ocean.** The original garden sits in the middle. Around it, a seabed of canyons, ridges, sandy plains, a shallow reef plateau (north-west) and a deep basin down to about 150 m (south-east). Plants and rocks are grown tile by tile as you swim.
 - **An enterable galleon.** You can swim through the hatches, along the gun deck and hold, into the great cabin and out of the gun ports.
-- **Caves under the whole map:** 33 km of connected passages reached through ten sinkholes, with dripstone, crystals and a guideline whose arrows point to the nearest way out. Four chambers hold air: climb out, walk around and solve a puzzle to free a relic.
+- **Caves under the whole map:** 40 km of winding passages, tall, low or round, with dead ends and ten sinkholes leading in. They open into seven great caverns: crystals, giant pillars, a chasm with rock bridges, a cathedral lit through its fallen roof, a forest of stone, a buried temple and terraces. Four chambers hold air: climb out, walk around and solve a puzzle to free a relic.
+- **A line reel:** clip on at the stake beside a sinkhole and an orange line pays out behind you. Follow it back to get out.
 - **Animals that notice you:** sharks circle and back off when you swim at them, dolphins race the scooter and play around a still diver, whales slow down to look, turtles and rays flee if rushed and come close if you stay calm, and rays gather over your torch. All of them are solid, and small fish part around you and around hunters.
 - **Sound levels** for the ocean, wildlife, diver, effects and music in the menu.
 - **Monuments** out in the open: temple ruins with a fallen colossal head, a fighter-plane wreck, a submarine, a whale fall, an anchor and cannon field, and hydrothermal vents in the deep basin.
 - **Wildlife:** sharks, dolphin pods, humpback whales, sea turtles, eagle rays, mantas, jellyfish and fish schools. Fish scatter as you come near and kelp bends around you.
-- **A reason to explore:** 32 places to discover and 28 relics to recover, tracked on the map and compass. Your dive is saved in the browser.
+- **A reason to explore:** 39 places to discover and 28 relics to recover, tracked on the map and compass. Your dive is saved in the browser.
 - **Swimming with weight:** thrust against water drag, glide, drift and swell, a scooter that spools up, and solid collision with rock, wrecks and the galleon's decks.
 - **A diver's torch.** It gets brighter the deeper you go and inside the wreck.
 - **A map** of the whole ocean with scroll-wheel zoom, your trail, and the distance and direction to every place. Track a place, or right-click to set a waypoint, and the compass leads you there. There is no teleporting.
@@ -30,6 +31,7 @@ Download `index.html`, open it in Chrome or Edge (WebGPU), wait for the world to
 | Up / down | `E` / `Q` |
 | Scooter (faster) | Hold `Shift` |
 | Viewpoints (garden) | `1` to `6` |
+| Clip on or unclip your line, use things in the air chambers | `R` |
 | Close the map or the menu | `Esc` |
 | Torch on / off | `F` |
 | In the air chambers | `W` `A` `S` `D` walk, `Space` jump, `R` or click to use things |

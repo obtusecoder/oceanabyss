@@ -335,7 +335,9 @@ fn wet(p: vec3f, d: f32) -> f32 {
 fn lamps(p: vec3f, n: vec3f, v: vec3f, gl: f32) -> vec3f {
   var c = vec3f(0.); if (g.cv.w < .5) { return c; }
   for (var i = 0; i < 4; i++) { let l = g.lp[i * 2]; if (l.w <= 0.) { continue; } let q = l.xyz - p; let d2 = dot(q, q); let d = sqrt(d2); let w = q / max(d, .01);
-    let f = ss(l.w, 0., d) / (1. + d2 * .10); let u = select(1., exp(-d * .12), p.y < g.cv.z); c += g.lp[i * 2 + 1].rgb * f * u * (sat(dot(n, w) * .85 + .15) + pow(sat(dot(n, normalize(w + v))), 40.) * gl); }
+    let far = g.cv.z > 500.; // shafts of daylight in the great caverns carry much farther than a lamp
+    let f = ss(l.w, 0., d) / (1. + d2 * select(.10, .0022, far)); let u = select(1., exp(-d * select(.12, .022, far)), p.y < g.cv.z); c += g.lp[i * 2 + 1].rgb * f * u * (sat(dot(n, w) * .85 + .15) + pow(sat(dot(n, normalize(w + v))), 40.) * gl); }
+  if (g.cv.z > 500.) { return c + g.lp[6].rgb * (1.1 + .7 * n.y); }
   return c + vec3f(.030, .066, .076) * (.65 + .35 * n.y); // glow-worm light
 }
 fn sunE(y: f32, z: f32) -> vec3f { return SUNC * exp(kd(z) * (min(y, 0.) / g.sun.y)) * (.5 + .5 * sat(-y / 30.)); }
@@ -351,7 +353,8 @@ fn fog(c: vec3f, wp: vec3f, z: f32) -> vec3f {
   let v = wp - g.cam.xyz; let d = length(v); let rd = v / d;
   let tc = 1. - dot(rd, g.fwd.xyz); let tb = vec3f(.80, .86, .84) * g.mis.w * (exp(-tc * 30.) * .55 + exp(-tc * 7.) * .3) * atan(min(d, 30.) * .5) * .0042;
   let w = wet(wp, d) * (1. - .45 * g.cv.x); let air = max(d - w, 0.);
-  return c * exp(-sg(z) * w - air * .006) * ss(500., 420., d) + fogIn(g.cam.xyz, rd, w, z, g.sun.xyz) * (.58 + .42 * vol(g.cam.xyz + rd * min(d, 150.)).g) * select(1., .35 * (1. - .985 * g.cv.x) + .65 * day(wp), g.cv.x > 0.) + tb * select(1. - .6 * g.cv.x, .12, g.cv.y > .5);
+  let hz = select(vec3f(0.), g.lp[6].rgb * (1. - exp(-w * .021)), g.cv.w > .5 && g.cv.z > 500.);
+  return hz + c * exp(-sg(z) * w - air * .006) * ss(500., 420., d) + fogIn(g.cam.xyz, rd, w, z, g.sun.xyz) * (.58 + .42 * vol(g.cam.xyz + rd * min(d, 150.)).g) * select(1., .35 * (1. - .985 * g.cv.x) + .65 * day(wp), g.cv.x > 0.) + tb * select(1. - .6 * g.cv.x, .12, g.cv.y > .5);
 }
 fn qrot(q: vec4f, v: vec3f) -> vec3f { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 // diver's torch (strength g.mis.w): a spot held just below and right of the eye along the view; the water absorbs
@@ -452,6 +455,7 @@ fn hueOf(r: f32) -> vec3f { // cloth, leather and book bindings
     case 8 { let vd = ss(.4, .62, b3.a * .6 + b2.b * .35); alb = mix(vec3f(.40, .27, .10), vec3f(.10, .23, .18), vd); gloss = mix(.9, .15, vd); metal = 1. - vd; }
     case 9 { alb = mix(vec3f(.12, .12, .11), vec3f(.24, .23, .20), b3.b) * tone; }
     case 10 { let worn = ss(.44, .60, b2.a * .4 + g1.b * .35 + g3.a * .3); alb = mix(vec3f(.29, .185, .055) * (.8 + .4 * gr), vec3f(.075, .058, .042), worn) * (.85 + .3 * rn); }
+    case 14 { alb = vec3f(.95, .36, .04); gloss = .35; } // the diver's own line
     default { alb = hueOf(rn) * (.75 + .5 * g3.b); gloss = .08; }
   }
   let inCv = f32(g.cv.x > .5); // no sea growth in the caves, only dust
@@ -476,7 +480,7 @@ fn hueOf(r: f32) -> vec3f { // cloth, leather and book bindings
   let dl = E * (sat(nl) + select(0., .45 * sat(-nl), mt == 4)) * (.10 + mix(vec3f(.7), ca, ss(.1, .45, dot(n0, L))) * 3.2);
   let tl = torch(i.wp, N) * (.55 + .45 * h);
   let dk = day(i.wp); let lm = lamps(i.wp, N, V, gloss * 2.) * (.3 + .7 * aoS);
-  var c = alb * ((dl + am) * dk + tl + lm) * (1. - .55 * metal);
+  var c = alb * ((dl + am) * dk + tl + lm) * (1. - .55 * metal); if (mt == 14) { c += alb * .035; }
   if (mt == 13) { c = select(mix(mix(vec3f(1., .30, .18), vec3f(1., .72, .2), ss(.0, .1, rn)), mix(vec3f(.3, 1., .45), vec3f(.3, .55, 1.), ss(.2, .3, rn)), ss(.1, .2, rn)) * .9, select(vec3f(.35, .6, .9) * (.25 + g.lp[5].z * .35), vec3f(1., .82, .55) * 6., rn > .8), rn > .5); }
   let hv = normalize(V + L); let sc = mix(vec3f(1.), alb * 2.2, metal);
   c += sc * tl * pow(sat(dot(N, V)), mix(8., 60., gloss)) * gloss * 1.5 + sc * E * dk * (.25 + ca) * pow(sat(dot(N, hv)), mix(10., 70., gloss)) * gloss * sat(nl) * 1.8;
@@ -595,6 +599,8 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
     let st = i.op.y * .8 + A.h * 2.2 + big * 3.; let bed = hs(floor(st)); let sf = fract(st);
     alb = mix(vec3f(.17, .15, .125), vec3f(.36, .32, .26), sat(A.c * .9 + B.h * .6 - .35)) * mix(.8, 1.12, bed) * (1. - .4 * ss(.14, .0, sf) * (1. - abs(on.y)));
     alb = mix(alb, vec3f(.055, .048, .045), ss(.52, .70, big2 * .6 + B.c * .45) * .75); alb = mix(alb, vec3f(.26, .13, .06), ss(.58, .74, big * .5 + A.c * .3 + sk.a * .3) * .6);
+    let rg = .5 + .3 * sin(i.wp.x * .0036 + 1.7 * sin(i.wp.z * .0023)) + .06 * big2; let rh = .5 + .3 * sin(i.wp.z * .0031 + 2.1 * sin(i.wp.x * .0019 + 2.)) + .06 * big; // the rock changes across the map: pale chalk, rust-red, slate
+    alb = mix(alb, alb * vec3f(1.45, 1.42, 1.36), ss(.56, .70, rg)); alb = mix(alb, alb * vec3f(1.35, .82, .60), ss(.56, .68, rh)); alb = mix(alb, alb * vec3f(.50, .60, .72), ss(.42, .30, rg));
     alb *= .55 + .7 * hgt; let sl = ss(.55, .92, n0.y) * ss(.3, .6, B.c * .5 + C.h * .5); alb = mix(alb, vec3f(.20, .17, .13) * (.8 + .4 * C.h), sl * .8);
     vao = i.ao * (.5 + .5 * i.ao); gloss = mix(.34, .08, sl); bump = 1.25; sgro = -ss(.16, .0, sf) * (1. - abs(on.y));
   } else if (mat == 12) {
@@ -1069,9 +1075,14 @@ fn quad(i: u32) -> vec2f { return vec2f(f32(i & 1u), f32(i >> 1u)) * 2. - 1.; }
 // the mirror chamber's ray: a = start + half width, b = end + strength
 @vertex fn vsBeam(@builtin(vertex_index) vi: u32, @location(0) a: vec4f, @location(1) b: vec4f) -> VO {
   var o: VO; let q = quad(vi); if (b.w <= 0.) { o.cp = vec4f(0., 0., 2., 1.); return o; } let p = mix(a.xyz, b.xyz, q.y * .5 + .5); let s = normalize(cross(b.xyz - a.xyz, p - g.cam.xyz));
-  let w = p + s * (q.x * a.w * 3.); o.cp = g.vp * vec4f(w, 1.); o.uv = q; o.wp = w; o.pr = vec4f(b.w, 0., 0., 0.); return o;
+  let w = p + s * (q.x * a.w * 3.); o.cp = g.vp * vec4f(w, 1.); o.uv = q; o.wp = w; o.pr = vec4f(b.w, 0., 0., 0.); if (g.cv.z > 500.) { o.uv = vec2f(q.x, -q.y); } return o;
 }
-@fragment fn fsBeam(i: VO) -> @location(0) vec4f { let n = textureSample(tD, sR, i.wp.xz * .3 + g.cam.w * .02).b; return vec4f(vec3f(.75, .9, 1.) * (exp(-i.uv.x * i.uv.x * 30.) * 1.6 + exp(-i.uv.x * i.uv.x * 5.) * .22) * (.6 + .8 * n) * i.pr.x, 0.); }
+@fragment fn fsBeam(i: VO) -> @location(0) vec4f { let n = textureSample(tD, sR, i.wp.xz * .3 + g.cam.w * .02).b;
+  if (g.cv.z > 500.) { // daylight falling into a great cavern: soft edged, streaked, fading on its way down and right in front of the eye
+    let st = textureSample(tD, sR, vec2f(i.uv.x * .35 + i.pr.x * 3., g.cam.w * .006)).b; let x = i.uv.x; let f = pow(sat(1. - x * x), 2.) * (.35 + 1.1 * st) * (.8 + .4 * n);
+    let c = g.lp[1].rgb / max(max(g.lp[1].r, max(g.lp[1].g, g.lp[1].b)), .01);
+    return vec4f(c * f * i.pr.x * mix(1.5, .28, sat(.5 - i.uv.y * .5)) * ss(1., .8, abs(i.uv.y)) * ss(1., 9., distance(i.wp, g.cam.xyz)) * exp(-distance(i.wp, g.cam.xyz) * .012) * g.lp[7].w, 0.); }
+  return vec4f(vec3f(.75, .9, 1.) * (exp(-i.uv.x * i.uv.x * 30.) * 1.6 + exp(-i.uv.x * i.uv.x * 5.) * .22) * (.6 + .8 * n) * i.pr.x, 0.); }
 // marks a relic in view: a soft slow glint
 @vertex fn vsMark(@builtin(vertex_index) vi: u32, @location(0) a: vec4f, @location(1) b: vec4f) -> VO {
   var o: VO; let q = quad(vi); let d = distance(a.xyz, g.cam.xyz);

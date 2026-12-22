@@ -41,7 +41,7 @@ function relief(x0, z0, w, n, px) {
   return b;
 }
 const ICON = { wreck: '#e8b04a', ruin: '#d8c9a0', nature: '#5fd0a8', deep: '#7aa8ff', cave: '#c9a6ff' };
-const kindOf = (name) => /Galleon|wreck|Submarine|Anchor/.test(name) ? 'wreck' : /ruins|fluke|arch|pillar|Tunnel/i.test(name) ? 'ruin' : /Deep|vents/i.test(name) ? 'deep' : /chamber$/.test(name) ? 'cave' : /Sinkhole|hole|mouth|Chimney|Well|Rift|Gullet|Drop|Shaft/.test(name) ? 'cave' : 'nature';
+const kindOf = (name) => /Galleon|wreck|Submarine|Anchor/.test(name) ? 'wreck' : /ruins|fluke|arch|Window pillar|Tunnel/i.test(name) ? 'ruin' : /Deep|vents/i.test(name) ? 'deep' : /chamber$|cave|pillars$|chasm|forest|Buried|terraces/.test(name) ? 'cave' : /Sinkhole|hole|mouth|Chimney|Well|Rift|Gullet|Drop|Shaft/.test(name) ? 'cave' : 'nature';
 function icon(c, kind, x, y, s) {
   c.save(); c.translate(x, y);
   c.shadowColor = '#000a'; c.shadowBlur = 6 * s;
@@ -86,6 +86,8 @@ function mapDraw() {
     const n = min(trN, TRN); for (let i = 0; i < n; i++) { const k = (trK - n + i + TRN) % TRN; const px = P(TRAIL[k * 2]), pz = Pz(TRAIL[k * 2 + 1]); i ? c.lineTo(px, pz) : c.moveTo(px, pz); }
     c.lineTo(P(cx), Pz(cz)); c.stroke(); c.setLineDash([]);
   }
+  // the line you are clipped to
+  if (RL.n > 1) { c.strokeStyle = '#ff9a3d'; c.lineWidth = 2.5 * s; c.beginPath(); for (let i = 0; i < RL.n; i++) { const x = P(RL.P[i * 3]), y = Pz(RL.P[i * 3 + 2]); i ? c.lineTo(x, y) : c.moveTo(x, y); } c.lineTo(P(cx), Pz(cz)); c.stroke(); }
   // places, labels only where they fit
   const rects = [[N - 112 * s, 0, 112 * s, 112 * s], [0, N - 64 * s, 230 * s, 64 * s]]; // the compass and the scale bar
   const hit = (a) => a[0] < 4 || a[1] < 4 || a[0] + a[2] > N - 4 || a[1] + a[3] > N - 4 || rects.some((r) => a[0] < r[0] + r[2] && r[0] < a[0] + a[2] && a[1] < r[1] + r[3] && r[1] < a[1] + a[3]);

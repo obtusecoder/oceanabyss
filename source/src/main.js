@@ -273,7 +273,7 @@ for (let i = 0; i < FLYN; i++) for (const o of [1, 4]) { const k = i * FLYS + o;
 const flyPts = [];
 // per-frame float state lives in one preallocated array, so the frame loop allocates no heap numbers
 const F = new Float64Array(48), P6 = new Float64Array(6);
-const CX = 0, CY = 1, CZ = 2, YAW = 3, PIT = 4, FX = 5, FY = 6, FZ = 7, RX = 8, RZ = 9, UX = 10, UY = 11, UZ = 12, VX = 13, VY = 14, VZ = 15, TIME = 16, FLT = 17, LAST = 18, GPU = 19, HUDT = 20, SPL = 21, MX = 22, MY = 23, MZ = 24, TOR = 25, S2X = 26, S2Z = 27, TD = 28, ROL = 29, FOV = 30, BST = 31, RY = 32, LGX = 33, LGY = 34, LGZ = 35, SHK = 36, BRE = 37, NEARD = 38, SUB = 44, GRD = 45, CVK = 46, SPD = 39, FEX = 40, FEY = 41, STP = 42, EMT = 43;
+const CX = 0, CY = 1, CZ = 2, YAW = 3, PIT = 4, FX = 5, FY = 6, FZ = 7, RX = 8, RZ = 9, UX = 10, UY = 11, UZ = 12, VX = 13, VY = 14, VZ = 15, TIME = 16, FLT = 17, LAST = 18, GPU = 19, HUDT = 20, SPL = 21, MX = 22, MY = 23, MZ = 24, TOR = 25, S2X = 26, S2Z = 27, TD = 28, ROL = 29, FOV = 30, BST = 31, RY = 32, LGX = 33, LGY = 34, LGZ = 35, SHK = 36, BRE = 37, NEARD = 38, SUB = 44, GRD = 45, CVK = 46, CVG = 47, SPD = 39, FEX = 40, FEY = 41, STP = 42, EMT = 43;
 F[S2X] = F[S2Z] = 1e9; F[FOV] = 0.6; F[SUB] = 1;
 // aim the camera from P6 = position + look-at point
 function aim() {
@@ -333,12 +333,13 @@ await say('Hollowing out the caves…', 0.97, 1500);
 await buildCaves();
 const CDI = meshes.length; meshes.push(meshLathe([[0, 1.5, .9], [.035, 1.44, .9], [.06, 1.1, .95], [.13, .62, 1], [.2, .25, .9], [.36, -.05, .7], [.5, -.3, .5]], 11, 0.5, 5).build(), meshLathe([[.13, -.2, .6], [.13, .72, 1], [.13, .72, 1], [0, .98, 1]], 6, 0, 0).build());
 dressCaves([CDI, 14, 15, CDI + 1]);
-const cavX = new Hard(); buildPuzzles(cavX); const cavXp = cavX.i.length; caveLine(cavX);
+const cavX = new Hard(); buildPuzzles(cavX); const cavXp = cavX.i.length; caveLine(cavX); caveTemple(cavX); reelInit();
 const vbCavX = (() => { const n = cavX.n, u = new Uint8Array(n * 28), f = new Float32Array(u.buffer), b = new Uint8Array(cavX.b.buffer); for (let i = 0; i < n; i++) { const q = i * 28, s = i * 8; for (let k = 0; k < 3; k++) { f[i * 7 + k] = cavX.p[i * 5 + k]; u[q + 12 + k] = b[s + k]; } u[q + 15] = 112; f[i * 7 + 4] = cavX.p[i * 5 + 3]; f[i * 7 + 5] = cavX.p[i * 5 + 4]; u[q + 24] = b[s + 4]; u[q + 25] = b[s + 5]; } return buf(u, BU.VERTEX); })(), ixCavX = buf(new Uint32Array(cavX.i), BU.INDEX);
 PZ.stat = PZ.parts.reduce((L, p) => { const [a, n] = p.r; return L.flatMap(([s, e]) => a >= s && a < e ? [[s, a], [a + n, e]] : [[s, e]]); }, [[0, cavXp]]).filter(([s, e]) => e > s);
 PZ.buf = buf(PINST, BU.VERTEX); PZ.bb = buf(PZ.beams, BU.VERTEX); PZ.worms = makeWorms(); PZ.wb = buf(PZ.worms, BU.VERTEX);
 const inId = buf(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1]), BU.VERTEX), inCave = buf(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 11, 0, 1, 0]), BU.VERTEX), bPool = buf(new Float32Array(CAVE.ch.flatMap((c) => [c.x, c.W, c.z, 26])), BU.VERTEX);
-CAVE.ch.forEach((c) => PLACES.push([c.name, c.x, c.z, 20, c.W])); CAVE.ents.forEach((e, i) => PLACES.push([`${['Sinkhole', 'Blue hole', 'Dark mouth', 'Chimney', 'Well', 'Rift', 'Gullet', 'Drop', 'Shaft', 'Swallow hole'][i]}`, e.x, e.z, 14]));
+CAVE.ch.forEach((c) => PLACES.push([c.name, c.x, c.z, 20, c.W])); GREAT.forEach((g) => PLACES.push([g.name, g.x, g.z, min(g.e[2], 34), g.y]));
+const bShaft = buf(new Float32Array(GREAT.flatMap((g) => g.beams.flatMap(([a, w, b, k]) => [...a, w, ...b, k]))), BU.VERTEX); CAVE.ents.forEach((e, i) => PLACES.push([`${['Sinkhole', 'Blue hole', 'Dark mouth', 'Chimney', 'Well', 'Rift', 'Gullet', 'Drop', 'Shaft', 'Swallow hole'][i]}`, e.x, e.z, 14]));
 const RELI = meshes.length; meshes.push(meshLathe([[0, 0, .5], [.09, 0, .7], [.2, .14, .9], [.23, .3, 1], [.17, .46, 1], [.07, .54, .8], [.07, .62, .9], [.11, .66, 1], [.09, .68, .7], [0, .6, .2]], 18, 0.05, 0).build(), meshLathe([[0, 0, .5], [.12, 0, .8], [.1, .03, .9], [.025, .07, .8], [.025, .19, .8], [.09, .23, .9], [.13, .32, 1], [.13, .4, 1], [.11, .4, .8], [.09, .28, .4], [0, .25, .2]], 18, 0.04, 6).build());
 placeRelics();
 const ibRel = buf(RELD, BU.VERTEX), bMark = buf(RELM, BU.VERTEX), bPB = buf(PBD, BU.VERTEX), bPS = buf(PSD, BU.VERTEX);
@@ -524,6 +525,8 @@ function drawCaves(r, cx, cy, cz) {
   for (const [mi, L] of CAVE.dec) { const m = meshes[mi]; for (let i = 0; i < L.length; i++) { const q = L[i], x = q[0] - cx, y = q[1] - cy, z = q[2] - cz; if (x * x + y * y + z * z < 90 * 90 && inView(x, y, z, 28)) r.drawIndexed(m.ib.length, q[4], m.i0, m.v0, q[3]); } }
   r.setPipeline(pShip); r.setVertexBuffer(0, vbCavX); r.setVertexBuffer(1, inId); r.setIndexBuffer(ixCavX, 'uint32');
   for (const [p, a, n] of CAVE.lineR) { const x = p[0] - cx, y = p[1] - cy, z = p[2] - cz; if (x * x + y * y + z * z < 90 * 90) r.drawIndexed(n, 1, a); }
+  reelDraw(r, cx, cy, cz); r.setVertexBuffer(0, vbCavX); r.setIndexBuffer(ixCavX, 'uint32');
+  for (const [p, a, n] of CAVE.sets) if (hypot(p[0] - cx, p[2] - cz) < 130) r.drawIndexed(n, 1, a);
   if (PZ.act < 0) return; for (const [s, e] of PZ.stat) r.drawIndexed(e - s, 1, s);
   r.setVertexBuffer(1, PZ.buf); for (let i = 0; i < PZ.parts.length; i++) { const p = PZ.parts[i]; if (p.c === PZ.act) r.drawIndexed(p.r[1], 1, p.r[0], 0, i); }
 }
@@ -533,7 +536,14 @@ function caveTick(dt) {
   if (c < 2.9 && below > 1) k = clamp((below - 1) / 14, 0.02, 1); else for (const e of CAVE.ents) if (hypot(e.x - x, e.z - z) < ENTR) k = 0.001;
   F[CVK] = k; PZ.act = -1; for (let i = 0; i < 4; i++) { const C = CAVE.ch[i]; if (hypot(C.x - x, C.z - z) < 46 && abs(y - C.W) < 26) PZ.act = i; }
   const C = PZ.act < 0 ? null : CAVE.ch[PZ.act], inC = C && hypot(C.x - x, C.z - z) < 24; F[SUB] = inC ? clamp((C.W - y + 1.45) / 1.35, 0, 1) : 1;
-  UB[80] = k; UB[81] = inC && y > C.W ? 1 : 0; UB[82] = C ? C.W : -1e3; UB[83] = C ? 1 : 0; if (C) puzzleTick(dt); else if (PZ.prompt) { PZ.prompt = null; $g('pr').className = ''; } for (let i = 0; i < 32; i++) UB[84 + i] = LAMP[i];
+  UB[80] = k; UB[81] = inC && y > C.W ? 1 : 0; UB[82] = C ? C.W : -1e3; UB[83] = C ? 1 : 0; if (C) puzzleTick(dt); else if (PZ.prompt && !PZ.prompt.reel) { PZ.prompt = null; $g('pr').className = ''; } greatTick(x, y, z); for (let i = 0; i < 32; i++) UB[84 + i] = LAMP[i];
+}
+// in or near a great cavern: its lights and the haze that shows its size, coming up as you enter
+function greatTick(x, y, z) {
+  F[CVG] = 0; if (PZ.act >= 0 || F[CVK] < 0.02) { LAMP[31] = 0; return; }
+  for (let i = 0; i < GREAT.length; i++) { const g = GREAT[i], d = gIn(g, x, y, z); if (d > 1.7) continue; const k = clamp((1.7 - d) / 0.6, 0, 1); F[CVG] = i + 1; UB[82] = 1e3; UB[83] = 1;
+    for (let j = 0; j < 3; j++) { const l = g.lamps[j], o = j * 8; LAMP[o] = l[0][0]; LAMP[o + 1] = l[0][1]; LAMP[o + 2] = l[0][2]; LAMP[o + 3] = l[1]; for (let q = 0; q < 3; q++) LAMP[o + 4 + q] = l[2][q] * k; }
+    LAMP[27] = 0; for (let q = 0; q < 3; q++) LAMP[24 + q] = g.haze[q] * k; LAMP[31] = k; }
 }
 // draws the open-ocean shadow map (matrix already in uboS2)
 function shadow2(e, cx, cz) {
@@ -658,6 +668,7 @@ let render = () => {
   r.setPipeline(pGl); r.setVertexBuffer(0, ibGl); r.draw(4, nGl);
   r.setPipeline(pSnow); r.setVertexBuffer(0, ibSnowB); r.draw(4, nSnow);
   r.setPipeline(pJelly); r.setVertexBuffer(0, ibJel); r.draw(4, JEL.length / 8);
+  if (F[CVG] > 0) { r.setPipeline(pBeam); r.setVertexBuffer(0, bShaft); r.draw(4, 3, 0, (F[CVG] - 1) * 3); }
   if (PZ.act >= 0) {
     r.setPipeline(pPool); r.setVertexBuffer(0, bPool); r.draw(4, 1, 0, PZ.act);
     r.setPipeline(pWorm); r.setVertexBuffer(0, PZ.wb); r.draw(4, PZ.worms.length / 8);
@@ -949,7 +960,7 @@ if (CAP) {
   window.__vel = (p, yaw, pitch) => { F[YAW] = yaw; F[PIT] = pitch; };
   window.__local = (x, y, z) => shipW(x, y, z); window.__solid = (x, y, z) => { const p = shipW(x, y, z); return bodyD(SHIP, p[0], p[1], p[2]); };
   window.__info = () => ({ life: LIFE.map((a) => Array.from(a.subarray(0, 40))), jel: Array.from(JEL.subarray(0, 8)), mantas: Array.from(Wd.mantas), rel: RELICS.map((r) => [r.p, max(...BODIES.map((b) => bodyD(b, r.p[0], r.p[1] + .35, r.p[2]))), hAt(r.p[0], r.p[2])]), places: PLACES, ship: SHIP.c });
-  window.__cave = () => ({ len: CAVE.len, reach: CAVE.reach, chunks: CAVE.n, tris: CAVE.ni / 3, verts: CAVE.nv, ents: CAVE.ents, mouths: CAVE.mouths, ch: CAVE.ch, edges: CAVE.edges.map((P) => ({ ent: P.ent, P })) }); window.__cd = caveD; window.__chW = chW; window.__pz = PZ; window.__use = puzzleUse; window.__F = F; window.__got = () => Array.from(RELGOT);
+  window.__cave = () => ({ len: CAVE.len, reach: CAVE.reach, chunks: CAVE.n, tris: CAVE.ni / 3, verts: CAVE.nv, ents: CAVE.ents, mouths: CAVE.mouths, ch: CAVE.ch, edges: CAVE.edges.map((P) => ({ ent: P.ent, P })) }); window.__cd = caveD; window.__great = GREAT; window.__reel = RL; window.__gt = (dt) => { menu = false; saveOff = false; caveTick(dt); gameTick(dt); }; window.__use = puzzleUse; window.__rload = reelLoad; window.__gW = gW; window.__nodes = CAVE.nodes; window.__chW = chW; window.__pz = PZ; window.__use = puzzleUse; window.__F = F; window.__got = () => Array.from(RELGOT);
   window.__fauna = (k) => ANIM.map((a, i) => ({ i, k: a.k, x: a.x, y: a.y, z: a.z, hx: a.hx, hy: a.hy, hz: a.hz, R: a.R, d: a.d, sp: a.sp, yaw: a.yaw, len: a.len, near: a.near, flee: a.flee, look: a.look, cap: a.K.cap, ell: a.K.ell })).filter((a) => k === undefined || a.k === k); window.__solidAt = solidAt; window.__anim = ANIM; window.__ftick = fauna;
   window.__map = mapKey; window.__save = gameSave;
   window.__levels = async (on) => { sound(); for (const k in VOLS) setLevel(k, k === 'all' || on.includes(k) ? 1 : 0); menu = false; F[SPD] = 1; const an = new AnalyserNode(AC, { fftSize: 2048 }); OUT.connect(an); await new Promise((r) => setTimeout(r, 900)); let e = 0, n = 0; const d = new Float32Array(2048); for (let i = 0; i < 30; i++) { if (i === 3) for (const k in VOLS) if (k !== 'all') preview(k); F[BST] = 1; await new Promise((r) => setTimeout(r, 60)); an.getFloatTimeDomainData(d); for (const v of d) { e += v * v; n++; } } OUT.disconnect(an); return sqrt(e / n); };

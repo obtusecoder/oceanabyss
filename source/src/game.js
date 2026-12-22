@@ -45,6 +45,7 @@ function takeRelic(i, quiet) {
 }
 // ---- progress, kept in localStorage
 function gameSave() {
+  reelSave();
   const f = [], r = []; PLACES.forEach((p, i) => { if (FOUND[i]) f.push(p[0]); }); for (let i = 0; i < NREL; i++) if (RELGOT[i]) r.push(i);
   keep('abyssDive', JSON.stringify({ v: 1, p: [F[CX], F[CY], F[CZ], F[YAW], F[PIT]].map((x) => +x.toFixed(2)), f, r, z: PZ.open.map((o) => +(o >= 1)), t: trackI < 0 ? '' : dest()[0], w: trackI === WP ? [round(WPT[1]), round(WPT[2])] : 0 }));
 }
@@ -59,9 +60,11 @@ function gameLoad() {
     (s.z || []).forEach((o, c) => { if (o && c < 4) { puzzleRestore(c); relicFree(24 + c); } });
     if (foundN || nRel) { $g('d').textContent = 'Continue dive'; $g('nw').hidden = false; }
   }
-  F[LGX] = F[CX]; F[LGY] = F[CY]; F[LGZ] = F[CZ]; progress(); saveOff = false;
+  // a dive saved before the caves were dug anew may be inside the rock: up to the open water above it
+  if (solidAt(F[CX], F[CY], F[CZ]) > 0.1) F[CY] = min(hAt(F[CX], F[CZ]) + 4, -2);
+  reelLoad(); F[LGX] = F[CX]; F[LGY] = F[CY]; F[LGZ] = F[CZ]; progress(); saveOff = false;
 }
-$g('nw').onclick = () => { try { localStorage.removeItem('abyssDive'); } catch {} saveOff = true; location.reload(); };
+$g('nw').onclick = () => { try { localStorage.removeItem('abyssDive'); localStorage.removeItem('abyssLine'); } catch {} saveOff = true; location.reload(); };
 let saveOff = true; // until the saved dive has been read
 addEventListener('pagehide', () => { if (!saveOff && !CAP && !benching) gameSave(); });
 // ---- options (menu sliders)
@@ -128,12 +131,13 @@ function gameTick(dt) {
     if (x * x + z * z < r * r && (Y === undefined ? F[CVK] < 0.9 : abs(F[CY] - Y) < 20)) { FOUND[i] = 1; foundN++; sfx |= 2; toast(PLACES[i][0], foundN === PLACES.length ? 'Every place in the ocean charted' : `Discovered · ${foundN} of ${PLACES.length}`); progress(); if (trackI === i) trackI = -1; gameSave(); }
   }
   if (trackI === WP && hypot(WPT[1] - F[CX], WPT[2] - F[CZ]) < 10) { trackI = -1; cmpYaw = 1e9; sfx |= 16; toast('Waypoint reached', ''); }
+  reelTick(dt);
   if (toastT > 0 && (toastT -= dt) <= 0) toastEl.className = '';
   compass();
   if ((hudT += dt) > 0.2) { hudT = 0; const s = `${max(0, -F[CY]).toFixed(0)}`; if (dEl.textContent !== s) dEl.textContent = s; }
   if ((saveT += dt) > 10) { saveT = 0; if (!CAP) gameSave(); }
 }
 // first dive: the controls, one line at a time
-const HINTS = ['W A S D  to swim, the mouse to look', 'E  up · Q  down · hold Shift  for the scooter', 'F  torch · M  map, right-click it to set a waypoint', 'Sinkholes lead down into the caves. The arrows on the guideline point to the way out', 'Find every place, and the relics that glint near them'];
+const HINTS = ['W A S D  to swim, the mouse to look', 'E  up · Q  down · hold Shift  for the scooter', 'F  torch · M  map, right-click it to set a waypoint', 'Sinkholes lead down into the caves. Press R at the stake on the rim to clip on your line', 'Find every place, and the relics that glint near them'];
 let hintI = 0;
 function hints() { if (hintI || foundN || nRel) return; const next = () => { if (hintI >= HINTS.length) { hintEl.className = ''; return; } hintEl.textContent = HINTS[hintI++]; hintEl.className = 'on'; setTimeout(next, 6000); }; setTimeout(next, 1500); }

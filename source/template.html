@@ -156,6 +156,7 @@ svg { width: 1.5em; height: 1.5em; fill: currentColor; }
 #ht { position: absolute; bottom: 15%; left: 0; right: 0; text-align: center; font-weight: 600; opacity: 0; transition: opacity .8s; }
 #ht.on { opacity: .95; }
 body:has(#i:not(:empty)) #cp { opacity: 0; }
+#ln { position: absolute; left: 1.7em; bottom: 5.4em; font-size: .85em; font-weight: 600; color: #ffb36b; }
 #pr { position: absolute; top: 58%; left: 0; right: 0; text-align: center; font-weight: 600; opacity: 0; transition: opacity .15s; }
 #pr.on { opacity: 1; }
 #pr b { display: inline-block; min-width: 1.3em; margin-right: .5em; padding: .15em .4em; border-radius: .3em; background: #e8fbff; color: #03222d; text-shadow: none; }
@@ -174,7 +175,7 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
 </head>
 <body class=l>
 <canvas id=c></canvas>
-<div id=hd><canvas id=cp></canvas><div id=dw><b id=dp>0</b><span>m deep</span></div><div id=pg></div><div id=ts></div><div id=ht></div><div id=pr></div></div>
+<div id=hd><canvas id=cp></canvas><div id=dw><b id=dp>0</b><span>m deep</span></div><div id=pg></div><div id=ln></div><div id=ts></div><div id=ht></div><div id=pr></div></div>
 <div id=mp hidden><canvas id=mc width=1024 height=1024></canvas><div id=ml></div><div id=mk><svg viewBox="0 0 24 24"><path d="M2 1l7 20 3.2-8.2L20.5 10z"/></svg><span id=mq></span></div></div>
 <div id=m>
   <h1>Ocean Abyss</h1>
