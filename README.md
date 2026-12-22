@@ -6,9 +6,10 @@ This version is built on **[Abyssal Garden](https://github.com/Noniv/abyssal-gar
 
 - **A 5 km ocean.** The original garden sits in the middle. Around it, a seabed of canyons, ridges, sandy plains, a shallow reef plateau (north-west) and a deep basin down to about 150 m (south-east). Plants and rocks are grown tile by tile as you swim.
 - **An enterable galleon.** You can swim through the hatches, along the gun deck and hold, into the great cabin and out of the gun ports.
+- **Caves under the whole map:** 33 km of connected passages reached through ten sinkholes, with dripstone, crystals and a guideline whose arrows point to the nearest way out. Four chambers hold air: climb out, walk around and solve a puzzle to free a relic.
 - **Monuments** out in the open: temple ruins with a fallen colossal head, a fighter-plane wreck, a submarine, a whale fall, an anchor and cannon field, and hydrothermal vents in the deep basin.
 - **Wildlife:** sharks, dolphin pods, humpback whales, sea turtles, eagle rays, mantas, jellyfish and fish schools. Fish scatter as you come near and kelp bends around you.
-- **A reason to explore:** 18 places to discover and 24 relics to recover, tracked on the map and compass. Your dive is saved in the browser.
+- **A reason to explore:** 32 places to discover and 28 relics to recover, tracked on the map and compass. Your dive is saved in the browser.
 - **Swimming with weight:** thrust against water drag, glide, drift and swell, a scooter that spools up, and solid collision with rock, wrecks and the galleon's decks.
 - **A diver's torch.** It gets brighter the deeper you go and inside the wreck.
 - **A map** of the whole ocean with scroll-wheel zoom, your trail, and the distance and direction to every place. Pick a destination and the compass leads you there. There is no teleporting.
@@ -28,6 +29,7 @@ Download `index.html`, open it in Chrome or Edge (WebGPU), wait for the world to
 | Scooter (faster) | Hold `Shift` |
 | Viewpoints (garden) | `1` to `6` |
 | Torch on / off | `F` |
+| In the air chambers | `W` `A` `S` `D` walk, `Space` jump, `R` or click to use things |
 | Map | `M`, scroll to zoom, `↑` `↓` choose a destination, `Backspace` clear |
 | Menu | `Esc` |
 | Sound | `U` |

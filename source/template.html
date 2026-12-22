@@ -123,7 +123,7 @@ svg { width: 1.5em; height: 1.5em; fill: currentColor; }
 }
 #mp[hidden], body:not(.g) #mp { display: none; }
 #mc { width: min(86vh, 62vw); height: min(86vh, 62vw); border-radius: 14px; box-shadow: 0 0 0 1px #7ff3ff55, 0 0 0 6px #04121b, 0 0 0 7px #7ff3ff33, 0 1.2em 3em #000c; }
-#ml { width: min(22em, 30vw); max-height: min(86vh, 62vw); overflow: hidden; font: 600 clamp(9px, min(1.45vh, 1.05vw), 20px)/1 system-ui, sans-serif; letter-spacing: .02em; }
+#ml { width: min(22em, 30vw); max-height: min(86vh, 62vw); overflow: hidden; font: 600 clamp(7px, min(1.0vh, .8vw), 16px)/1 system-ui, sans-serif; letter-spacing: .02em; }
 #ml .mh { display: flex; flex-direction: column; gap: .45em; padding: 0 0 .9em .2em; margin-bottom: .5em; border-bottom: 1px solid #7ff3ff33; }
 #ml .mh b { font-size: 1.35em; letter-spacing: .06em; text-transform: uppercase; }
 #ml .mh span { opacity: .6; font-size: .85em; text-transform: uppercase; letter-spacing: .12em; }
@@ -152,6 +152,9 @@ svg { width: 1.5em; height: 1.5em; fill: currentColor; }
 #ht { position: absolute; bottom: 15%; left: 0; right: 0; text-align: center; font-weight: 600; opacity: 0; transition: opacity .8s; }
 #ht.on { opacity: .95; }
 body:has(#i:not(:empty)) #cp { opacity: 0; }
+#pr { position: absolute; top: 58%; left: 0; right: 0; text-align: center; font-weight: 600; opacity: 0; transition: opacity .15s; }
+#pr.on { opacity: 1; }
+#pr b { display: inline-block; min-width: 1.3em; margin-right: .5em; padding: .15em .4em; border-radius: .3em; background: #e8fbff; color: #03222d; text-shadow: none; }
 /* menu: options */
 #op { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .5em 1.2em; padding: .8em 1.6em; border-radius: .7em; background: #03131cb3; font-size: .8em; text-align: left; }
 #op input { width: 100%; accent-color: #19c3d6; }
@@ -162,7 +165,7 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
 </head>
 <body class=l>
 <canvas id=c></canvas>
-<div id=hd><canvas id=cp></canvas><div id=dw><b id=dp>0</b><span>m deep</span></div><div id=pg></div><div id=ts></div><div id=ht></div></div>
+<div id=hd><canvas id=cp></canvas><div id=dw><b id=dp>0</b><span>m deep</span></div><div id=pg></div><div id=ts></div><div id=ht></div><div id=pr></div></div>
 <div id=mp hidden><canvas id=mc width=1024 height=1024></canvas><div id=ml></div></div>
 <div id=m>
   <h1>Ocean Abyss</h1>
@@ -182,6 +185,8 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
           <i><b>W</b><b>A</b><b>S</b><b>D</b></i>Swim
           <i><b>Q</b><b>E</b></i>Down / up
           <i><b>Shift</b></i>Scooter
+          <i><b>Space</b></i>Jump (in air)
+          <i><b>R</b></i>Use (in air)
           <i><b>1</b>–<b>6</b></i>Viewpoints
         </p>
         <p>

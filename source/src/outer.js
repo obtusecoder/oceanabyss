@@ -95,6 +95,7 @@ function tRock(slot, k, x, y, z, sc, ts) {
 // keep out of the garden (it has its own) and off the set-piece sites
 function tFree(x, z) {
   if (abs(x) < 194 && abs(z) < 194) return false;
+  for (const e of CAVE.ents) { const dx = x - e.x, dz = z - e.z; if (dx * dx + dz * dz < (e.r + 7) * (e.r + 7)) return false; }
   for (let i = 0; i < SITES.length; i++) { const s = SITES[i], dx = x - s[0], dz = z - s[1]; if (dx * dx + dz * dz < s[2] * s[2] * 1.3) return false; }
   return true;
 }

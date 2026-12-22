@@ -55,8 +55,8 @@ const tMap = tex(512, 512, 'rgba8unorm', TU.TEXTURE_BINDING | TU.COPY_DST);
 await say('Shaping the ocean floor…', 0.12, 900);
 await genHeight(); // the 5 km open-ocean seabed (outer.js)
 
-const UB = new Float32Array(80), UBS = new Float32Array(80), UBS2 = new Float32Array(80);
-const ubo = device.createBuffer({ size: 320, usage: BU.UNIFORM | BU.COPY_DST }), uboS = device.createBuffer({ size: 320, usage: BU.UNIFORM | BU.COPY_DST }), uboS2 = device.createBuffer({ size: 320, usage: BU.UNIFORM | BU.COPY_DST });
+const UB = new Float32Array(116), UBS = new Float32Array(116), UBS2 = new Float32Array(116);
+const ubo = device.createBuffer({ size: 464, usage: BU.UNIFORM | BU.COPY_DST }), uboS = device.createBuffer({ size: 464, usage: BU.UNIFORM | BU.COPY_DST }), uboS2 = device.createBuffer({ size: 464, usage: BU.UNIFORM | BU.COPY_DST });
 const WT = new Float32Array(4), uboW = device.createBuffer({ size: 16, usage: BU.UNIFORM | BU.COPY_DST });
 
 const VF = SS.VERTEX | SS.FRAGMENT;
@@ -103,7 +103,8 @@ const shadowPipe = (m, vsE, buffers, o = {}) => device.createRenderPipeline({ la
 
 const LDR = 'rgb10a2unorm'; // graded image before the final upscale
 await say('Compiling shaders…', 0.05, 300);
-const mSolid = mod(W_SOLID), mLeaf = mod(W_LEAF), mAnim = mod(W_ANIM), mSurf = mod(W_SURF), mSpr = mod(W_SPR);
+planCaves();
+const mSolid = mod(W_SOLID.replace('/*ENT*/', `const NENT = ${CAVE.ents.length}; const ENT = array<vec3f, ${CAVE.ents.length}>(${CAVE.ents.map((e) => `vec3f(${e.x.toFixed(2)}, ${e.z.toFixed(2)}, ${(e.r + 5).toFixed(2)})`).join(', ')});\n`)), mLeaf = mod(W_LEAF), mAnim = mod(W_ANIM), mSurf = mod(W_SURF), mSpr = mod(W_SPR);
 const pTerrain = scenePipe(mSolid, 'vs', 'fs', [vbSolid, ibSolid], { cull: 'back' });
 const vbGrid = { arrayStride: 4, attributes: [A(0, 0, 'uint16x2')] }, ibPatch = { arrayStride: 32, stepMode: 'instance', attributes: [A(1, 0, 'float32x4'), A(2, 16, 'float32x4')] };
 const vbShipL = { arrayStride: 28, attributes: [A(0, 0, 'float32x3'), A(1, 12, 'snorm8x4'), A(2, 16, 'float32x2'), A(3, 24, 'uint8x4')] }, ibShipL = { arrayStride: 32, stepMode: 'instance', attributes: [A(4, 0, 'float32x4'), A(5, 16, 'float32x4')] };
@@ -135,6 +136,7 @@ const waterPass = waterViews.map((v) => ({ colorAttachments: [colorAtt(v, true)]
 
 const ALPHA = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } };
 const pPB = scenePipe(mSpr, 'vsPB', 'fsBub', [ibBub], { strip: true, blend: ALPHA }), pSilt = scenePipe(mSpr, 'vsSilt', 'fsSilt', [ibBub], { strip: true, blend: ALPHA }), pMark = scenePipe(mSpr, 'vsMark', 'fsMark', [ibBub], { strip: true, blend: ADD });
+const pWorm = scenePipe(mSpr, 'vsWorm', 'fsWorm', [ibBub], { strip: true, blend: ADD }), pBeam = scenePipe(mSpr, 'vsBeam', 'fsBeam', [ibBub], { strip: true, blend: ADD }), pPool = scenePipe(mSolid, 'vsPool', 'fsPool', [ibSnow], { strip: true, blend: ALPHA });
 const mRays = mod(W_RAYS), mPost = mod(W_POST), mRB = mod(W_RBLUR);
 const full = (code, format) => { const m = mod(code); return device.createRenderPipeline({ layout: 'auto', vertex: { module: m, entryPoint: 'vs' }, fragment: { module: m, entryPoint: 'fs', targets: [{ format }] } }); };
 const pAO = full(W_AO, 'rg16float'), pAOB = full(W_AOB, 'rg16float'), pUp2 = full(W_UP, FMT);
@@ -270,8 +272,8 @@ for (let i = 0; i < FLYN; i++) for (const o of [1, 4]) { const k = i * FLYS + o;
 const flyPts = [];
 // per-frame float state lives in one preallocated array, so the frame loop allocates no heap numbers
 const F = new Float64Array(48), P6 = new Float64Array(6);
-const CX = 0, CY = 1, CZ = 2, YAW = 3, PIT = 4, FX = 5, FY = 6, FZ = 7, RX = 8, RZ = 9, UX = 10, UY = 11, UZ = 12, VX = 13, VY = 14, VZ = 15, TIME = 16, FLT = 17, LAST = 18, GPU = 19, HUDT = 20, SPL = 21, MX = 22, MY = 23, MZ = 24, TOR = 25, S2X = 26, S2Z = 27, TD = 28, ROL = 29, FOV = 30, BST = 31, RY = 32, LGX = 33, LGY = 34, LGZ = 35, SHK = 36, BRE = 37, NEARD = 38, SPD = 39, FEX = 40, FEY = 41, STP = 42, EMT = 43;
-F[S2X] = F[S2Z] = 1e9; F[FOV] = 0.6;
+const CX = 0, CY = 1, CZ = 2, YAW = 3, PIT = 4, FX = 5, FY = 6, FZ = 7, RX = 8, RZ = 9, UX = 10, UY = 11, UZ = 12, VX = 13, VY = 14, VZ = 15, TIME = 16, FLT = 17, LAST = 18, GPU = 19, HUDT = 20, SPL = 21, MX = 22, MY = 23, MZ = 24, TOR = 25, S2X = 26, S2Z = 27, TD = 28, ROL = 29, FOV = 30, BST = 31, RY = 32, LGX = 33, LGY = 34, LGZ = 35, SHK = 36, BRE = 37, NEARD = 38, SUB = 44, GRD = 45, CVK = 46, SPD = 39, FEX = 40, FEY = 41, STP = 42, EMT = 43;
+F[S2X] = F[S2Z] = 1e9; F[FOV] = 0.6; F[SUB] = 1;
 // aim the camera from P6 = position + look-at point
 function aim() {
   const dx = P6[3] - P6[0], dy = P6[4] - P6[1], dz = P6[5] - P6[2];
@@ -325,6 +327,17 @@ meshes.push(meshFluke(), meshFish().build(), // 11: free
 const MONI = meshes.length; for (const m of MON) meshes.push(m.mesh);
 const SWI = meshes.length; for (const m of await buildLife()) meshes.push(m);
 const LIFE = makeLife(), ibLife = LIFE.map((a) => buf(a, BU.VERTEX)), JEL = makeJellies(), ibJel = buf(JEL, BU.VERTEX);
+// caves: rock, dripstone and crystals; guideline, chamber furniture and puzzle pieces in the galleon's vertex format
+await say('Hollowing out the caves…', 0.97, 1500);
+await buildCaves();
+const CDI = meshes.length; meshes.push(meshLathe([[0, 1.5, .9], [.035, 1.44, .9], [.06, 1.1, .95], [.13, .62, 1], [.2, .25, .9], [.36, -.05, .7], [.5, -.3, .5]], 11, 0.5, 5).build(), meshLathe([[.13, -.2, .6], [.13, .72, 1], [.13, .72, 1], [0, .98, 1]], 6, 0, 0).build());
+dressCaves([CDI, 14, 15, CDI + 1]);
+const cavX = new Hard(); buildPuzzles(cavX); const cavXp = cavX.i.length; caveLine(cavX);
+const vbCavX = (() => { const n = cavX.n, u = new Uint8Array(n * 28), f = new Float32Array(u.buffer), b = new Uint8Array(cavX.b.buffer); for (let i = 0; i < n; i++) { const q = i * 28, s = i * 8; for (let k = 0; k < 3; k++) { f[i * 7 + k] = cavX.p[i * 5 + k]; u[q + 12 + k] = b[s + k]; } u[q + 15] = 112; f[i * 7 + 4] = cavX.p[i * 5 + 3]; f[i * 7 + 5] = cavX.p[i * 5 + 4]; u[q + 24] = b[s + 4]; u[q + 25] = b[s + 5]; } return buf(u, BU.VERTEX); })(), ixCavX = buf(new Uint32Array(cavX.i), BU.INDEX);
+PZ.stat = PZ.parts.reduce((L, p) => { const [a, n] = p.r; return L.flatMap(([s, e]) => a >= s && a < e ? [[s, a], [a + n, e]] : [[s, e]]); }, [[0, cavXp]]).filter(([s, e]) => e > s);
+PZ.buf = buf(PINST, BU.VERTEX); PZ.bb = buf(PZ.beams, BU.VERTEX); PZ.worms = makeWorms(); PZ.wb = buf(PZ.worms, BU.VERTEX);
+const inId = buf(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1]), BU.VERTEX), inCave = buf(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 11, 0, 1, 0]), BU.VERTEX), bPool = buf(new Float32Array(CAVE.ch.flatMap((c) => [c.x, c.W, c.z, 26])), BU.VERTEX);
+CAVE.ch.forEach((c) => PLACES.push([c.name, c.x, c.z, 20, c.W])); CAVE.ents.forEach((e, i) => PLACES.push([`${['Sinkhole', 'Blue hole', 'Dark mouth', 'Chimney', 'Well', 'Rift', 'Gullet', 'Drop', 'Shaft', 'Swallow hole'][i]}`, e.x, e.z, 14]));
 const RELI = meshes.length; meshes.push(meshLathe([[0, 0, .5], [.09, 0, .7], [.2, .14, .9], [.23, .3, 1], [.17, .46, 1], [.07, .54, .8], [.07, .62, .9], [.11, .66, 1], [.09, .68, .7], [0, .6, .2]], 18, 0.05, 0).build(), meshLathe([[0, 0, .5], [.12, 0, .8], [.1, .03, .9], [.025, .07, .8], [.025, .19, .8], [.09, .23, .9], [.13, .32, 1], [.13, .4, 1], [.11, .4, .8], [.09, .28, .4], [0, .25, .2]], 18, 0.04, 6).build());
 placeRelics();
 const ibRel = buf(RELD, BU.VERTEX), bMark = buf(RELM, BU.VERTEX), bPB = buf(PBD, BU.VERTEX), bPS = buf(PSD, BU.VERTEX);
@@ -500,6 +513,26 @@ function inView(px, py, pz, r) {
 }
 // is a solid body (galleon, monument) in view and near enough to show through the water?
 function bodyVis(b, cx, cy, cz, maxD) { const x = b.c[0] - cx, y = b.c[1] - cy, z = b.c[2] - cz, m = maxD + b.r; return x * x + y * y + z * z < m * m && inView(x, y, z, b.r); }
+// cave rock, dripstone, the guideline and the chambers near the camera
+function drawCaves(r, cx, cy, cz) {
+  const O = CAVE.org, I = CAVE.info, D = F[CVK] > 0.9 ? 135 : 95, H = CCH / 2;
+  r.setPipeline(pSolid); r.setVertexBuffer(0, CAVE.vb); r.setVertexBuffer(1, inCave); r.setIndexBuffer(CAVE.ib, 'uint16');
+  for (let i = 0; i < CAVE.n; i++) { const n = I[i * 4 + 2]; if (!n) continue; const x = O[i * 3] + H - cx, y = O[i * 3 + 1] + H - cy, z = O[i * 3 + 2] + H - cz; if (x * x + y * y + z * z < D * D && inView(x, y, z, 26)) r.drawIndexed(n, 1, I[i * 4 + 1], I[i * 4]); }
+  r.setVertexBuffer(0, vbMesh); r.setVertexBuffer(1, CAVE.decB); r.setIndexBuffer(ibMesh, 'uint32');
+  for (const [mi, L] of CAVE.dec) { const m = meshes[mi]; for (let i = 0; i < L.length; i++) { const q = L[i], x = q[0] - cx, y = q[1] - cy, z = q[2] - cz; if (x * x + y * y + z * z < 90 * 90 && inView(x, y, z, 28)) r.drawIndexed(m.ib.length, q[4], m.i0, m.v0, q[3]); } }
+  r.setPipeline(pShip); r.setVertexBuffer(0, vbCavX); r.setVertexBuffer(1, inId); r.setIndexBuffer(ixCavX, 'uint32');
+  for (const [p, a, n] of CAVE.lineR) { const x = p[0] - cx, y = p[1] - cy, z = p[2] - cz; if (x * x + y * y + z * z < 90 * 90) r.drawIndexed(n, 1, a); }
+  if (PZ.act < 0) return; for (const [s, e] of PZ.stat) r.drawIndexed(e - s, 1, s);
+  r.setVertexBuffer(1, PZ.buf); for (let i = 0; i < PZ.parts.length; i++) { const p = PZ.parts[i]; if (p.c === PZ.act) r.drawIndexed(p.r[1], 1, p.r[0], 0, i); }
+}
+// where the diver is with respect to the caves: darkness, chamber, water level; fills the cave part of the uniforms
+function caveTick(dt) {
+  const x = F[CX], y = F[CY], z = F[CZ], below = hAt(x, z) - y, c = below > 1 ? caveD(x, y, z) : 3; let k = 0;
+  if (c < 2.9 && below > 1) k = clamp((below - 1) / 14, 0.02, 1); else for (const e of CAVE.ents) if (hypot(e.x - x, e.z - z) < 130) k = 0.001;
+  F[CVK] = k; PZ.act = -1; for (let i = 0; i < 4; i++) { const C = CAVE.ch[i]; if (hypot(C.x - x, C.z - z) < 46 && abs(y - C.W) < 26) PZ.act = i; }
+  const C = PZ.act < 0 ? null : CAVE.ch[PZ.act], inC = C && hypot(C.x - x, C.z - z) < 24; F[SUB] = inC ? clamp((C.W - y + 1.45) / 1.35, 0, 1) : 1;
+  UB[80] = k; UB[81] = inC && y > C.W ? 1 : 0; UB[82] = C ? C.W : -1e3; UB[83] = C ? 1 : 0; if (C) puzzleTick(dt); else if (PZ.prompt) { PZ.prompt = null; $g('pr').className = ''; } for (let i = 0; i < 32; i++) UB[84 + i] = LAMP[i];
+}
 // draws the open-ocean shadow map (matrix already in uboS2)
 function shadow2(e, cx, cz) {
   const r = e.beginRenderPass(passSh2); r.setBindGroup(0, bg0s2);
@@ -531,11 +564,11 @@ let render = () => {
   const zx = cx - PURPLE[0], zz = cz - PURPLE[1]; let zt = (44 - sqrt(zx * zx + zz * zz)) / 18; zt = zt < 0 ? 0 : zt > 1 ? 1 : zt;
   m[51] = zt * zt * (3 - 2 * zt);
   let ek = (-cy - 8) / 26; ek = ek < 0 ? 0 : ek > 1 ? 1 : ek;
-  m[56] = EXPO * (0.6 + 0.4 * ek); m[57] = RAYS; m[58] = det; m[59] = F[TOR];
+  m[56] = EXPO * (0.6 + 0.4 * ek) * (1 + 0.5 * F[CVK]); m[57] = RAYS; m[58] = det; m[59] = F[TOR];
   m[76] = F[LGX]; m[77] = F[LGY]; m[78] = F[LGZ]; m[79] = F[SPD];
   // open-ocean shadow map: re-rendered around the camera after it has moved 40 m, or when new tiles have settled in
   let sh2 = false;
-  if (max(abs(cx), abs(cz)) > 20 && (abs(cx - F[S2X]) > 40 || abs(cz - F[S2Z]) > 40 || (tileNew && !tileWait))) {
+  if (F[CVK] < 0.985 && max(abs(cx), abs(cz)) > 20 && (abs(cx - F[S2X]) > 40 || abs(cz - F[S2Z]) > 40 || (tileNew && !tileWait))) {
     sh2 = true; tileNew = 0; F[S2X] = round(cx / 16) * 16; F[S2Z] = round(cz / 16) * 16;
     shadowMat(UBS2, F[S2X], cy < -110 ? -120 : -60, F[S2Z], 170, -260, 260);
     UBS2[12] = round(UBS2[12] * 1024) / 1024; UBS2[13] = round(UBS2[13] * 1024) / 1024; // whole texels: shadows don't crawl when it moves
@@ -557,13 +590,13 @@ let render = () => {
   for (let i = 1; i < 5; i++) { r = e.beginRenderPass(waterPass[i]); r.setPipeline(pMip16); r.setBindGroup(0, waterBG[i - 1]); r.draw(3); r.end(); }
   if (sh2) shadow2(e, cx, cz);
   // ambient occlusion, shafts and the scene. Garden content is skipped once the camera is far outside it
-  const inGarden = max(abs(cx), abs(cz)) < 420;
+  const inGarden = max(abs(cx), abs(cz)) < 420 && F[CVK] < 0.985, sea = F[CVK] < 0.985, inCaveZ = F[CVK] > 0;
   r = e.beginRenderPass(passScene);
   r.setBindGroup(0, bg0);
   r.setPipeline(pTerrain); r.setVertexBuffer(0, vbTerrain); r.setVertexBuffer(1, ibSolids); r.setIndexBuffer(ibTerrain, 'uint32');
-  drawCells(r, T.start, T.lo, T.hi, 1.5, 1, 0, 0, 240);
+  if (sea) drawCells(r, T.start, T.lo, T.hi, 1.5, 1, 0, 0, 240);
   r.setPipeline(pClip); r.setVertexBuffer(0, vbPatch); r.setVertexBuffer(1, bPatch); r.setIndexBuffer(ixPatch, 'uint16');
-  for (let i = 0; i < NPATCH; i++) {
+  if (sea) for (let i = 0; i < NPATCH; i++) {
     const o = i * 8, w = PATCH[o + 2] * PQ, x0 = PATCH[o], z0 = PATCH[o + 1];
     if (x0 > -186 && z0 > -186 && x0 + w < 186 && z0 + w < 186) continue;
     if (inView(x0 + w / 2 - cx, hAt(x0 + w / 2, z0 + w / 2) - cy, z0 + w / 2 - cz, w * 0.71 + 24)) r.drawIndexed(PQ * PQ * 6, 1, 0, 0, i);
@@ -572,23 +605,25 @@ let render = () => {
   r.setPipeline(pSolid); r.setVertexBuffer(0, vbMesh); r.setIndexBuffer(ibMesh, 'uint32');
   for (let i = 0; i < 12; i++) { const g = Wd.solids.ranges[i]; if (g[1] && inGarden) r.drawIndexed(meshes[i].ib.length, g[1], meshes[i].i0, meshes[i].v0, g[0]); }
   // the galleon: rooms, cargo and fine rigging only from close by
-  if (bodyVis(SHIP, cx, cy, cz, 200)) {
+  if (sea && bodyVis(SHIP, cx, cy, cz, 200)) {
     const dx = cx - SHIP.c[0], dy = cy - SHIP.c[1], dz = cz - SHIP.c[2]; r.setPipeline(pShip); drawShip(r, dx * dx + dy * dy + dz * dz < 62 * 62 ? GAL.ib.length : GAL.nExt);
     r.setPipeline(pSolid); r.setVertexBuffer(0, vbMesh); r.setIndexBuffer(ibMesh, 'uint32');
   }
+  if (inCaveZ) { drawCaves(r, cx, cy, cz); r.setPipeline(pSolid); r.setVertexBuffer(0, vbMesh); r.setIndexBuffer(ibMesh, 'uint32'); }
   r.setVertexBuffer(1, ibMon);
-  for (let i = 0; i < MON.length; i++) { const m = meshes[MONI + i]; if (bodyVis(BODIES[i + 1], cx, cy, cz, 230)) r.drawIndexed(m.ib.length, 1, m.i0, m.v0, i); }
+  for (let i = 0; i < MON.length; i++) { const m = meshes[MONI + i]; if (sea && bodyVis(BODIES[i + 1], cx, cy, cz, 230)) r.drawIndexed(m.ib.length, 1, m.i0, m.v0, i); }
   r.setVertexBuffer(1, ibRel); if (nRel < NREL) for (let k = 0; k < 2; k++) { const m = meshes[RELI + k]; r.drawIndexed(m.ib.length, NREL / 2, m.i0, m.v0, k * NREL / 2); }
-  if (!BARE) for (let i = 0; i < NCHUNK; i++) {
+  if (!BARE && sea) for (let i = 0; i < NCHUNK; i++) {
     const c = Wd.chunks[i], big = i > 2 && i < 6; r.setVertexBuffer(1, ibChunk[i]);
     drawCells(r, c.start, c.lo, c.hi, 3, meshes[14 + i], 0, 0, i > 5 ? 30 : big ? 40 : 96);
     if (big) drawCells(r, c.start, c.lo, c.hi, 3, meshes[20 + i], 0, 40, 150);
   }
-  if (!BARE) for (let i = 0; i < 6; i++) {
+  if (!BARE && sea) for (let i = 0; i < 6; i++) {
     const lod = i === 3 || i === 4; r.setVertexBuffer(1, ibProp[i]);
     drawCells(r, Wd.props[i].start, Wd.props[i].lo, Wd.props[i].hi, 3, meshes[4 + i], 0, 0, lod ? 6 : 110);
     if (lod) drawCells(r, Wd.props[i].start, Wd.props[i].lo, Wd.props[i].hi, 3, meshes[18 + i], 0, 6, 110);
   }
+  if (sea) {
   r.setPipeline(pManta); r.setVertexBuffer(1, ibManta); r.drawIndexed(MANTA.ib.length, nManta, MANTA.i0, MANTA.v0, 0);
   r.setPipeline(pFish); r.setVertexBuffer(1, ibFish); r.drawIndexed(FISH.ib.length, nFish, FISH.i0, FISH.v0, 0);
   r.setPipeline(pSwim); for (let k = 0; k < 4; k++) {
@@ -597,8 +632,9 @@ let render = () => {
       const dx = L[i] - cx, dz = L[i + 2] - cz, R = 230 + L[i + 3]; if (dx * dx + dz * dz < R * R) r.drawIndexed(m.ib.length, 1, m.i0, m.v0, i / 8);
     }
   }
+  }
   // kelp and plants: 9-row blades up close, 5 rows mid-range, a decimated set far away
-  if (!BARE) {
+  if (!BARE && sea) {
   r.setPipeline(pLeaf); r.setVertexBuffer(0, ibBig); drawCells(r, Wd.big.start, Wd.big.lo, Wd.big.hi, 5, false, 18, 0, 24);
   r.setPipeline(pLeaf5); drawCells(r, Wd.big.start, Wd.big.lo, Wd.big.hi, 5, false, 10, 24, 58);
   r.setPipeline(pLeafF); r.setVertexBuffer(0, ibBigF); drawCells(r, Wd.bigF.start, Wd.bigF.lo, Wd.bigF.hi, 5, false, 6, 58, 150);
@@ -607,20 +643,25 @@ let render = () => {
   // open-ocean tiles: rocks, then plants with the blade detail by distance
   r.setPipeline(pSolid); r.setVertexBuffer(0, vbMesh); r.setVertexBuffer(1, bOutR); r.setIndexBuffer(ibMesh, 'uint32');
   for (let s = 0; s < NSLOT; s++) {
-    if (slotKey[s] === -1 || !tileVis(s, cx, cy, cz, 150)) continue;
+    if (!sea || slotKey[s] === -1 || !tileVis(s, cx, cy, cz, 150)) continue;
     for (let k = 0; k < RK; k++) { const n = slotNR[s * RK + k], m = meshes[RMESH[k]]; if (n) r.drawIndexed(m.ib.length, n, m.i0, m.v0, (s * RK + k) * RCAP); }
   }
   r.setVertexBuffer(0, bOutL);
   for (let s = 0; s < NSLOT; s++) {
-    if (slotKey[s] === -1 || !slotNL[s] || !tileVis(s, cx, cy, cz, 150)) continue;
+    if (!sea || slotKey[s] === -1 || !slotNL[s] || !tileVis(s, cx, cy, cz, 150)) continue;
     r.setPipeline(F[TD] < 30 ? pLeaf : F[TD] < 64 ? pLeaf5 : pLeafF); r.draw(F[TD] < 30 ? 18 : F[TD] < 64 ? 10 : 6, slotNL[s], 0, s * LCAP);
   }
-  r.setPipeline(pSurf); r.draw(4);
+  if (sea) { r.setPipeline(pSurf); r.draw(4); }
   if (DBG !== 'noback') { r.setPipeline(pBack); r.draw(4); }
   r.setPipeline(pBub); r.setVertexBuffer(0, ibBubbles); r.draw(4, nBub);
   r.setPipeline(pGl); r.setVertexBuffer(0, ibGl); r.draw(4, nGl);
   r.setPipeline(pSnow); r.setVertexBuffer(0, ibSnowB); r.draw(4, nSnow);
   r.setPipeline(pJelly); r.setVertexBuffer(0, ibJel); r.draw(4, JEL.length / 8);
+  if (PZ.act >= 0) {
+    r.setPipeline(pPool); r.setVertexBuffer(0, bPool); r.draw(4, 1, 0, PZ.act);
+    r.setPipeline(pWorm); r.setVertexBuffer(0, PZ.wb); r.draw(4, PZ.worms.length / 8);
+    if (PZ.act === 1) { r.setPipeline(pBeam); r.setVertexBuffer(0, PZ.bb); r.draw(4, 8); }
+  }
   r.setPipeline(pMark); r.setVertexBuffer(0, bMark); r.draw(4, NREL);
   r.setPipeline(pSilt); r.setVertexBuffer(0, bPS); r.draw(4, NP);
   r.setPipeline(pPB); r.setVertexBuffer(0, bPB); r.draw(4, NP);
@@ -654,6 +695,8 @@ const cv = (x, y, z) => { const b = CI[(x >> 2) + CN * ((y >> 2) + NY / 4 * (z >
 function sd(j) {
   const wx = F[CX] + CE[j * 3], wy = F[CY] + CE[j * 3 + 1], wz = F[CZ] + CE[j * 3 + 2];
   // out in the open ocean: height above the seabed (scaled for slopes up to ~45 degrees)
+  const cd = wy < hAt(wx, wz) + 9 ? caveD(wx, wy, wz) : 3;
+  if (cd < 3 || wy < -57) { const t = (hAt(wx, wz) - wy) * 0.75; CS[j] = (cd < t ? cd : t) + 0.3; return; } // in or beside a cave: rock where both the seabed and the cave wall say so
   let w = -3; for (let k = 0; k < BODIES.length; k++) { const d = bodyD(BODIES[k], wx, wy, wz); if (d > w) w = d; }
   if (wx * wx + wz * wz > 150 * 150) { const t = (hAt(wx, wz) - wy) * 0.75 + 0.3; CS[j] = t > w ? t : w; return; }
   const x = (F[CX] + CE[j * 3] - OX) / VS - CO, y = (F[CY] + CE[j * 3 + 1] - OY) / VS, z = (F[CZ] + CE[j * 3 + 2] - OZ) / VS - CO;
@@ -673,6 +716,7 @@ let inWreck = 0, hitV = 0; // inside the galleon's hull; speed of this frame's h
 function swim(dt, turn, mf, mr, mu, bst) {
   const yaw = F[YAW], pitch = F[PIT], cp = cos(pitch), sy = sin(yaw), cw = cos(yaw), t = F[TIME];
   let ax = sy * cp * mf + cw * mr, ay = sin(pitch) * mf + mu, az = -cw * cp * mf + sy * mr; const al = sqrt(ax * ax + ay * ay + az * az);
+  const sub = F[SUB], air = 1 - sub; if (air > 0.35) { ax = sy * mf + cw * mr; ay = 0; az = -cw * mf + sy * mr; }
   if (al > 1) { ax /= al; ay /= al; az /= al; }
   const on = al > 0.01 ? 1 : 0, tight = inWreck ? 1 : F[NEARD] > -1.2 ? 0.35 : 0;
   F[BST] += ((bst && on && !inWreck ? 1 : 0) - F[BST]) * (1 - exp(-dt * (bst && on ? 1.7 : 1.1)));
@@ -685,13 +729,31 @@ function swim(dt, turn, mf, mr, mu, bst) {
   const sw = inWreck ? 0 : 0.55 * exp(F[CY] / 7), dr = inWreck ? 0 : 0.16;
   const wx = dr * sin(t * 0.05 + F[CZ] * 0.004) + sw * sin(t * 0.9 + F[CX] * 0.09), wz = dr * cos(t * 0.041 + F[CX] * 0.003) + sw * 0.4 * cos(t * 0.9 + F[CX] * 0.09);
   const wy = sw * 0.6 * cos(t * 0.9 + F[CX] * 0.09) + 0.05 * sin(F[BRE] * TAU); // lungs: rise a little breathing in
+  if (air > 0.02) { walk(dt, ax, ay, az, sub, mu, bst); return camera(dt, turn, mr, on, 0, 0); }
   let vx = F[VX] - wx, vy = F[VY] - wy, vz = F[VZ] - wz; const v0 = sqrt(vx * vx + vy * vy + vz * vz), q = 1 / (1 + (k1 + k2 * v0) * dt);
   vx = (vx + ax * T * dt) * q + wx; vy = (vy + ay * T * dt) * q + wy; vz = (vz + az * T * dt) * q + wz;
   let x = F[CX] + vx * dt, y = F[CY] + vy * dt, z = F[CZ] + vz * dt;
   if (x < -2500) { x = -2500; vx = 0; } else if (x > 2500) { x = 2500; vx = 0; } if (z < -2500) { z = -2500; vz = 0; } else if (z > 2500) { z = 2500; vz = 0; }
-  if (y > -0.9) { y = -0.9; if (vy > 0) vy = 0; } else if (y < -200) y = -200;
+  if (y > -0.9) { y = -0.9; if (vy > 0) vy = 0; } else if (y < -262) y = -262;
   F[VX] = vx; F[VY] = vy; F[VZ] = vz; F[MX] = x - F[CX]; F[MY] = y - F[CY]; F[MZ] = z - F[CZ];
-  hitV = 0; collide(); F[NEARD] = CS[0];
+  hitV = 0; collide(); F[NEARD] = CS[0]; F[GRD] = 0;
+  camera(dt, turn, mr, on, b, sw);
+}
+// out of the water in an air chamber: weight, footing, a jump; partly afloat while wading. The body is two spheres, eyes
+// and feet, 1.2 m apart
+function walk(dt, ax, ay, az, sub, mu, run) {
+  const air = 1 - sub, g = F[GRD], sp = (run ? 5.6 : 3.3) * (1 - 0.45 * sub), k = 1 - exp(-dt * (g ? 13 : 2.2 + 3 * sub));
+  F[VX] += (ax * sp - F[VX]) * k; F[VZ] += (az * sp - F[VZ]) * k; F[VY] -= 9.8 * air * dt; F[VY] *= 1 / (1 + 2.2 * sub * dt); F[VY] += mu * sub * sub * 16 * dt;
+  if (mu > 0 && g && !jumpHeld) { F[VY] = 4.1; F[GRD] = 0; sfx |= 32; } jumpHeld = mu > 0;
+  F[MX] = F[VX] * dt; F[MY] = F[VY] * dt; F[MZ] = F[VZ] * dt; hitV = 0; collide(); if (PZ.act >= 0) puzzleBlock();
+  F[CY] -= 1.2; let up = 0; for (let k = 0; k < 3; k++) { sd(0); const s = CS[0] + CR; if (s <= 0) break; for (let j = 1; j < 7; j++) sd(j); let gx = CS[1] - CS[2], gy = CS[3] - CS[4], gz = CS[5] - CS[6]; const l = sqrt(gx * gx + gy * gy + gz * gz); if (l < 0.075) break; gx /= l; gy /= l; gz /= l;
+    if (gy < -0.62) { up = 1; F[CY] += min(s / -gy, 0.12); if (F[VY] < 0) F[VY] = 0; } else { F[CX] -= gx * s; F[CY] -= gy * s; F[CZ] -= gz * s; const vn = F[VX] * gx + F[VY] * gy + F[VZ] * gz; if (vn > 0) { F[VX] -= gx * vn; F[VY] -= gy * vn; F[VZ] -= gz * vn; } } }
+  F[CY] += 1.2; F[GRD] = up ? 1 : max(0, g - dt * 8) > 0.4 ? g - dt * 8 : 0; const v = hypot(F[VX], F[VZ]); F[NEARD] = CS[0]; if (up && v > 0.6) { stepD += v * dt; if (stepD > 1.45) { stepD = 0; sfx |= sub > 0.1 ? 128 : 64; } }
+}
+let jumpHeld = false, stepD = 0;
+// what the eye does with the motion
+function camera(dt, turn, mr, on, b, sw) {
+  const t = F[TIME];
   const sp = sqrt(F[VX] * F[VX] + F[VY] * F[VY] + F[VZ] * F[VZ]), sn = sp > 24 ? 1 : sp / 24;
   F[SPD] = sn;
   // the diver as plants feel it: trails the eye by a fraction of a second
@@ -763,16 +825,16 @@ function step(dtr) {
     const ax = lkx * kq, ay = lky * kq; lkx -= ax; lky -= ay; l2x += ax; l2y += ay;
     const dyw = l2x * kq, dpt = l2y * kq; l2x -= dyw; l2y -= dpt;
     const yaw = F[YAW] + dyw; let pitch = F[PIT] - dpt; pitch = pitch < -1.55 ? -1.55 : pitch > 1.55 ? 1.55 : pitch;
-    F[YAW] = yaw; F[PIT] = pitch;
+    F[YAW] = yaw; F[PIT] = pitch; caveTick(dt);
     swim(dt, dyw, tId >= 0 ? 0.7 : kf - kb, kr - kl, ku - kd, ks || tN > 1 ? 1 : 0);
     // torch: brighter the deeper it gets and inside the wreck, faint in the sunlit shallows
     shipL(F[CX], F[CY], F[CZ], _sl);
-    inWreck = shullOuter(_sl[0], _sl[1], _sl[2]) < 0 && _sl[1] < stopY(_sl[0]) - 0.3 ? 1 : 0;
-    let dk = (-F[CY] - 20) / 22; dk = dk < 0 ? 0 : dk > 1 ? 1 : dk; if (inWreck > dk) dk = inWreck;
-    F[TOR] += ((torchOn ? 6.5 * (0.12 + 0.88 * dk) + 7 * clamp((-F[CY] - 60) / 60, 0, 1) : 0) - F[TOR]) * (1 - exp(-dt * 5));
+    inWreck = F[CVK] > 0.5 ? 0 : shullOuter(_sl[0], _sl[1], _sl[2]) < 0 && _sl[1] < stopY(_sl[0]) - 0.3 ? 1 : 0;
+    let dk = (-F[CY] - 20) / 22; dk = dk < 0 ? 0 : dk > 1 ? 1 : dk; if (inWreck > dk) dk = inWreck; if (F[CVK] > dk) dk = F[CVK];
+    F[TOR] += ((torchOn ? 6.5 * (0.12 + 0.88 * dk) + 7 * clamp((-F[CY] - 60) / 60, 0, 1) * (F[CVK] > 0.5 ? 0.85 : 1) : 0) - F[TOR]) * (1 - exp(-dt * 5));
   }
   gameTick(dt);
-  tilesUpdate(F[CX], F[CZ]);
+  if (F[CVK] < 0.985) tilesUpdate(F[CX], F[CZ]);
   render();
   mapTick(dt);
   if (hud) {
@@ -786,12 +848,13 @@ function step(dtr) {
 const key = (e, v) => {
   switch (e.code) {
     case 'KeyW': kf = v; break; case 'KeyS': kb = v; break; case 'KeyA': kl = v; break; case 'KeyD': kr = v; break;
-    case 'KeyE': ku = v; break; case 'KeyQ': kd = v; break; case 'ShiftLeft': case 'ShiftRight': ks = v; break;
+    case 'KeyE': case 'Space': ku = v; if (e.code === 'Space') e.preventDefault(); break; case 'KeyQ': kd = v; break; case 'ShiftLeft': case 'ShiftRight': ks = v; break;
     default: if (v && !e.repeat) {
       if (e.code === 'KeyH') { hud = !hud; hTot = 0; hPer = 1e9; info.textContent = ''; }
       else if (e.code === 'KeyU') mute();
       else if (e.code === 'KeyF') { torchOn = !torchOn; sfx |= 16; }
       else if (e.code === 'KeyM') mapKey();
+      else if (e.code === 'KeyR') puzzleUse();
       else if (e.code === 'Escape') ui(true);
       else if (mapOn && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) mapPick(e.code === 'ArrowUp' ? -1 : 1);
       else if (mapOn && e.code === 'Backspace') mapPick(0);
@@ -804,7 +867,7 @@ addEventListener('keydown', (e) => { if (menu && e.code !== 'KeyH' && e.code !==
 addEventListener('keyup', (e) => key(e, 0));
 const release = () => { kf = kb = kl = kr = ku = kd = ks = 0; tId = -1; tN = 0; };
 const capture = () => { sound(); const p = canvas.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => canvas.requestPointerLock()).catch(() => 0); };
-canvas.addEventListener('click', capture);
+canvas.addEventListener('click', () => { if (document.pointerLockElement === canvas) puzzleUse(); else capture(); });
 addEventListener('mousemove', (e) => { if (document.pointerLockElement === canvas) { const k = lookK * F[FOV] / 0.6; mdx += e.movementX * k; mdy += e.movementY * k; } });
 addEventListener('blur', release);
 const touch = (e) => {
@@ -853,7 +916,7 @@ if (CAP) {
     F[CX] = x; F[CY] = y; F[CZ] = z; F[YAW] = yaw; F[PIT] = pitch; F[TIME] = t; F[TOR] = torch;
     F[ROL] = F[FEX] = F[FEY] = F[SPD] = 0; F[FOV] = 0.6; F[LGX] = x; F[LGY] = y; F[LGZ] = z;
     for (let i = 0; i < 60; i++) tilesUpdate(x, z);
-    F[S2X] = 1e9;
+    F[S2X] = 1e9; caveTick(0.016);
     render();
     const e = device.createCommandEncoder(); e.copyTextureToBuffer({ texture: capT }, { buffer: capB, bytesPerRow: W * 4 }, [W, H]); Q.submit([e.finish()]);
     await capB.mapAsync(GPUMapMode.READ); const u8 = new Uint8Array(capB.getMappedRange()); let s = '';
@@ -872,6 +935,7 @@ if (CAP) {
   window.__vel = (p, yaw, pitch) => { F[YAW] = yaw; F[PIT] = pitch; };
   window.__local = (x, y, z) => shipW(x, y, z); window.__solid = (x, y, z) => { const p = shipW(x, y, z); return bodyD(SHIP, p[0], p[1], p[2]); };
   window.__info = () => ({ life: LIFE.map((a) => Array.from(a.subarray(0, 40))), jel: Array.from(JEL.subarray(0, 8)), mantas: Array.from(Wd.mantas), rel: RELICS.map((r) => [r.p, max(...BODIES.map((b) => bodyD(b, r.p[0], r.p[1] + .35, r.p[2]))), hAt(r.p[0], r.p[2])]), places: PLACES, ship: SHIP.c });
+  window.__cave = () => ({ len: CAVE.len, reach: CAVE.reach, chunks: CAVE.n, tris: CAVE.ni / 3, verts: CAVE.nv, ents: CAVE.ents, ch: CAVE.ch, edges: CAVE.edges.map((P) => ({ ent: P.ent, P })) }); window.__cd = caveD; window.__chW = chW; window.__pz = PZ; window.__use = puzzleUse; window.__F = F; window.__got = () => Array.from(RELGOT);
   window.__map = mapKey; window.__save = gameSave;
   window.__audio = async () => { sound(); for (let i = 0; i < 40; i++) { step(50); sfx |= i === 20 ? 30 : 0; await new Promise((r) => setTimeout(r, 50)); } return AC.state; };
   window.__bench = async (n) => { menu = false; window.__nodraw = 1; dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB' })); for (let i = 0; i < n; i++) { F[LAST] += 200; step(200); } return info.textContent; };

@@ -14,7 +14,7 @@ const { chromium } = require('playwright'); const fs = require('fs'), cp = requi
       let h = 2166136261; for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619); const u = `/.cache/${name}-${(h >>> 0).toString(36)}`;
       const F32 = name === 'dens' || name === 'height', r = await fetch(u);
       if (r.ok) { const b = await r.arrayBuffer(); return F32 ? new Float32Array(b) : new Uint8Array(b); }
-      const a = await f(); await fetch(u, { method: 'PUT', body: a }); return a;
+      const a = await f(); for (let o = 0; o < a.byteLength || !o; o += 1 << 24) await fetch(`${u}?at=${o}`, { method: 'PUT', body: new Uint8Array(a.buffer, a.byteOffset + o, Math.min(1 << 24, a.byteLength - o)) }); await fetch(`${u}?done=${a.byteLength}`, { method: 'PUT' }); return a;
     };
   });
   const t0 = Date.now();

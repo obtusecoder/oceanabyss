@@ -5,8 +5,8 @@ const cache = path.join(require('os').tmpdir(), 'oceanabyss-cache');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wgsl': 'text/plain', '.png': 'image/png' };
 http.createServer((req, res) => {
   if (req.url.startsWith('/.cache/')) { // generated data of the verification runs, in the system's temp folder
-    const f = path.join(cache, path.basename(req.url));
-    if (req.method === 'PUT') { fs.mkdirSync(cache, { recursive: true }); return req.pipe(fs.createWriteStream(f)).on('finish', () => res.end()); }
+    const q = new URL(req.url, 'http://x'), f = path.join(cache, path.basename(q.pathname)); // written in pieces, renamed when complete
+    if (req.method === 'PUT') { fs.mkdirSync(cache, { recursive: true }); if (q.searchParams.has('done')) { try { fs.renameSync(f + '.part', f); } catch {} return res.end(); } const o = +q.searchParams.get('at'); return req.pipe(fs.createWriteStream(f + '.part', { flags: o ? 'r+' : 'w', start: o })).on('finish', () => res.end()).on('error', () => res.end()); }
     return fs.stat(f, (e, s) => { if (e) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-length': s.size }); fs.createReadStream(f).pipe(res); });
   }
   const f = path.join(root, decodeURIComponent(req.url.split('?')[0]));

@@ -76,7 +76,7 @@ class Hard {
   }
   // rope hanging between two points
   rope(a, b, sag, r = 0.03, n = 6, sides = 4) { const P = []; for (let k = 0; k <= n; k++) { const t = k / n, q = mix3(a, b, t); q[1] -= sag * 4 * t * (1 - t); P.push(q); } this.tube(P, r, sides); }
-  at(x, y, z, ry = 0, rz = 0, rx = 0, s = 1, f) { const q = qMul(qAxis(0, 1, 0, ry), qMul(qAxis(0, 0, 1, rz), qAxis(1, 0, 0, rx))), b = { m: new Float64Array(9) }; bodySet(b, 0, 0, 0, q); const o = this.M, m = [...b.m].map((v) => v * s).concat([x, y, z]); this.M = m; f(this); this.M = o; }
+  at(x, y, z, ry = 0, rz = 0, rx = 0, s = 1, f) { const q = qMul(qAxis(0, 1, 0, ry), qMul(qAxis(0, 0, 1, rz), qAxis(1, 0, 0, rx))), b = { m: new Float64Array(9) }; bodySet(b, 0, 0, 0, q); const o = this.M, m = [...b.m].map((v) => v * s).concat([x, y, z]); if (o) { const r = []; for (let c = 0; c < 4; c++) for (let q = 0; q < 3; q++) r.push(o[q] * m[c * 3] + o[3 + q] * m[c * 3 + 1] + o[6 + q] * m[c * 3 + 2] + (c === 3 ? o[9 + q] : 0)); this.M = r; } else this.M = m; f(this); this.M = o; }
 }
 const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const nrm3 = (a) => { const l = hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };

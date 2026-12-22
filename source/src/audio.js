@@ -3,7 +3,7 @@
 // ============================================================================
 // A fixed Web Audio graph, built on the first click / key / touch and driven by a 10 Hz timer, not the frame loop.
 // Layers: rumble, surface wash, water rush (follows camera speed), drone, bubbles, chimes and distant whale calls.
-let AC, OUT, muted = false;
+let AC, OUT, chimeNow, muted = false;
 const VOL = 0.78; // master level: about -18.5 LUFS, peaks near -5.5 dBFS
 function mkSound(ac) {
   const sr = ac.sampleRate;
@@ -48,6 +48,8 @@ function mkSound(ac) {
   const fx = pool(4, 0.9), knock = pool(2, 0.5);
   const NOTES = [0, 2, 5, 7, 9, 12, 14, 17, 19]; // D major pentatonic, in semitones above A4
   let lt = ac.currentTime, tB = lt + 1.5, tC = lt + 5, tW = lt + 12, tK = lt + 6, lx = F[CX], ly = F[CY], lz = F[CZ];
+  // a struck bell, at once: strike tone and its inharmonic partials
+  chimeNow = (f) => { const t = ac.currentTime + 0.01; [[1, 0.16, 3.5], [2.02, 0.09, 2.4], [2.76, 0.07, 1.8], [5.4, 0.04, 0.7]].forEach(([m, v, d]) => { const g = G(0, out, G(0.8, wet)), o = N(OscillatorNode, { frequency: f * m }, g); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.004); g.gain.exponentialRampToValueAtTime(1e-4, t + d); o.stop(t + d); }); };
   out.gain.setTargetAtTime(VOL, lt, 1);
   return () => {
     const now = ac.currentTime, t = now + 0.05, dt = now - lt;
@@ -68,6 +70,10 @@ function mkSound(ac) {
     if (q & 4) [12, 19, 24].forEach((n, i) => play(fx, t + i * 0.09, 293.7 * pow(2, n / 12), 293.7 * pow(2, n / 12), 1.8, 0.07, 0.01));
     if (q & 8) play(knock, t, 95, 42, 0.35, 0.3, 0.006);
     if (q & 16) play(fx, t, 1900, 1500, 0.05, 0.04, 0.003);
+    // caves: the sea falls silent, drips echo; footsteps, splashes, a jump
+    const cv = F[CVK], dry = UB[81]; if (cv > 0.5) { wash.gain.setTargetAtTime(0, t, 0.5); rum.gain.setTargetAtTime(dry ? 0.03 : 0.16, t, 0.6); }
+    if (cv > 0.9 && t > tK) { const f = rr(700, 1900); play(fx, t, f, f * rr(1.3, 1.9), 0.09, rr(0.02, 0.07), 0.003); tK = t + rr(0.4, dry ? 1.6 : 5); }
+    if (q & 64) play(knock, t, rr(120, 160), 60, 0.12, 0.16, 0.004); if (q & 128) play(fx, t, rr(300, 420), rr(700, 900), 0.18, 0.05, 0.03); if (q & 256) for (let i = 0; i < 5; i++) play(bub, t + i * 0.05, rr(250, 600), rr(700, 1200), 0.2, 0.09, 0.01);
     if (t > tB) { // a burst of 1-6 bubbles: short rising blips, smaller bubbles higher and shorter
       let tt = t;
       for (let n = 1 + rnd() * rnd() * 6 | 0; n--;) { const f = rr(380, 1300); play(bub, tt, f, f * rr(1.4, 2.2), 0.05 + 40 / f, rr(0.03, 0.08), 0.006); tt += rr(0.07, 0.2); }

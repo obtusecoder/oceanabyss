@@ -235,7 +235,7 @@ const WK = array<vec3f, 10>(vec3f(1., 2., 1.), vec3f(-2., 1., .9), vec3f(3., 1.,
 
 // ---------------------------------------------------------------- shared scene code
 const S_G = /*wgsl*/`
-struct G { vp: mat4x4f, sm: mat4x4f, cam: vec4f, right: vec4f, up: vec4f, fwd: vec4f, sun: vec4f, res: vec4f, mis: vec4f, sm2: mat4x4f, dv: vec4f };
+struct G { vp: mat4x4f, sm: mat4x4f, cam: vec4f, right: vec4f, up: vec4f, fwd: vec4f, sun: vec4f, res: vec4f, mis: vec4f, sm2: mat4x4f, dv: vec4f, cv: vec4f, lp: array<vec4f, 8> };
 const SIG = vec3f(.058, .0235, .0195);
 const KD = vec3f(.056, .0245, .0170);
 const WCOL = vec3f(.13, .52, .78);
@@ -282,7 +282,7 @@ const S_B = S_G + /*wgsl*/`
 // outside the shadow map: lit (z = -1 compares as nearer than anything)
 fn shUV(p: vec3f) -> vec3f { let s = g.sm * vec4f(p, 1.); let u = vec2f(s.x * .5 + .5, .5 - s.y * .5); return vec3f(u, select(s.z - .0007, -1., any(abs(u - .5) > vec2f(.497)))); }
 // in the garden (the voxel world in the middle) or out in the open ocean
-fn inG(p: vec3f) -> bool { return max(abs(p.x), abs(p.z)) < 191.; }
+fn inG(p: vec3f) -> bool { return max(abs(p.x), abs(p.z)) < 191. && p.y > -57.; }
 // the garden has its own fixed shadow map; out in the open ocean a second one follows the camera (main.js)
 fn shUV2(p: vec3f) -> vec3f { let s = g.sm2 * vec4f(p, 1.); let u = vec2f(s.x * .5 + .5, .5 - s.y * .5); return vec3f(u, select(s.z - .0005, -1., any(abs(u - .5) > vec2f(.497)))); }
 fn shTap(p: vec3f, o: vec2f) -> f32 {
@@ -322,6 +322,21 @@ fn caus2(p: vec3f, d: f32) -> f32 {
   let c = min(textureSample(tW, sR, q / 4.1).r * 5. * (.5 + textureSample(tW, sR, q.yx / 6.9 + .37).r * 2.7), 2.8);
   return mix(c, .85, max(ss(35., 100., d), ss(18., 72., -p.y)));
 }
+// caves. g.cv: x how dark it is where the camera is (0 open sea, 1 deep in a cave), y the eye is in air, z water level of
+// the chamber around, w 1 near a chamber. Daylight reaching p: fades with the depth of rock above it
+fn day(p: vec3f) -> f32 { if (g.cv.x <= 0.) { return 1.; } return exp(-max(hS(p.xz).x - p.y - 2., 0.) / 7.5); }
+// length of the line of sight that runs through water
+fn wet(p: vec3f, d: f32) -> f32 {
+  if (g.cv.w < .5) { return d; } let a = g.cam.y - g.cv.z; let b = p.y - g.cv.z;
+  if (a > 0.) { return select(0., d * b / (b - a), b < 0.); } return select(d, d * a / (a - b), b > 0.);
+}
+// the chamber's lamps (g.lp: position + reach, colour)
+fn lamps(p: vec3f, n: vec3f, v: vec3f, gl: f32) -> vec3f {
+  var c = vec3f(0.); if (g.cv.w < .5) { return c; }
+  for (var i = 0; i < 4; i++) { let l = g.lp[i * 2]; if (l.w <= 0.) { continue; } let q = l.xyz - p; let d2 = dot(q, q); let d = sqrt(d2); let w = q / max(d, .01);
+    let f = ss(l.w, 0., d) / (1. + d2 * .10); let u = select(1., exp(-d * .12), p.y < g.cv.z); c += g.lp[i * 2 + 1].rgb * f * u * (sat(dot(n, w) * .85 + .15) + pow(sat(dot(n, normalize(w + v))), 40.) * gl); }
+  return c + vec3f(.030, .066, .076) * (.65 + .35 * n.y); // glow-worm light
+}
 fn sunE(y: f32, z: f32) -> vec3f { return SUNC * exp(kd(z) * (min(y, 0.) / g.sun.y)) * (.5 + .5 * sat(-y / 30.)); }
 fn vol(p: vec3f) -> vec4f { return select(vec4f(1., 1., 0., 0.), textureSampleLevel(tV, sC, (p - vec3f(-192., -56., -192.)) / vec3f(384., 60., 384.), 0.), inG(p)); }
 fn amb(p: vec3f, n: vec3f, sky: f32, z: f32) -> vec3f {
@@ -334,7 +349,8 @@ fn side(p: vec3f, n: vec3f, open: f32, z: f32) -> vec3f { return mix(WCOL, PCOL,
 fn fog(c: vec3f, wp: vec3f, z: f32) -> vec3f {
   let v = wp - g.cam.xyz; let d = length(v); let rd = v / d;
   let tc = 1. - dot(rd, g.fwd.xyz); let tb = vec3f(.80, .86, .84) * g.mis.w * (exp(-tc * 30.) * .55 + exp(-tc * 7.) * .3) * atan(min(d, 30.) * .5) * .0042;
-  return c * exp(-sg(z) * d) * ss(500., 420., d) + fogIn(g.cam.xyz, rd, d, z, g.sun.xyz) * (.58 + .42 * vol(g.cam.xyz + rd * min(d, 150.)).g) + tb;
+  let w = wet(wp, d) * (1. - .45 * g.cv.x); let air = max(d - w, 0.);
+  return c * exp(-sg(z) * w - air * .006) * ss(500., 420., d) + fogIn(g.cam.xyz, rd, w, z, g.sun.xyz) * (.58 + .42 * vol(g.cam.xyz + rd * min(d, 150.)).g) * select(1., .35 * (1. - .985 * g.cv.x) + .65 * day(wp), g.cv.x > 0.) + tb * select(1. - .6 * g.cv.x, .12, g.cv.y > .5);
 }
 fn qrot(q: vec4f, v: vec3f) -> vec3f { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 // diver's torch (strength g.mis.w): a spot held just below and right of the eye along the view; the water absorbs
@@ -345,12 +361,14 @@ fn torch(p: vec3f, n: vec3f) -> vec3f {
   let v = p - (g.cam.xyz - g.up.xyz * .18 + g.right.xyz * .12); let d2 = dot(v, v); let d = sqrt(d2); let l = v / max(d, 1e-3);
   let cs = dot(l, g.fwd.xyz);
   let cone = ss(.80, .965, cs) + ss(.45, .88, cs) * .1;
-  return vec3f(1., .93, .82) * k * cone * sat(dot(n, -l) * .85 + .15) * exp(-sg(0.) * d * 1.8) / (1.5 + d2 * .28);
+  // in the caves the water is clear and the walls throw light back: the beam carries further and a soft glow fills around it
+  let cv = g.cv.x; let f = sat(dot(n, -l) * .85 + .15) * exp(-sg(0.) * wet(p, d) * (1.8 - 1.1 * cv));
+  return vec3f(1., .93, .82) * k * f * (cone / (1.5 + d2 * (.28 - .21 * cv)) * (1. + .5 * cv) + cv * .16 / (1. + d2 * .05));
 }
 `;
 
 // ---------------------------------------------------------------- solid meshes (terrain, rocks, set pieces, sponges, coral)
-const W_SOLID = S_B + /*wgsl*/`
+const W_SOLID = S_B + /*wgsl*/`/*ENT*/
 struct VI { @location(0) p: vec3f, @location(1) n: vec4f, @location(2) a: vec4f, @location(3) b: vec4f, @location(4) c: vec4f };
 struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n: vec3f, @location(2) op: vec3f, @location(3) on: vec3f,
   @location(4) @interpolate(flat) m: vec4f, @location(5) @interpolate(flat) q: vec4f, @location(6) ao: f32 };
@@ -435,6 +453,7 @@ fn hueOf(r: f32) -> vec3f { // cloth, leather and book bindings
     case 10 { let worn = ss(.44, .60, b2.a * .4 + g1.b * .35 + g3.a * .3); alb = mix(vec3f(.29, .185, .055) * (.8 + .4 * gr), vec3f(.075, .058, .042), worn) * (.85 + .3 * rn); }
     default { alb = hueOf(rn) * (.75 + .5 * g3.b); gloss = .08; }
   }
+  let inCv = f32(g.cv.x > .5); // no sea growth in the caves, only dust
   if (wood) {
     alb *= 1. - .5 * chk * near;
     // seams: grime and shadow in the last centimetre of a plank; iron nails that weep rust down the hull
@@ -443,9 +462,9 @@ fn hueOf(r: f32) -> vec3f { // cloth, leather and book bindings
   }
   // the sea's work: silt on everything facing up, crust and algae where light reaches, weed towards the keel
   let aoS = i.ao; let up = n0.y;
-  let silt = ss(.45, .95, up) * ss(.30, .62, b2.a * .5 + b1.b * .35 + g3.b * .2) * select(.8, .35, mt == 11 || mt == 7);
+  let silt = ss(.45, .95, up) * ss(.30, .62, b2.a * .5 + b1.b * .35 + g3.b * .2) * select(.8, .35, mt == 11 || mt == 7) * (1. - .6 * inCv);
   alb = mix(alb, vec3f(.155, .145, .118) * (.8 + .4 * b3.b), silt);
-  let ex = ss(.35, .8, aoS); let crust = ss(.56, .70, b1.a * .5 + b2.b * .3 + b3.a * .25) * ex * (1. - silt);
+  let ex = ss(.35, .8, aoS) * (1. - inCv); let crust = ss(.56, .70, b1.a * .5 + b2.b * .3 + b3.a * .25) * ex * (1. - silt);
   alb = mix(alb, mix(mix(vec3f(.23, .075, .065), vec3f(.30, .20, .12), ss(.4, .62, b2.a)), vec3f(.32, .30, .25), ss(.62, .72, b3.b)) * (.55 + .7 * b3.b), crust * select(.7, .4, mt == 5));
   alb = mix(alb, vec3f(.055, .080, .040) * (.6 + .8 * b3.b), ss(.44, .66, b1.b * .55 + b2.a * .45) * ex * (.35 + .4 * ss(-1., -5., P.y)) * (1. - silt));
   gloss *= 1. - .8 * max(silt, crust);
@@ -455,11 +474,26 @@ fn hueOf(r: f32) -> vec3f { // cloth, leather and book bindings
   let am = (amb(i.wp, N, v1.g, z) + side(i.wp, N, sat((v2.r - .5) * 2.7), z)) * ao;
   let dl = E * (sat(nl) + select(0., .45 * sat(-nl), mt == 4)) * (.10 + mix(vec3f(.7), ca, ss(.1, .45, dot(n0, L))) * 3.2);
   let tl = torch(i.wp, N) * (.55 + .45 * h);
-  var c = alb * (dl + am + tl) * (1. - .55 * metal);
+  let dk = day(i.wp); let lm = lamps(i.wp, N, V, gloss * 2.) * (.3 + .7 * aoS);
+  var c = alb * ((dl + am) * dk + tl + lm) * (1. - .55 * metal);
+  if (mt == 13) { c = select(mix(mix(vec3f(1., .30, .18), vec3f(1., .72, .2), ss(.0, .1, rn)), mix(vec3f(.3, 1., .45), vec3f(.3, .55, 1.), ss(.2, .3, rn)), ss(.1, .2, rn)) * .9, select(vec3f(.35, .6, .9) * (.25 + g.lp[5].z * .35), vec3f(1., .82, .55) * 6., rn > .8), rn > .5); }
   let hv = normalize(V + L); let sc = mix(vec3f(1.), alb * 2.2, metal);
-  c += sc * tl * pow(sat(dot(N, V)), mix(8., 60., gloss)) * gloss * 1.5 + sc * E * (.25 + ca) * pow(sat(dot(N, hv)), mix(10., 70., gloss)) * gloss * sat(nl) * 1.8;
-  let rf = reflect(-V, N); c += sc * (amb(i.wp, rf, v1.g, z) + side(i.wp, rf, 1., z)) * ao * (.05 + gloss * mix(.5, 1.6, metal)) * mix(.6 * pow(1. - sat(dot(N, V)), 2.5), .5, metal);
+  c += sc * tl * pow(sat(dot(N, V)), mix(8., 60., gloss)) * gloss * 1.5 + sc * E * dk * (.25 + ca) * pow(sat(dot(N, hv)), mix(10., 70., gloss)) * gloss * sat(nl) * 1.8;
+  let rf = reflect(-V, N); c += sc * (amb(i.wp, rf, v1.g, z) + side(i.wp, rf, 1., z)) * dk * ao * (.05 + gloss * mix(.5, 1.6, metal)) * mix(.6 * pow(1. - sat(dot(N, V)), 2.5), .5, metal);
   return fin(fog(c, i.wp, z));
+}
+// the air chambers' water: seen from above and below. a = centre + half size
+struct PO { @builtin(position) cp: vec4f, @location(0) wp: vec3f };
+@vertex fn vsPool(@builtin(vertex_index) i: u32, @location(0) a: vec4f) -> PO { var o: PO; let q = vec2f(f32(i & 1u), f32(i >> 1u)) * 2. - 1.; o.wp = vec3f(a.x + q.x * a.w, a.y, a.z + q.y * a.w); o.cp = g.vp * vec4f(o.wp, 1.); return o; }
+@fragment fn fsPool(i: PO) -> @location(0) vec4f {
+  let v = i.wp - g.cam.xyz; let d = length(v); let V = v / d; let up = g.cam.y > i.wp.y;
+  let s = (textureSample(tW, sR, i.wp.xz / 9.).ba + textureSample(tW, sR, i.wp.zx / 3.7 + .2).ba * .6) * .35;
+  let n = normalize(vec3f(-s.x, 1., -s.y)) * select(-1., 1., up); let c = sat(-dot(V, n)); let R = reflect(V, n);
+  let fr = select(ss(.68, .60, c), .03 + .97 * pow(1. - c, 5.), up);
+  var L = vec3f(.006, .014, .017); for (var k = 0; k < 4; k++) { let l = g.lp[k * 2]; if (l.w <= 0.) { continue; } let q = l.xyz - i.wp; let w = normalize(q); L += g.lp[k * 2 + 1].rgb * (pow(sat(dot(R, w)), 260.) * 5. + pow(sat(dot(R, w)), 18.) * .05) / (1. + dot(q, q) * .02); }
+  let tc = pow(sat(dot(R, -g.fwd.xyz)), 60.) * g.mis.w * .12 / (1. + d * d * .1);
+  let col = L * fr + (L * .2 + tc) + select(vec3f(.02, .05, .055), vec3f(.004, .012, .013), up) * (1. - fr) * .4;
+  return vec4f(min(ok3(col), vec3f(8.)), mix(.18, .9, fr));
 }
 struct TP { h: f32, c: f32, n: vec3f };
 fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
@@ -475,6 +509,7 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
 @fragment fn fs(i: VO, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
   let mat = i32(i.m.x + .5); let sd = i.m.y; let fl_ = select(-1., 1., ff);
   let on = normalize(i.on) * fl_; let n0 = normalize(i.n) * fl_;
+  if (sd < -.5 && g.cv.x > 0.) { for (var k = 0; k < NENT; k++) { let e = ENT[k]; if (distance(i.wp.xz, e.xy) < e.z) { discard; } } } // the seabed grid opens at the sinkholes
   let dist = length(i.wp - g.cam.xyz);
   let ts = select(1., i.m.z, mat >= 2);
   let A = tri(i.op, on, .1 * ts); let B = tri(i.op, on, .43 * ts); let C = tri(i.op, on, 1.9 * ts); let F = tri(i.op, on, 6.7 * ts); let fk = ss(10., 1.5, dist) * f32(mat <= 1);
@@ -554,6 +589,15 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
     if (hue > .75) { alb = vec3f(.44, .18, .42); }
     alb *= (.45 + .75 * B.h) * (.7 + .3 * C.h);
     vao = i.ao * i.ao; gloss = .2; bump = 1.4; flu = .55;
+  } else if (mat == 11) {
+    // cave: water-worn limestone, bedded, stained by iron and manganese, silt on the ledges
+    let st = i.op.y * .8 + A.h * 2.2 + big * 3.; let bed = hs(floor(st)); let sf = fract(st);
+    alb = mix(vec3f(.17, .15, .125), vec3f(.36, .32, .26), sat(A.c * .9 + B.h * .6 - .35)) * mix(.8, 1.12, bed) * (1. - .4 * ss(.14, .0, sf) * (1. - abs(on.y)));
+    alb = mix(alb, vec3f(.055, .048, .045), ss(.52, .70, big2 * .6 + B.c * .45) * .75); alb = mix(alb, vec3f(.26, .13, .06), ss(.58, .74, big * .5 + A.c * .3 + sk.a * .3) * .6);
+    alb *= .55 + .7 * hgt; let sl = ss(.55, .92, n0.y) * ss(.3, .6, B.c * .5 + C.h * .5); alb = mix(alb, vec3f(.20, .17, .13) * (.8 + .4 * C.h), sl * .8);
+    vao = i.ao * (.5 + .5 * i.ao); gloss = mix(.34, .08, sl); bump = 1.25; sgro = -ss(.16, .0, sf) * (1. - abs(on.y));
+  } else if (mat == 12) {
+    alb = mix(vec3f(.55, .60, .62), vec3f(.36, .30, .50), fract(sd * 3.7)) * (.6 + .5 * B.h); emi = vec3f(0.); vao = .4 + .6 * i.ao; gloss = 2.2; bump = .15;
   } else if (mat == 10) {
     alb = mix(vec3f(.62, .40, .12), vec3f(.80, .58, .22), C.h) * (.55 + .5 * B.h);
     alb = mix(alb, vec3f(.10, .16, .13), ss(.62, .8, B.c * .6 + C.c * .5) * .8);
@@ -616,11 +660,12 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
   let am = (amb(i.wp, N, v1.g, z) + side(i.wp, N, sat((v2.r - .5) * 2.7), z)) * ao;
   let dl = E * ndl * (.10 + mix(vec3f(.7), ca, ss(.1, .45, dot(n0, L))) * 3.2);
   let tl = torch(i.wp, N);
-  var c = alb * (dl + am + tl) + emi + alb * flu * dot(dl + am, vec3f(.1, .5, .5));
+  let dk = day(i.wp); let lm = lamps(i.wp, N, V, gloss * 1.5) * (.25 + .75 * vao);
+  var c = alb * ((dl + am) * dk + tl + lm) + emi + alb * flu * dot(dl + am, vec3f(.1, .5, .5)) * dk;
   let H = normalize(V + L);
   c += tl * pow(sat(dot(N, V)), mix(8., 60., gloss)) * gloss * 1.5;
-  c += E * (.25 + ca) * pow(sat(dot(N, H)), mix(10., 70., gloss)) * gloss * ndl * 1.8;
-  c += (amb(i.wp, reflect(-V, N), v1.g, z) + side(i.wp, reflect(-V, N), sat((v2.r - .5) * 2.7), z)) * ao * (.08 + gloss) * .6 * pow(1. - sat(dot(N, V)), 2.5);
+  c += E * dk * (.25 + ca) * pow(sat(dot(N, H)), mix(10., 70., gloss)) * gloss * ndl * 1.8;
+  c += (amb(i.wp, reflect(-V, N), v1.g, z) + side(i.wp, reflect(-V, N), sat((v2.r - .5) * 2.7), z)) * dk * ao * (.08 + gloss) * .6 * pow(1. - sat(dot(N, V)), 2.5);
   return fin(fog(c, i.wp, z));
 }
 `;
@@ -1019,6 +1064,22 @@ fn quad(i: u32) -> vec2f { return vec2f(f32(i & 1u), f32(i >> 1u)) * 2. - 1.; }
   let c = vec3f(.40, .37, .30) * (sunE(i.wp.y, z) * i.pr.z * .55 + amb(i.wp, u, 1., z) * .8 + torch(i.wp, normalize(g.cam.xyz - i.wp)) * .7);
   return vec4f(ok3(fog(c, i.wp, z)) * al, al);
 }
+// glow-worms: a point of light and its thread (a = position + size, b = seed, thread length)
+@vertex fn vsWorm(@builtin(vertex_index) vi: u32, @location(0) a: vec4f, @location(1) b: vec4f) -> VO {
+  var o: VO; let q = quad(vi); let d = distance(a.xyz, g.cam.xyz); if (d > 70.) { o.cp = vec4f(0., 0., 2., 1.); return o; }
+  let r = max(a.w * 3., d * .004); let w = a.xyz + g.right.xyz * (q.x * r) + vec3f(0., q.y * (r + b.y * .5) - b.y * .5, 0.);
+  o.cp = g.vp * vec4f(w, 1.); o.uv = vec2f(q.x, (q.y * (r + b.y * .5) - b.y * .5) / r); o.wp = a.xyz; o.pr = vec4f(.55 + .45 * sin(g.cam.w * (.3 + b.x) + b.x * 60.), b.y / r, d, a.w * 3. / r); return o;
+}
+@fragment fn fsWorm(i: VO) -> @location(0) vec4f {
+  let r = dot(i.uv, i.uv); let th = ss(.10, .0, abs(i.uv.x)) * step(i.uv.y, 0.) * ss(-i.pr.y, 0., i.uv.y) * .10 * ss(14., 3., i.pr.z);
+  return vec4f(vec3f(.10, .85, .80) * ((exp(-r * 14.) * 2.6 + exp(-r * 3.) * .22) * i.pr.x * i.pr.w * i.pr.w + th) * exp(-wet(i.wp, i.pr.z) * .05) * ss(1., .75, max(abs(i.uv.x), i.uv.y)), 0.);
+}
+// the mirror chamber's ray: a = start + half width, b = end + strength
+@vertex fn vsBeam(@builtin(vertex_index) vi: u32, @location(0) a: vec4f, @location(1) b: vec4f) -> VO {
+  var o: VO; let q = quad(vi); if (b.w <= 0.) { o.cp = vec4f(0., 0., 2., 1.); return o; } let p = mix(a.xyz, b.xyz, q.y * .5 + .5); let s = normalize(cross(b.xyz - a.xyz, p - g.cam.xyz));
+  let w = p + s * (q.x * a.w * 3.); o.cp = g.vp * vec4f(w, 1.); o.uv = q; o.wp = w; o.pr = vec4f(b.w, 0., 0., 0.); return o;
+}
+@fragment fn fsBeam(i: VO) -> @location(0) vec4f { let n = textureSample(tD, sR, i.wp.xz * .3 + g.cam.w * .02).b; return vec4f(vec3f(.75, .9, 1.) * (exp(-i.uv.x * i.uv.x * 30.) * 1.6 + exp(-i.uv.x * i.uv.x * 5.) * .22) * (.6 + .8 * n) * i.pr.x, 0.); }
 // marks a relic in view: a soft slow glint
 @vertex fn vsMark(@builtin(vertex_index) vi: u32, @location(0) a: vec4f, @location(1) b: vec4f) -> VO {
   var o: VO; let q = quad(vi); let d = distance(a.xyz, g.cam.xyz);
@@ -1042,7 +1103,7 @@ fn quad(i: u32) -> vec2f { return vec2f(f32(i & 1u), f32(i >> 1u)) * 2. - 1.; }
   let sz = (.012 + .045 * a.w * a.w * a.w);
   let w = p + (g.right.xyz * q.x + g.up.xyz * q.y) * max(sz, d * .0011);
   o.cp = g.vp * vec4f(w, 1.); o.uv = q; o.wp = p;
-  let fade = ss(B * .5, B * .32, d) * ss(.6, 2.5, d) * min(1., sz / (d * .0011)) * ss(-.3, -1.5, p.y);
+  let fade = ss(B * .5, B * .32, d) * ss(.6, 2.5, d) * min(1., sz / (d * .0011)) * ss(-.3, -1.5, p.y) * (1. - g.cv.y);
   let tw = .6 + .4 * sin(t * (1. + a.w * 2.) + a.x * 100.);
   o.pr = vec4f(fade * tw, shadow1(p), a.w, d);
   return o;
@@ -1125,7 +1186,7 @@ const W_RAYS = S_G + W_FS + /*wgsl*/`
   let mu = max(dot(rd, sx), 0.);
   let ph = mix(.2 + 2.0 * mu * mu * mu, .8, g.sun.w);
   let wc = mix(WCOL + vec3f(.04, .07, .05), PCOL + vec3f(.05, .07, .05), g.sun.w);
-  return vec4f(min(acc * dt * sgz * wc * SUNC * ph * g.mis.y * (1. - .55 * g.sun.w), vec3f(20.)), zl);
+  return vec4f((1. - g.cv.x) * min(acc * dt * sgz * wc * SUNC * ph * g.mis.y * (1. - .55 * g.sun.w), vec3f(20.)), zl);
 }
 `;
 // depth-aware 3x3 blur of the half-res shafts (hides the sampling dither)
@@ -1249,7 +1310,7 @@ fn sat3(x: vec3f) -> vec3f { return clamp(x, vec3f(0.), vec3f(1.)); }
   let l = mix(l0, l0 * l0 * (3. - 2. * l0), .55);
   c *= l / max(l0, 1e-4);
   c = mix(c, vec3f(l), ss(.55, 1., l) * .1);
-  c = mix(vec3f(l), c, .93) + vec3f(.008, .002, 0.);
+  c = mix(vec3f(l), c, .93) + vec3f(.0025, .002, .0025);
   c = pow(max(c, vec3f(0.)), vec3f(1. / 2.2));
   return vec4f(c, 1.);
 }

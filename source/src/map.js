@@ -38,8 +38,8 @@ function relief(x0, z0, w, n, px) {
   const bx = b.getContext('2d'); bx.imageSmoothingQuality = 'high'; bx.drawImage(c, 0, 0, px, px);
   return b;
 }
-const ICON = { wreck: '#e8b04a', ruin: '#d8c9a0', nature: '#5fd0a8', deep: '#7aa8ff' };
-const kindOf = (name) => /Galleon|wreck|Submarine|Anchor/.test(name) ? 'wreck' : /ruins|fluke|arch|pillar|Tunnel/i.test(name) ? 'ruin' : /Deep|vents/i.test(name) ? 'deep' : 'nature';
+const ICON = { wreck: '#e8b04a', ruin: '#d8c9a0', nature: '#5fd0a8', deep: '#7aa8ff', cave: '#c9a6ff' };
+const kindOf = (name) => /Galleon|wreck|Submarine|Anchor/.test(name) ? 'wreck' : /ruins|fluke|arch|pillar|Tunnel/i.test(name) ? 'ruin' : /Deep|vents/i.test(name) ? 'deep' : /chamber$/.test(name) ? 'cave' : /Sinkhole|hole|mouth|Chimney|Well|Rift|Gullet|Drop|Shaft/.test(name) ? 'cave' : 'nature';
 function icon(c, kind, x, y, s) {
   c.save(); c.translate(x, y);
   c.shadowColor = '#000a'; c.shadowBlur = 6 * s;
@@ -49,6 +49,7 @@ function icon(c, kind, x, y, s) {
   if (kind === 'wreck') { c.moveTo(-5 * s, 1 * s); c.lineTo(5 * s, 1 * s); c.lineTo(3 * s, 4 * s); c.lineTo(-3 * s, 4 * s); c.closePath(); c.fillRect(-0.7 * s, -5 * s, 1.4 * s, 6 * s); }
   else if (kind === 'ruin') { c.fillRect(-4.5 * s, -4 * s, 2 * s, 7 * s); c.fillRect(2.5 * s, -4 * s, 2 * s, 7 * s); c.fillRect(-5 * s, -5 * s, 10 * s, 1.5 * s); }
   else if (kind === 'deep') { c.arc(0, 0, 3.5 * s, 0, TAU); }
+  else if (kind === 'cave') { c.arc(0, 1.5 * s, 4 * s, PI, TAU); c.lineTo(4 * s, 4.5 * s); c.lineTo(-4 * s, 4.5 * s); }
   else { c.moveTo(0, -5 * s); c.quadraticCurveTo(4 * s, 0, 0, 5 * s); c.quadraticCurveTo(-4 * s, 0, 0, -5 * s); }
   c.fill(); c.restore();
 }
@@ -75,6 +76,8 @@ function mapDraw() {
   c.strokeStyle = '#cfefff22'; c.lineWidth = 1 * s; c.fillStyle = '#cfefff88'; c.font = `600 ${11 * s}px system-ui, sans-serif`; c.textAlign = 'left';
   for (let g = Math.ceil(x0 / gs) * gs; g < x0 + w; g += gs) { const p = P(g); c.beginPath(); c.moveTo(p, 0); c.lineTo(p, N); c.stroke(); c.fillText(`${g >= 0 ? 'E' : 'W'} ${abs(g) >= 1000 ? abs(g / 1000) + ' km' : abs(g) + ' m'}`, p + 4 * s, N - 8 * s); }
   for (let g = Math.ceil(z0 / gs) * gs; g < z0 + w; g += gs) { const p = Pz(g); c.beginPath(); c.moveTo(0, p); c.lineTo(N, p); c.stroke(); c.fillText(`${g <= 0 ? 'N' : 'S'} ${abs(g) >= 1000 ? abs(g / 1000) + ' km' : abs(g) + ' m'}`, 6 * s, p - 4 * s); }
+  // the caves: passages as a faint dotted web, sinkholes as rings
+  c.strokeStyle = '#c9a6ff'; c.globalAlpha = 0.6; c.lineWidth = 1.6 * s; c.setLineDash([2 * s, 4 * s]); for (const E of CAVE.edges) { c.beginPath(); E.forEach((p, k) => { const x = P(p[0]), y = Pz(p[2]); k ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke(); } c.setLineDash([]); c.globalAlpha = 1;
   // your trail
   if (trN > 1) {
     c.strokeStyle = '#ffffffaa'; c.lineWidth = 2 * s; c.setLineDash([3 * s, 5 * s]); c.beginPath();
@@ -82,7 +85,7 @@ function mapDraw() {
     c.lineTo(P(cx), Pz(cz)); c.stroke(); c.setLineDash([]);
   }
   // places, labels only where they fit
-  const rects = [];
+  const rects = [[N - 112 * s, 0, 112 * s, 112 * s], [0, N - 64 * s, 230 * s, 64 * s]]; // the compass and the scale bar
   const hit = (a) => a[0] < 4 || a[1] < 4 || a[0] + a[2] > N - 4 || a[1] + a[3] > N - 4 || rects.some((r) => a[0] < r[0] + r[2] && r[0] < a[0] + a[2] && a[1] < r[1] + r[3] && r[1] < a[1] + a[3]);
   for (const p of PLACES) { const x = P(p[1]), y = Pz(p[2]); rects.push([x - 12 * s, y - 13 * s, 24 * s, 26 * s]); }
   c.font = `600 ${13 * s}px system-ui, sans-serif`;
