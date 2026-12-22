@@ -235,7 +235,7 @@ const WK = array<vec3f, 10>(vec3f(1., 2., 1.), vec3f(-2., 1., .9), vec3f(3., 1.,
 
 // ---------------------------------------------------------------- shared scene code
 const S_G = /*wgsl*/`
-struct G { vp: mat4x4f, sm: mat4x4f, cam: vec4f, right: vec4f, up: vec4f, fwd: vec4f, sun: vec4f, res: vec4f, mis: vec4f, sm2: mat4x4f };
+struct G { vp: mat4x4f, sm: mat4x4f, cam: vec4f, right: vec4f, up: vec4f, fwd: vec4f, sun: vec4f, res: vec4f, mis: vec4f, sm2: mat4x4f, dv: vec4f };
 const SIG = vec3f(.058, .0235, .0195);
 const KD = vec3f(.056, .0245, .0170);
 const WCOL = vec3f(.13, .52, .78);
@@ -288,6 +288,17 @@ fn shUV2(p: vec3f) -> vec3f { let s = g.sm2 * vec4f(p, 1.); let u = vec2f(s.x * 
 fn shTap(p: vec3f, o: vec2f) -> f32 {
   if (inG(p)) { let s = shUV(p); return select(textureSampleCompareLevel(tSh, sS, s.xy + o / ${SHADOW}., s.z), 1., s.z < 0.); }
   let s = shUV2(p); return select(textureSampleCompareLevel(tSh2, sS, s.xy + o / 2048., s.z), 1., s.z < 0.);
+}
+fn hT(c: vec2i) -> vec2f { return textureLoad(tHm, clamp(c, vec2i(0), vec2i(${WN - 1})), 0).xy; }
+fn hS(p: vec2f) -> vec2f {
+  let u = (p - ${W0}.) / ${WC}. - .5; let i = vec2i(floor(u)); let f = u - floor(u);
+  return mix(mix(hT(i), hT(i + vec2i(1, 0)), f.x), mix(hT(i + vec2i(0, 1)), hT(i + vec2i(1, 1)), f.x), f.y);
+}
+// height of a moving animal: its own depth, but never closer than clear metres to the open-ocean seabed or the surface
+fn swimY(p: vec3f, clear: f32) -> f32 {
+  if (inG(p)) { return p.y; }
+  let h = max(hS(p.xz).x, max(max(hS(p.xz + vec2f(7., 0.)).x, hS(p.xz - vec2f(7., 0.)).x), max(hS(p.xz + vec2f(0., 7.)).x, hS(p.xz - vec2f(0., 7.)).x)) - 1.) + clear;
+  let k = max(6. - abs(p.y - h), 0.) / 6.; return min(max(p.y, h) + k * k * 1.5, -1.6);
 }
 fn shadow1(p: vec3f) -> f32 { return shTap(p, vec2f(0.)); }
 fn shadow4(p: vec3f) -> f32 { let e = 1.8; return (shTap(p, vec2f(-e, -e)) + shTap(p, vec2f(e, -e)) + shTap(p, vec2f(-e, e)) + shTap(p, vec2f(e, e))) * .25; }
@@ -354,11 +365,6 @@ struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
   return o;
 }
 // open-ocean seabed: grid patches over the heightmap (outer.js). Instance a: origin x, z, cell, level; b: grid centre
-fn hT(c: vec2i) -> vec2f { return textureLoad(tHm, clamp(c, vec2i(0), vec2i(${WN - 1})), 0).xy; }
-fn hS(p: vec2f) -> vec2f {
-  let u = (p - ${W0}.) / ${WC}. - .5; let i = vec2i(floor(u)); let f = u - floor(u);
-  return mix(mix(hT(i), hT(i + vec2i(1, 0)), f.x), mix(hT(i + vec2i(0, 1)), hT(i + vec2i(1, 1)), f.x), f.y);
-}
 @vertex fn vsClip(@location(0) gv: vec2u, @location(1) a: vec4f, @location(2) b: vec4f) -> VO {
   var o: VO;
   let x = a.x + f32(gv.x) * a.z; let z = a.y + f32(gv.y) * a.z;
@@ -476,6 +482,10 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
     if (hue > .75) { alb = vec3f(.44, .18, .42); }
     alb *= (.45 + .75 * B.h) * (.7 + .3 * C.h);
     vao = i.ao * i.ao; gloss = .2; bump = 1.4; flu = .55;
+  } else if (mat == 10) {
+    alb = mix(vec3f(.62, .40, .12), vec3f(.80, .58, .22), C.h) * (.55 + .5 * B.h);
+    alb = mix(alb, vec3f(.10, .16, .13), ss(.62, .8, B.c * .6 + C.c * .5) * .8);
+    emi = alb * .05; gloss = 1.; bump = .35; vao = .6 + .4 * i.ao;
   } else if (mat >= 6 && mat <= 9) {
     // open-ocean set pieces: 6 stone ruins, 7 corroded metal wrecks, 8 whale bones, 9 vent chimneys
     let aoS = abs(i.ao);
@@ -592,6 +602,11 @@ fn pal(h: f32) -> vec3f {
   p += N2 * ruf;
   let sw = sway(i.a.xz, hA + (p.y - i.a.y), t);
   p.x += sw.x; p.z += sw.y;
+  if (!shp_) {
+    let q = p.xz - g.dv.xz; let ql = length(q); let rr = 1.5 + .7 * g.dv.w;
+    let push = ss(rr, .1, ql) * ss(2.6, .4, abs(p.y - g.dv.y)) * ss(0., .7, hA + (p.y - i.a.y));
+    p.x += q.x / max(ql, .05) * push * rr * .75; p.z += q.y / max(ql, .05) * push * rr * .75; p.y -= push * .15;
+  }
   o.cp = g.vp * vec4f(p, 1.); o.wp = p; o.n = normalize(N2 + S * u * .55 - T0 * cos(v * 10. + s2 * 30. + t * .6) * u * .7 * nearK); o.uv = vec2f(u, v);
   o.col = col; o.pr = pr; o.sd = vec2f(s1, s2); o.spc = spc;
   return o;
@@ -659,13 +674,19 @@ struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
   let R = i.a.w; let t = g.cam.w;
   let ta = t * i.b.y + i.b.w * 6.3 + (h.x - .5) * (26. / R);
   let ph = i.b.w * 17.;
-  let P = i.a.xyz + vec3f(R * cos(ta), 2.2 * sin(3. * ta + ph), R * .6 * sin(ta));
-  let T = normalize(vec3f(-R * sin(ta), 6.6 * cos(3. * ta + ph), R * .6 * cos(ta))) * sign(i.b.y);
+  var P = i.a.xyz + vec3f(R * cos(ta), 2.2 * sin(3. * ta + ph), R * .6 * sin(ta));
+  if (distance(P.xz, g.cam.xz) > 160.) { o.cp = vec4f(0., 0., 2., 1.); return o; }
+  P.y = swimY(P, 3.);
+  var T = normalize(vec3f(-R * sin(ta), 6.6 * cos(3. * ta + ph), R * .6 * cos(ta))) * sign(i.b.y);
+  // startled by the diver: each fish veers off radially and the school closes again behind
+  let fl0 = P + T * ((h.x - .5) * 2.) - g.dv.xyz; let fd = length(fl0);
+  let fk = ss(7. + 5. * g.dv.w, 1., fd); let fa = fl0 / max(fd, .1);
+  T = normalize(T + fa * fk * 1.6);
   let S = normalize(cross(vec3f(0., 1., 0.), T)); let Up = cross(T, S);
   let off = S * ((h.y - .5) * 5. + sin(t * .6 + s * 40.) * .5) + Up * ((h.z - .5) * 3.2 + cos(t * .5 + s * 31.) * .4);
   var l = i.p * i.b.z * (.75 + .5 * h.z);
   l.z += sin(t * 9. + s * 50. + l.x * 5.) * .22 * (.25 * i.b.z - l.x);
-  let w = P + off + T * l.x + Up * l.y + S * l.z;
+  let w = P + off + fa * (fk * (3. + 2. * h.y)) + T * l.x + Up * l.y + S * l.z;
   o.cp = g.vp * vec4f(w, 1.); o.wp = w; o.n = T * i.n.x + Up * i.n.y + S * i.n.z; o.op = i.p; o.sd = s;
   o.lt = shadow1(w);
   return o;
@@ -684,7 +705,9 @@ struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
   var o: VO;
   let t = g.cam.w; let R = i.a.w; let sz = i.b.z;
   let ta = t * i.b.y + i.b.x;
-  let P = i.a.xyz + vec3f(R * cos(ta), 2.5 * sin(2. * ta + i.b.w), R * .75 * sin(ta));
+  var P = i.a.xyz + vec3f(R * cos(ta), 2.5 * sin(2. * ta + i.b.w), R * .75 * sin(ta));
+  if (distance(P.xz, g.cam.xz) > 230.) { o.cp = vec4f(0., 0., 2., 1.); return o; }
+  P.y = swimY(P, 2.5);
   let T = normalize(vec3f(-R * sin(ta), 5. * cos(2. * ta + i.b.w) * 1., R * .75 * cos(ta))) * sign(i.b.y);
   var S = normalize(cross(vec3f(0., 1., 0.), T)); var Up = cross(T, S);
   let bank = -.28 * sign(i.b.y);
@@ -734,9 +757,13 @@ struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
   let t = g.cam.w; let R = i.a.w; let s = i.b.x; let k = i.b.w; let len = i.b.z;
   let ta = t * i.b.y + s * 6.283;
   let bf = select(2., 7., k > .5 && k < 1.5); let ba = select(1.5, 2.2, k > .5 && k < 1.5);
-  let P = i.a.xyz + vec3f(R * cos(ta), ba * sin(bf * ta + s * 9.), R * .8 * sin(ta));
-  if (distance(P, g.cam.xyz) > 230.) { o.cp = vec4f(0., 0., 2., 1.); return o; }
-  let T = normalize(vec3f(-R * sin(ta), ba * bf * cos(bf * ta + s * 9.), R * .8 * cos(ta)) * sign(i.b.y));
+  var P = i.a.xyz + vec3f(R * cos(ta), ba * sin(bf * ta + s * 9.), R * .8 * sin(ta));
+  if (distance(P.xz, g.cam.xz) > 230.) { o.cp = vec4f(0., 0., 2., 1.); return o; }
+  let clr = select(1.6 + len * .4, 1., k > 2.5);
+  let e = 1.5 / R * sign(i.b.y); let tb = ta + e;
+  var P2 = i.a.xyz + vec3f(R * cos(tb), ba * sin(bf * tb + s * 9.), R * .8 * sin(tb));
+  P.y = swimY(P, clr); P2.y = swimY(P2, clr);
+  let T = normalize(P2 - P);
   let S = normalize(cross(vec3f(0., 1., 0.), T)); let Up = cross(T, S);
   let u = i.n.w; let au = abs(u);
   var l = i.p;
@@ -857,6 +884,48 @@ fn quad(i: u32) -> vec2f { return vec2f(f32(i & 1u), f32(i >> 1u)) * 2. - 1.; }
   al *= mix(.35, 1., T);
   return vec4f(min(max(c * al, vec3f(0.)), vec3f(20.)), al);
 }
+@vertex fn vsPB(@builtin(vertex_index) vi: u32, @location(0) a: vec4f, @location(1) b: vec4f) -> VO {
+  var o: VO; let q = quad(vi); let t = g.cam.w - a.w;
+  if (t < 0. || t > 9.) { o.cp = vec4f(0., 0., 2., 1.); return o; }
+  let sd = fract(a.w * 91.7 + b.w * 713.);
+  let slow = (1. - exp(-t * 2.5)) / 2.5; let rise = .9 + 5. * b.w;
+  var p = a.xyz + b.xyz * slow + vec3f(0., rise * (t - slow), 0.);
+  p.x += sin(t * 5. + sd * 40.) * .05 * min(t, 1.); p.z += cos(t * 4.3 + sd * 70.) * .05 * min(t, 1.);
+  let sz = b.w * (.6 + .12 * t) * ss(0., .12, t) * ss(9., 8., t) * ss(0., -.6, p.y);
+  let w = p + (g.right.xyz * q.x + g.up.xyz * q.y) * sz;
+  o.cp = g.vp * vec4f(w, 1.); o.uv = q; o.wp = p; o.pr = vec4f(sd, sz * .6, shadow1(p), 0.);
+  return o;
+}
+@vertex fn vsSilt(@builtin(vertex_index) vi: u32, @location(0) a: vec4f, @location(1) b: vec4f) -> VO {
+  var o: VO; let q = quad(vi); let t = g.cam.w - a.w;
+  if (t < 0. || t > 5.) { o.cp = vec4f(0., 0., 2., 1.); return o; }
+  let k = (1. - exp(-t * 1.6)) / 1.6; let p = a.xyz + b.xyz * k - vec3f(0., .03 * t, 0.);
+  let sz = b.w * (.35 + 1.5 * (1. - exp(-t * .9)));
+  let w = p + (g.right.xyz * q.x + g.up.xyz * q.y) * sz;
+  o.cp = g.vp * vec4f(w, 1.); o.uv = q; o.wp = p;
+  o.pr = vec4f(fract(a.w * 37.3), ss(5., 1., t) * ss(0., .15, t) * ss(.4, 1.6, distance(p, g.cam.xyz)), shadow1(p + vec3f(0., .4, 0.)), 0.);
+  return o;
+}
+@fragment fn fsSilt(i: VO) -> @location(0) vec4f {
+  let n = textureSample(tD, sR, i.uv * .16 + i.pr.x * 7.).a; let r = length(i.uv);
+  let al = ss(1., .15, r + (n - .5) * .7) * i.pr.y * .34; let z = zone(i.wp); let u = vec3f(0., 1., 0.);
+  let c = vec3f(.40, .37, .30) * (sunE(i.wp.y, z) * i.pr.z * .55 + amb(i.wp, u, 1., z) * .8 + torch(i.wp, normalize(g.cam.xyz - i.wp)) * .7);
+  return vec4f(ok3(fog(c, i.wp, z)) * al, al);
+}
+// marks a relic in view: a soft slow glint
+@vertex fn vsMark(@builtin(vertex_index) vi: u32, @location(0) a: vec4f, @location(1) b: vec4f) -> VO {
+  var o: VO; let q = quad(vi); let d = distance(a.xyz, g.cam.xyz);
+  if (a.w <= 0. || d > 45.) { o.cp = vec4f(0., 0., 2., 1.); return o; }
+  let sz = .16 + d * .012; let w = a.xyz + (g.right.xyz * q.x + g.up.xyz * q.y) * sz;
+  o.cp = g.vp * vec4f(w, 1.); o.uv = q; o.wp = a.xyz;
+  o.pr = vec4f(pow(.5 + .5 * sin(g.cam.w * 2.1 + b.x * 6.28), 3.) * .8 + .2, exp(-d * .035) * ss(.5, 2., d), 0., d);
+  return o;
+}
+@fragment fn fsMark(i: VO) -> @location(0) vec4f {
+  let r = length(i.uv); let x = abs(i.uv);
+  let m = exp(-r * r * 9.) * .6 + ss(.05, 0., x.x) * ss(.9, 0., x.y) + ss(.05, 0., x.y) * ss(.7, 0., x.x);
+  return vec4f(vec3f(1., .74, .32) * (m * i.pr.x * i.pr.y * ss(1., .7, r)), 0.);
+}
 @vertex fn vsSnow(@builtin(vertex_index) vi: u32, @location(0) a: vec4f) -> VO {
   var o: VO; let q = quad(vi); let t = g.cam.w;
   let B = 44.;
@@ -916,6 +985,7 @@ const W_RAYS = S_G + W_FS + /*wgsl*/`
 @group(0) @binding(5) var tDp: texture_depth${AA > 1 ? '_multisampled' : ''}_2d;
 @group(0) @binding(6) var tV: texture_3d<f32>;
 @group(0) @binding(7) var sC: sampler;
+@group(0) @binding(8) var tSh2: texture_depth_2d;
 @fragment fn fs(@builtin(position) fc: vec4f) -> @location(0) vec4f {
   let dp = textureLoad(tDp, vec2i(fc.xy) * 2, 0);
   let uv = fc.xy * 2. * g.res.zw;
@@ -932,9 +1002,13 @@ const W_RAYS = S_G + W_FS + /*wgsl*/`
   for (var n = 0; n < ${RAYN}; n++) {
     let t = (f32(n) + j) * dt;
     let p = ro + rd * t;
-    let s = g.sm * vec4f(p, 1.);
+    let ing = max(abs(p.x), abs(p.z)) < 191.;
+    let s1 = g.sm * vec4f(p, 1.); let s2 = g.sm2 * vec4f(p, 1.); let s = select(s2, s1, ing);
     let su = vec2f(s.x * .5 + .5, .5 - s.y * .5);
-    let vis = select(textureSampleCompareLevel(tSh, sS, su, s.z - .0006), 1., any(abs(su - .5) > vec2f(.497)));
+    var vis = 1.;
+    if (all(abs(su - .5) < vec2f(.497))) {
+      if (ing) { vis = textureSampleCompareLevel(tSh, sS, su, s.z - .0006); } else { vis = textureSampleCompareLevel(tSh2, sS, su, s.z - .0006); }
+    }
     let q = p.xz - sx.xz * (p.y / sx.y);
     let pat = ss(.3, .7, textureSampleLevel(tW, sR, q / 27., 2.5).r) * ss(.15, .6, textureSampleLevel(tW, sR, q.yx / 11. + .3, 2.).r);
     let o = select(1., textureSampleLevel(tV, sC, (p - vec3f(-192., -56., -192.)) / vec3f(384., 60., 384.), 0.).r, max(abs(p.x), abs(p.z)) < 191.);
@@ -964,6 +1038,71 @@ const W_RBLUR = W_FS + /*wgsl*/`
 `;
 
 // ---------------------------------------------------------------- final composite
+// half-res ambient occlusion from the depth buffer: r = visibility, g = linear depth (then a 4x4 depth-aware blur)
+const W_AO = S_G + W_FS + /*wgsl*/`
+@group(0) @binding(0) var<uniform> g: G;
+@group(0) @binding(1) var tDp: texture_depth${AA > 1 ? '_multisampled' : ''}_2d;
+fn lz(p: vec2i) -> f32 { return min(g.fwd.w / max(textureLoad(tDp, clamp(p, vec2i(0), vec2i(g.res.xy) - 1), 0), 1e-6), 6e4); }
+fn vp(p: vec2i) -> vec3f { let z = lz(p); let n = (vec2f(p) + .5) * g.res.zw * 2. - 1.; return vec3f(n.x * g.right.w, -n.y * g.up.w, 1.) * z; }
+@fragment fn fs(@builtin(position) fc: vec4f) -> @location(0) vec4f {
+  let px = vec2i(fc.xy) * 2; let P = vp(px);
+  if (P.z > 90.) { return vec4f(1., P.z, 0., 0.); }
+  let l = vp(px - vec2i(2, 0)); let r = vp(px + vec2i(2, 0)); let u = vp(px - vec2i(0, 2)); let d = vp(px + vec2i(0, 2));
+  let dx = select(r - P, P - l, abs(l.z - P.z) < abs(r.z - P.z)); let dy = select(d - P, P - u, abs(u.z - P.z) < abs(d.z - P.z));
+  var N = normalize(cross(dy, dx)); if (dot(N, P) > 0.) { N = -N; }
+  let rad = clamp(.35 + P.z * .05, .4, 2.2);
+  let rp = min(rad / (P.z * g.up.w) * g.res.y * .5, g.res.y * .12);
+  let ph = ign(fc.xy) * TAU; var o = 0.;
+  for (var i = 0; i < 10; i++) {
+    let f = (f32(i) + .5) / 10.; let a = ph + f32(i) * 2.39996;
+    let v = vp(px + vec2i(vec2f(cos(a), sin(a)) * rp * sqrt(f) )) - P;
+    let q = dot(v, v); o += max(dot(v, N) - .012 * P.z * .12 - .02, 0.) / (q + .02) * ss(rad * rad * 1.6, rad * rad * .3, q);
+  }
+  return vec4f(sat(1. - o * rad * .17), P.z, 0., 0.);
+}
+`;
+const W_AOB = W_FS + /*wgsl*/`
+@group(0) @binding(0) var tA: texture_2d<f32>;
+@fragment fn fs(@builtin(position) fc: vec4f) -> @location(0) vec4f {
+  let p = vec2i(fc.xy); let mx = vec2i(textureDimensions(tA)) - 1; let c = textureLoad(tA, p, 0).rg;
+  var a = 0.; var w = 0.;
+  for (var y = -2; y < 2; y++) { for (var x = -2; x < 2; x++) {
+    let r = textureLoad(tA, clamp(p + vec2i(x, y), vec2i(0), mx), 0).rg; let k = 1. / (.02 + abs(r.g - c.g) / c.g); a += r.r * k; w += k;
+  } }
+  return vec4f(a / w, c.g, 0., 0.);
+}
+`;
+// last pass, at the window's resolution: Catmull-Rom upscale of the graded image, contrast-adaptive sharpening, a touch
+// of lens dispersion towards the corners, grain
+const W_UP = W_FS + /*wgsl*/`
+@group(0) @binding(0) var t: texture_2d<f32>;
+@group(0) @binding(1) var s: sampler;
+@group(0) @binding(2) var<uniform> u: vec4f;
+fn cr(uv: vec2f) -> vec3f {
+  let sz = vec2f(textureDimensions(t)); let p = uv * sz; let c = floor(p - .5) + .5; let f = p - c;
+  let w0 = f * (-.5 + f * (1. - .5 * f)); let w1 = 1. + f * f * (-2.5 + 1.5 * f); let w2 = f * (.5 + f * (2. - 1.5 * f)); let w3 = f * f * (-.5 + .5 * f);
+  let w = w1 + w2; let a = (c - 1.) / sz; let b = (c + w2 / w) / sz; let d = (c + 2.) / sz;
+  var o = textureSampleLevel(t, s, b, 0.).rgb * w.x * w.y;
+  o += textureSampleLevel(t, s, vec2f(a.x, b.y), 0.).rgb * w0.x * w.y + textureSampleLevel(t, s, vec2f(d.x, b.y), 0.).rgb * w3.x * w.y;
+  o += textureSampleLevel(t, s, vec2f(b.x, a.y), 0.).rgb * w.x * w0.y + textureSampleLevel(t, s, vec2f(b.x, d.y), 0.).rgb * w.x * w3.y;
+  return o / (w.x * w.y + (w0.x + w3.x) * w.y + w.x * (w0.y + w3.y));
+}
+fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(.06711056, .00583715)))); }
+@fragment fn fs(@builtin(position) fc: vec4f) -> @location(0) vec4f {
+  let uv = fc.xy * u.xy; let sz = vec2f(textureDimensions(t)); let e = 1. / sz;
+  var c = select(cr(uv), textureSampleLevel(t, s, uv, 0.).rgb, u.z > .99);
+  let n = textureSampleLevel(t, s, uv - vec2f(0., e.y), 0.).rgb; let b = textureSampleLevel(t, s, uv + vec2f(0., e.y), 0.).rgb;
+  let l = textureSampleLevel(t, s, uv - vec2f(e.x, 0.), 0.).rgb; let r = textureSampleLevel(t, s, uv + vec2f(e.x, 0.), 0.).rgb;
+  let mn = min(min(n, b), min(l, r)); let mx = max(max(n, b), max(l, r));
+  let am = sqrt(clamp(min(mn, 1. - mx) / max(mx, vec3f(1e-3)), vec3f(0.), vec3f(1.)));
+  let k = am.g * mix(-.17, -.09, u.z);
+  c = clamp((c + (n + b + l + r) * k) / (1. + 4. * k), min(mn, c), max(mx, c));
+  let q = uv - .5; let ca = q * dot(q, q) * .006;
+  c.r = c.r + textureSampleLevel(t, s, uv - ca, 0.).r - textureSampleLevel(t, s, uv, 0.).r; c.b = c.b + textureSampleLevel(t, s, uv + ca, 0.).b - textureSampleLevel(t, s, uv, 0.).b;
+  let g = ign(fc.xy + fract(u.w) * 61.) + ign(fc.xy + 37. + fract(u.w * 1.7) * 53.) - 1.;
+  return vec4f(c + g / 200., 1.);
+}
+`;
 const W_POST = S_G + W_FS + /*wgsl*/`
 @group(0) @binding(0) var<uniform> g: G;
 @group(0) @binding(1) var sC: sampler;
@@ -971,6 +1110,7 @@ const W_POST = S_G + W_FS + /*wgsl*/`
 @group(0) @binding(3) var tR: texture_2d<f32>;
 @group(0) @binding(4) var tB: texture_2d<f32>;
 @group(0) @binding(5) var tDp: texture_depth${AA > 1 ? '_multisampled' : ''}_2d;
+@group(0) @binding(6) var tA: texture_2d<f32>;
 fn tmap(x: vec3f) -> vec3f { return sat3((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14)); }
 fn sat3(x: vec3f) -> vec3f { return clamp(x, vec3f(0.), vec3f(1.)); }
 @fragment fn fs(@builtin(position) fc: vec4f) -> @location(0) vec4f {
@@ -980,15 +1120,18 @@ fn sat3(x: vec3f) -> vec3f { return clamp(x, vec3f(0.), vec3f(1.)); }
   // depth-aware upsample of the half-res shafts
   let h = fc.xy * .5 - .5; let b = floor(h); let f = h - b; let bi = vec2i(b);
   let mx = vec2i(textureDimensions(tR)) - 1;
-  var acc = vec3f(0.); var ws = 0.;
+  var acc = vec3f(0.); var ws = 0.; var ao = 0.; var aw = 0.;
   for (var k = 0; k < 4; k++) {
     let o = vec2i(k & 1, k >> 1);
     let r = textureLoad(tR, clamp(bi + o, vec2i(0), mx), 0);
     let bw = mix(1. - f.x, f.x, f32(o.x)) * mix(1. - f.y, f.y, f32(o.y));
     let w = (bw + .02) / (.02 + abs(r.a - zf) / zf);
     acc += r.rgb * w; ws += w;
+    let q = textureLoad(tA, clamp(bi + o, vec2i(0), mx), 0).rg; let v = (bw + .02) / (.02 + abs(q.g - zf) / zf); ao += q.r * v; aw += v;
   }
-  var c = ok3(textureLoad(tS, px, 0).rgb) + ok3(acc / ws);
+  // occlusion darkens the surface, not the water in front of it
+  let aoF = select(mix(1., ao / aw, .85 * exp(-zf * .035)), 1., LOW);
+  var c = ok3(textureLoad(tS, px, 0).rgb) * aoF + ok3(acc / ws);
   let bl = ok3(textureSampleLevel(tB, sC, uv, 0.).rgb);
   c = mix(c, bl, .06) + bl * .03;
   c *= g.mis.x;
@@ -1001,7 +1144,6 @@ fn sat3(x: vec3f) -> vec3f { return clamp(x, vec3f(0.), vec3f(1.)); }
   c = mix(c, vec3f(l), ss(.55, 1., l) * .1);
   c = mix(vec3f(l), c, .93) + vec3f(.008, .002, 0.);
   c = pow(max(c, vec3f(0.)), vec3f(1. / 2.2));
-  let n = ign(fc.xy) + ign(fc.xy + 37.) - 1.;
-  return vec4f(c + n / 255., 1.);
+  return vec4f(c, 1.);
 }
 `;

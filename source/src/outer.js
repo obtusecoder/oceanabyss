@@ -16,10 +16,14 @@ const W_HMAP = W_NOISE + /*wgsl*/`
 let HM = null; // CPU copy: height, rock per texel
 let tH = null;
 async function genHeight() {
+  HM = await memo('height', W_HMAP, genHeightGPU);
+  tH = device.createTexture({ size: [WN, WN], format: 'rg32float', usage: TU.TEXTURE_BINDING | TU.COPY_DST });
+  Q.writeTexture({ texture: tH }, HM, { bytesPerRow: WN * 8 }, [WN, WN]);
+}
+async function genHeightGPU() {
   const m = mod(W_HMAP), p = device.createComputePipeline({ layout: 'auto', compute: { module: m, entryPoint: 'main' } });
   const size = WN * WN * 8;
   const b = device.createBuffer({ size, usage: BU.STORAGE | BU.COPY_SRC }), r = device.createBuffer({ size, usage: BU.MAP_READ | BU.COPY_DST });
-  tH = device.createTexture({ size: [WN, WN], format: 'rg32float', usage: TU.TEXTURE_BINDING | TU.COPY_DST });
   // 256 rows per submit (short GPU jobs: no driver timeout)
   for (let r0 = 0; r0 < WN; r0 += 256) {
     const bu = buf(new Uint32Array([r0, 0, 0, 0]), BU.UNIFORM), e1 = device.createCommandEncoder(), c1 = e1.beginComputePass();
@@ -29,11 +33,10 @@ async function genHeight() {
   }
   const e = device.createCommandEncoder();
   e.copyBufferToBuffer(b, 0, r, 0, size);
-  e.copyBufferToTexture({ buffer: b, bytesPerRow: WN * 8 }, { texture: tH }, [WN, WN]);
   Q.submit([e.finish()]);
   await r.mapAsync(GPUMapMode.READ);
-  HM = new Float32Array(r.getMappedRange().slice(0));
-  r.unmap(); r.destroy(); b.destroy();
+  const h = new Float32Array(r.getMappedRange().slice(0));
+  r.unmap(); r.destroy(); b.destroy(); return h;
 }
 // bilinear height (allocation-free)
 function hAt(x, z) {
@@ -68,9 +71,9 @@ function patches(cx, cz) {
 }
 
 // ---- plants and rocks out in the open, made per 32 m tile as you swim (a few tiles a frame, into fixed pool slots)
-const TS = 32, TR = 4, NSLOT = 100, LCAP = 4000, RCAP = 40, RMESH = [14, 15, 17]; // tile size, tiles out to TR around you
-const slotKey = new Int32Array(NSLOT).fill(-1), slotNL = new Uint16Array(NSLOT), slotNR = new Uint16Array(NSLOT * 3), slotLo = new Float32Array(NSLOT), slotHi = new Float32Array(NSLOT);
-const LTMP = new ArrayBuffer(LCAP * 36), LF = new Float32Array(LTMP), LU = new Uint8Array(LTMP), RTMP = new Float32Array(RCAP * 3 * 12);
+const TS = 32, TR = 4, NSLOT = 100, LCAP = 4000, RCAP = 40, RMESH = [14, 15, 17, 4, 5, 21, 22], RMAT = [1, 1, 1, 4, 4, 5, 5], RK = 7; // tile size, tiles out to TR around you
+const slotKey = new Int32Array(NSLOT).fill(-1), slotNL = new Uint16Array(NSLOT), slotNR = new Uint16Array(NSLOT * RK), slotLo = new Float32Array(NSLOT), slotHi = new Float32Array(NSLOT);
+const LTMP = new ArrayBuffer(LCAP * 36), LF = new Float32Array(LTMP), LU = new Uint8Array(LTMP), RTMP = new Float32Array(RCAP * RK * 12);
 let tLn = 0, tLo = 0, tHi = 0, tSeed = 1, tileCX = 1e9, tileCZ = 1e9;
 const trnd = () => { tSeed = (tSeed + 0x6D2B79F5) | 0; let t = Math.imul(tSeed ^ (tSeed >>> 15), 1 | tSeed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const trr = (a, b) => a + (b - a) * trnd();
@@ -81,10 +84,12 @@ function tLeaf(x, y, z, len, yaw, tilt, wid, hA, type, bend) {
   if (y - len < tLo) tLo = y - len; if (y + len > tHi) tHi = y + len; tLn++;
 }
 function tRock(slot, k, x, y, z, sc, ts) {
-  const n = slotNR[slot * 3 + k]; if (n >= RCAP) return;
+  const n = slotNR[slot * RK + k]; if (n >= RCAP) return;
   const o = (k * RCAP + n) * 12; let a = trr(-1, 1), b = trr(-1, 1), c = trr(-1, 1), d = trr(-1, 1); const l = sqrt(a * a + b * b + c * c + d * d) || 1;
   RTMP[o] = x; RTMP[o + 1] = y; RTMP[o + 2] = z; RTMP[o + 3] = sc; RTMP[o + 4] = a / l; RTMP[o + 5] = b / l; RTMP[o + 6] = c / l; RTMP[o + 7] = d / l;
-  RTMP[o + 8] = 1; RTMP[o + 9] = trnd(); RTMP[o + 10] = ts; RTMP[o + 11] = 0; slotNR[slot * 3 + k] = n + 1;
+  if (k > 2) { const w = trr(0, TAU), tl = trr(0, 0.16); RTMP[o + 4] = tl; RTMP[o + 5] = sin(w / 2); RTMP[o + 6] = 0; RTMP[o + 7] = cos(w / 2); const q = 1 / sqrt(1 + tl * tl); for (let j = 4; j < 8; j++) RTMP[o + j] *= q; } // living things stand up
+  RTMP[o + 8] = RMAT[k]; RTMP[o + 9] = trnd(); RTMP[o + 10] = ts; RTMP[o + 11] = 0; slotNR[slot * RK + k] = n + 1;
+  if (y - sc < tLo) tLo = y - sc;
   if (y + sc > tHi) tHi = y + sc;
 }
 // keep out of the garden (it has its own) and off the set-piece sites
@@ -105,7 +110,7 @@ function tKelp(x, y, z, H, full) {
 }
 function makeTile(slot, tx, tz) {
   tSeed = Math.imul(tx, 73856093) ^ Math.imul(tz, 19349663) ^ 0x5bd1e995; tLn = 0; tLo = 1e9; tHi = -1e9;
-  slotNR[slot * 3] = slotNR[slot * 3 + 1] = slotNR[slot * 3 + 2] = 0;
+  for (let k = 0; k < RK; k++) slotNR[slot * RK + k] = 0;
   const x0 = tx * TS, z0 = tz * TS;
   for (let i = 0; i < 150; i++) {
     const x = x0 + trnd() * TS, z = z0 + trnd() * TS; if (!tFree(x, z)) continue;
@@ -122,18 +127,23 @@ function makeTile(slot, tx, tz) {
     else if ((rk > 0.15 && u < 0.45 * lush + 0.06) || u < 0.06 * lush) {
       for (let j = 5 + trnd() * 10 | 0; j > 0; j--) { const a = trnd() * TAU, r = trnd() * 0.4; tLeaf(x + cos(a) * r, h - 0.1, z + sin(a) * r, trr(0.4, 1.4), a, trr(0.1, 0.9), trr(0.1, 0.22), 1.5, trnd() < 0.7 ? 3 : 4, trr(0.3, 0.8)); }
     }
+    // sponge and coral gardens: on rock, and scattered clumps even on the dark deep floor (the torch brings out their colour)
+    if (trnd() < 0.015 + rk * 0.12 + (h > -40 ? 0.02 : 0)) {
+      const c = trnd() < (h > -45 ? 0.6 : 0.25), kd = c ? 5 + ((trnd() * 2) | 0) : 3 + ((trnd() * 2) | 0);
+      for (let j = 2 + trnd() * 5 | 0; j > 0; j--) { const px = x + trr(-1.3, 1.3), pz = z + trr(-1.3, 1.3); tRock(slot, trnd() < 0.8 ? kd : 3, px, hAt(px, pz) - 0.08, pz, trr(0.35, 1) * (trnd() < 0.12 ? 1.7 : 1), 1); }
+    }
     // rocks: boulders on ridges and canyon walls, stones everywhere
     if (trnd() < 0.08 + rk * 0.5) { const sc = trnd() < 0.15 + rk * 0.3 ? trr(1.2, 3.2) : trr(0.3, 1.1); tRock(slot, sc > 1.15 ? 2 : (trnd() * 2) | 0, x, h + sc * 0.15 * ny - 0.2, z, sc, sc > 1.15 ? 0 : 96); }
   }
   slotKey[slot] = tx * 4096 + tz; slotNL[slot] = tLn; slotLo[slot] = tLo; slotHi[slot] = tHi;
   Q.writeBuffer(bOutL, slot * LCAP * 36, LTMP, 0, tLn * 36);
-  for (let k = 0; k < 3; k++) if (slotNR[slot * 3 + k]) Q.writeBuffer(bOutR, (slot * 3 + k) * RCAP * 48, RTMP.buffer, k * RCAP * 48, slotNR[slot * 3 + k] * 48);
+  for (let k = 0; k < RK; k++) if (slotNR[slot * RK + k]) Q.writeBuffer(bOutR, (slot * RK + k) * RCAP * 48, RTMP.buffer, k * RCAP * 48, slotNR[slot * RK + k] * 48);
 }
-let bOutL = null, bOutR = null;
+let bOutL = null, bOutR = null, tileNew = 0, tileWait = false; // tiles made since the shadow map was drawn; more to come
 // called once a frame: makes up to two missing tiles around (cx, cz), reusing slots that went out of range
 function tilesUpdate(cx, cz) {
   const ctx = floor(cx / TS), ctz = floor(cz / TS);
-  let made = 0;
+  let made = 0; tileWait = false;
   for (let r = 0; r <= TR && made < 2; r++) for (let j = -r; j <= r && made < 2; j++) for (let i = -r; i <= r && made < 2; i++) {
     if (max(abs(i), abs(j)) !== r) continue;
     const tx = ctx + i, tz = ctz + j, key = tx * 4096 + tz;
@@ -147,6 +157,6 @@ function tilesUpdate(cx, cz) {
       if (d > TR && d > bd) { bd = d; best = s; }
     }
     if (best < 0) return;
-    makeTile(best, tx, tz); made++;
+    makeTile(best, tx, tz); made++; tileNew++; tileWait = true;
   }
 }

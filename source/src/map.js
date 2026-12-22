@@ -6,7 +6,7 @@
 // ============================================================================
 const MAPN = 1024, mapEl = document.getElementById('mp'), mapCv = document.getElementById('mc'), mapLg = document.getElementById('ml'), mapCx = mapCv.getContext('2d');
 const MW0 = W0 + 40, MWW = -2 * W0 - 80; // charted square: corner and width (m)
-let mapOn = false, mapBase = null, mapDet = null, mapT = 0, mapZ = 1, mapZT = 1, mapDetKey = '';
+let mapOn = false, mapBase = null, mapDet = null, mapT = 0, mapZ = 1, mapZT = 1;
 const MV = { x: MW0, z: MW0, w: MWW };
 // trail of where you have been: one point every 15 m, oldest overwritten
 const TRN = 4096, TRAIL = new Float32Array(TRN * 2); let trN = 0, trK = 0;
@@ -66,10 +66,10 @@ function mapDraw() {
   c.drawImage(mapBase, (x0 - MW0) / MWW * N, (z0 - MW0) / MWW * N, w / MWW * N, w / MWW * N, 0, 0, N, N);
   // zoomed in: a sharper chart of just this area once the wheel settles
   if (mapZ === mapZT && mapZ > 2.5) {
-    const q = w / 8, key = `${round(x0 / q)},${round(z0 / q)},${round(w)}`;
-    if (key !== mapDetKey && mapT === 0) { mapDetKey = key; mapDet = { x0, z0, w, img: relief(x0 - w * 0.25, z0 - w * 0.25, w * 1.5, 384, N * 1.5) }; }
+    const d = mapDet; // one chart covers a wide margin: redrawn only when you swim out of it or zoom on
+    if (!d || x0 < d.x || z0 < d.z || x0 + w > d.x + d.s || z0 + w > d.z + d.s || d.s > w * 2.6 || d.s < w * 1.2) { const m = w * 1.8, x = x0 - w * 0.4, z = z0 - w * 0.4; mapDet = { x, z, s: m, img: relief(x, z, m, 384, N * 1.5) }; }
   }
-  if (mapDet && mapZ > 2.5) { const d = mapDet, k = N / w; c.drawImage(d.img, (d.x0 - d.w * 0.25 - x0) * k, (d.z0 - d.w * 0.25 - z0) * k, d.w * 1.5 * k, d.w * 1.5 * k); }
+  if (mapDet && mapZ > 2.5) { const d = mapDet, k = N / w; c.drawImage(d.img, (d.x - x0) * k, (d.z - z0) * k, d.s * k, d.s * k); }
   // grid every km (every 100 m close in), labelled like a chart
   const gs = w > 1500 ? 1000 : w > 600 ? 250 : 100;
   c.strokeStyle = '#cfefff22'; c.lineWidth = 1 * s; c.fillStyle = '#cfefff88'; c.font = `600 ${11 * s}px system-ui, sans-serif`; c.textAlign = 'left';
@@ -88,7 +88,9 @@ function mapDraw() {
   c.font = `600 ${13 * s}px system-ui, sans-serif`;
   PLACES.forEach((p) => {
     const x = P(p[1]), y = Pz(p[2]); if (x < -20 || y < -20 || x > N + 20 || y > N + 20) return;
-    icon(c, kindOf(p[0]), x, y, s);
+    const id = PLACES.indexOf(p);
+    if (id === trackI) { c.strokeStyle = '#ffd36b'; c.lineWidth = 2.5 * s; c.beginPath(); c.arc(x, y, 18 * s, 0, TAU); c.stroke(); }
+    c.globalAlpha = FOUND[id] ? 1 : 0.72; icon(c, kindOf(p[0]), x, y, s); c.globalAlpha = 1;
     const tw = c.measureText(p[0]).width + 12 * s, th = 20 * s;
     for (const [ox, oy] of [[14, -10], [-14 - tw / s, -10], [-tw / 2 / s, -36], [-tw / 2 / s, 15]]) {
       const r = [x + ox * s, y + oy * s, tw, th]; if (hit(r)) continue;
@@ -112,14 +114,21 @@ function mapDraw() {
   c.fillStyle = '#071c28cc'; c.beginPath(); c.roundRect(bx - 10 * s, by - 22 * s, sb + 80 * s, 34 * s, 6 * s); c.fill();
   c.fillStyle = '#eaf8ff'; c.fillRect(bx, by, sb, 4 * s); c.fillRect(bx, by - 6 * s, 2 * s, 10 * s); c.fillRect(bx + sb - 2 * s, by - 6 * s, 2 * s, 10 * s);
   c.font = `600 ${12 * s}px system-ui, sans-serif`; c.textAlign = 'left'; c.fillText(sl >= 1000 ? '1 km' : sl + ' m', bx + sb + 8 * s, by + 5 * s);
-  // side list: nearest first, an arrow showing which way to turn
-  const L = PLACES.map((p) => { const dx = p[1] - cx, dz = p[2] - cz; return [p[0], hypot(dx, dz), atan2(dx, -dz) - yaw]; }).sort((a, b) => a[1] - b[1]);
-  let h = `<div class=mh><b>Depth ${(-F[CY]).toFixed(0)} m</b><span>Scroll to zoom · M to close</span></div>`;
-  for (const [n, d, a] of L) h += `<div class=mr><i style="transform:rotate(${a - PI / 2}rad)">➤</i><span>${n}</span><em>${d < 15 ? 'here' : d >= 1000 ? (d / 1000).toFixed(1) + ' km' : d.toFixed(0) + ' m'}</em></div>`;
-  mapLg.innerHTML = h;
+  // a line to the tracked place
+  if (trackI >= 0) { c.strokeStyle = '#ffd36bcc'; c.lineWidth = 2 * s; c.setLineDash([8 * s, 7 * s]); c.beginPath(); c.moveTo(px, pz); c.lineTo(P(PLACES[trackI][1]), Pz(PLACES[trackI][2])); c.stroke(); c.setLineDash([]); }
+  // side list in the order set when the map was opened (nearest first): distance and which way to turn
+  let h = `<div class=mh><b>${(-F[CY]).toFixed(0)} m deep</b><span>${foundN}/${PLACES.length} places · ${nRel}/${NREL} relics</span></div>`;
+  for (const i of mapOrd) {
+    const p = PLACES[i], dx = p[1] - cx, dz = p[2] - cz, d = hypot(dx, dz); let rt = 0, rg = 0; for (let k = 0; k < NREL; k++) if (RELICS[k].place === p[0]) { rt++; rg += RELGOT[k]; }
+    h += `<div class="mr${i === trackI ? ' on' : ''}"><i style="transform:rotate(${atan2(dx, -dz) - yaw - PI / 2}rad)">➤</i><span>${p[0]}${FOUND[i] ? ' <s>✓</s>' : ''}${rt ? `<u>${rg}/${rt} relics</u>` : ''}</span><em>${d < 15 ? 'here' : d >= 1000 ? (d / 1000).toFixed(1) + ' km' : d.toFixed(0) + ' m'}</em></div>`;
+  }
+  mapLg.innerHTML = h + '<div class=mf>↑ ↓ choose a destination · Backspace clear<br>Scroll to zoom · M to close</div>';
 }
-function mapKey() { mapOn = !mapOn; mapEl.hidden = !mapOn; if (mapOn) { mapT = 0; mapDraw(); } }
-addEventListener('wheel', (e) => { if (!mapOn) return; e.preventDefault(); mapZT = clamp(mapZT * (e.deltaY < 0 ? 1.25 : 0.8), 1, 12); mapT = 0.05; }, { passive: false });
+let mapOrd = [];
+// moves the tracked destination up or down the list; 0 clears it. The compass and the map point to it
+function mapPick(d) { const n = mapOrd.length, k = mapOrd.indexOf(trackI); trackI = d ? mapOrd[k < 0 ? (d > 0 ? 0 : n - 1) : (k + d + n) % n] : -1; cmpYaw = 1e9; mapDraw(); gameSave(); }
+function mapKey() { mapOn = !mapOn; mapEl.hidden = !mapOn; if (mapOn) { mapOrd = PLACES.map((p, i) => i).sort((a, b) => hypot(PLACES[a][1] - F[CX], PLACES[a][2] - F[CZ]) - hypot(PLACES[b][1] - F[CX], PLACES[b][2] - F[CZ])); mapT = 0; mapDraw(); } }
+addEventListener('wheel', (e) => { if (!mapOn || menu) return; e.preventDefault(); mapZT = clamp(mapZT * (e.deltaY < 0 ? 1.25 : 0.8), 1, 12); mapT = 0.05; }, { passive: false });
 // called every frame: records the trail; redraws the open map ten times a second (more while the zoom glides)
 function mapTick(dt) {
   const k = ((trK - 1) + TRN) % TRN;

@@ -1,0 +1,116 @@
+// ============================================================================
+// the dive as a game: places to discover, relics to recover, a tracked destination on the compass, progress that is
+// kept between visits, and the diver's breath (bubbles) and wake (silt). HUD drawing lives here too.
+// ============================================================================
+const $g = (id) => document.getElementById(id);
+const hudEl = $g('hd'), cmpCv = $g('cp'), cmpX = cmpCv.getContext('2d'), toastEl = $g('ts'), hintEl = $g('ht'), dEl = $g('dp'), pEl = $g('pg');
+let benching = false; // the scripted flight is running: no pickups, discoveries or saves
+let sfx = 0;          // sound cues for audio.js: 1 breathe out, 2 discovery, 4 relic, 8 knock, 16 torch click
+let foundN = 0, nRel = 0, trackI = -1, camFx = 1, lookK = 1, fovK = 1, saveT = 0, hudT = 0, toastT = 0, bubT = 0, bubN = 0, siltT = 0, lastTrk = '';
+const FOUND = new Uint8Array(64);
+// ---- relics: [place it belongs to, position]. In a set piece's own frame (body index), or on open ground
+const RELICS = [], NREL = 24;
+const RELD = new Float32Array(NREL * 12), RELM = new Float32Array(NREL * 8), RELP = new Float32Array(NREL * 3), RELGOT = new Uint8Array(NREL);
+function placeRelics() {
+  const inB = (i, x, y, z) => { const b = BODIES[i], p = bodyW(b, x, y, z); RELICS.push({ p, place: i ? MONS[i - 1][0] : 'Galleon' }); };
+  const on = (place, x, z) => RELICS.push({ p: [x, hAt(x, z), z], place });
+  // galleon: great cabin table, poop cabin, wardroom, gun deck, bow store, hold (both ends)
+  inB(0, -23.4, 1.1, 0.4); inB(0, -23, 3.34, 1.6); inB(0, -16.6, 1.04, -0.5); inB(0, 5, -3.16, 3.4); inB(0, 19, -3.16, -1); inB(0, 9.8, -6.16, 0.5); inB(0, -18, -6.16, 0.8);
+  inB(1, 0, 2.12, 0); inB(1, -17.2, 0.1, 6.5); inB(2, -1.5, 0.05, -4.4); inB(3, 9, 0, 6.4); inB(3, -20, 0, -6); inB(4, 2.5, 0.05, 4.8); inB(5, 0.4, 0, 2.8); inB(5, 8, 0, -3); inB(6, 12.5, 0, -10);
+  on('Whale fluke', -10, 3); on('Kelp basin', 12, -80); on('Great arch', 4, -30); on('Sponge canyon', -60, 12); on('Coral grotto', 2, 78);
+  on('Reef plateau', -1440, 1286); on('Reef plateau', -1380, 1330); on('Deep basin', 1476, -1390);
+  RELICS.forEach((r, i) => {
+    // monuments stand on ground that isn't perfectly level: nothing floats or sinks
+    if (r.place !== 'Galleon' && !/ruins/.test(r.place)) r.p[1] = hAt(r.p[0], r.p[2]) - 0.02;
+    r.k = i; const slot = (i & 1) * NREL / 2 + (i >> 1), o = slot * 12, a = i * 2.4, q = qMul(qAxis(0, 1, 0, a), qAxis(1, 0, 0, i % 3 ? 0.18 : 1.35));
+    r.slot = slot; const up = i % 3 ? 0 : 0.14;
+    RELD.set([r.p[0], r.p[1] + up, r.p[2], 1, q[0], q[1], q[2], q[3], 10, 0.1 * i, 1, 0], o);
+    RELP.set([r.p[0], r.p[1] + 0.3, r.p[2]], i * 3); RELM.set([r.p[0], r.p[1] + 0.35, r.p[2], 1, i * 0.37, 0, 0, 0], i * 8);
+  });
+}
+function takeRelic(i, quiet) {
+  if (RELGOT[i]) return; RELGOT[i] = 1; nRel++;
+  const r = RELICS[i]; RELD[r.slot * 12 + 3] = 0; RELM[i * 8 + 3] = 0;
+  Q.writeBuffer(ibRel, r.slot * 48, RELD, r.slot * 12, 12); Q.writeBuffer(bMark, i * 32, RELM, i * 8, 8);
+  if (quiet) return;
+  sfx |= 4; toast('Relic recovered', nRel === NREL ? 'The collection is complete' : `${r.place} · ${nRel} of ${NREL}`); progress(); gameSave();
+}
+// ---- progress, kept in localStorage
+function gameSave() {
+  const f = [], r = []; PLACES.forEach((p, i) => { if (FOUND[i]) f.push(p[0]); }); for (let i = 0; i < NREL; i++) if (RELGOT[i]) r.push(i);
+  keep('abyssDive', JSON.stringify({ v: 1, p: [F[CX], F[CY], F[CZ], F[YAW], F[PIT]].map((x) => +x.toFixed(2)), f, r, t: trackI < 0 ? '' : PLACES[trackI][0] }));
+}
+function gameLoad() {
+  let s; try { s = JSON.parse(localStorage.abyssDive || 'null'); } catch {}
+  try { const o = JSON.parse(localStorage.abyssOpt || '{}'); setOpt('look', o.look ?? 1); setOpt('fov', o.fov ?? 1); setOpt('fx', o.fx ?? 1); } catch {}
+  if (s && s.v === 1 && Array.isArray(s.p) && s.p.length === 5 && s.p.every(Number.isFinite)) {
+    F[CX] = clamp(s.p[0], -2500, 2500); F[CY] = clamp(s.p[1], -200, -1); F[CZ] = clamp(s.p[2], -2500, 2500); F[YAW] = s.p[3]; F[PIT] = clamp(s.p[4], -1.5, 1.5);
+    PLACES.forEach((p, i) => { if ((s.f || []).includes(p[0])) { FOUND[i] = 1; foundN++; } if (p[0] === s.t) trackI = i; });
+    for (const i of s.r || []) if (i >= 0 && i < NREL) takeRelic(i, true);
+    if (foundN || nRel) { $g('d').textContent = 'Continue dive'; $g('nw').hidden = false; }
+  }
+  F[LGX] = F[CX]; F[LGY] = F[CY]; F[LGZ] = F[CZ]; progress(); saveOff = false;
+}
+$g('nw').onclick = () => { try { localStorage.removeItem('abyssDive'); } catch {} saveOff = true; location.reload(); };
+let saveOff = true; // until the saved dive has been read
+addEventListener('pagehide', () => { if (!saveOff && !CAP && !benching) gameSave(); });
+// ---- options (menu sliders)
+function setOpt(k, v) { v = clamp(+v || 0, 0, 2); if (k === 'look') lookK = max(v, 0.2); else if (k === 'fov') fovK = clamp(v, 0.8, 1.4); else camFx = min(v, 1); const e = $g('op-' + k); if (e) e.value = k === 'look' ? lookK : k === 'fov' ? fovK : camFx; }
+for (const k of ['look', 'fov', 'fx']) $g('op-' + k).oninput = (e) => { setOpt(k, e.target.value); keep('abyssOpt', JSON.stringify({ look: lookK, fov: fovK, fx: camFx })); };
+// ---- HUD
+function toast(a, b) { toastEl.innerHTML = ''; const h = document.createElement('b'), p = document.createElement('span'); h.textContent = a; p.textContent = b; toastEl.append(h, p); toastEl.className = 'on'; toastT = 4.5; }
+function progress() { pEl.textContent = `${foundN}/${PLACES.length} places   ${nRel}/${NREL} relics`; }
+const CMPW = 900, CMPH = 92, DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+cmpCv.width = CMPW; cmpCv.height = CMPH;
+let cmpYaw = 1e9, cmpD = -1;
+function compass() {
+  const yaw = F[YAW] * 180 / PI, d = trackI < 0 ? -1 : hypot(PLACES[trackI][1] - F[CX], PLACES[trackI][2] - F[CZ]);
+  if (abs(yaw - cmpYaw) < 0.03 && abs(d - cmpD) < 0.5) return;
+  cmpYaw = yaw; cmpD = d; const c = cmpX, k = CMPW / 150, mid = CMPW / 2; // 150 degrees across
+  c.clearRect(0, 0, CMPW, CMPH); c.textAlign = 'center'; c.shadowColor = '#001018'; c.shadowBlur = 6; c.fillStyle = '#eaf8ff';
+  for (let a = Math.ceil((yaw - 75) / 5) * 5; a < yaw + 75; a += 5) {
+    const x = mid + (a - yaw) * k, f = 1 - abs(a - yaw) / 75, n = ((a % 360) + 360) % 360; c.globalAlpha = f * (n % 15 ? 0.45 : 0.9);
+    if (n % 45 === 0) { c.font = n % 90 ? '600 22px system-ui, sans-serif' : '800 30px system-ui, sans-serif'; c.fillText(DIRS[n / 45], x, 34); } else c.fillRect(x - 1, n % 15 ? 20 : 14, 2, n % 15 ? 10 : 18);
+  }
+  if (trackI >= 0) {
+    let a = (atan2(PLACES[trackI][1] - F[CX], -(PLACES[trackI][2] - F[CZ])) * 180 / PI - yaw) % 360; if (a > 180) a -= 360; if (a < -180) a += 360;
+    const out = abs(a) > 70, x = mid + clamp(a, -70, 70) * k; c.globalAlpha = 1; c.fillStyle = '#ffd36b';
+    c.beginPath(); if (out) { const s = a > 0 ? 1 : -1; c.moveTo(x + 12 * s, 54); c.lineTo(x - 6 * s, 44); c.lineTo(x - 6 * s, 64); } else { c.moveTo(x, 44); c.lineTo(x + 9, 54); c.lineTo(x, 64); c.lineTo(x - 9, 54); } c.fill();
+    c.font = '700 20px system-ui, sans-serif'; c.textAlign = out ? (a > 0 ? 'right' : 'left') : 'center';
+    c.fillText(d < 15 ? 'here' : d >= 1000 ? (d / 1000).toFixed(1) + ' km' : round(d) + ' m', out ? x - 14 * Math.sign(a) : x, out ? 61 : 86);
+  }
+  c.globalAlpha = 1; c.fillStyle = '#ffffff'; c.fillRect(mid - 1, 0, 2, 9);
+}
+// ---- particles: exhaled bubbles and stirred-up silt, two rings of NP (position, birth; velocity, size)
+const NP = 256, PBD = new Float32Array(NP * 8).fill(-1e3), PSD = new Float32Array(NP * 8).fill(-1e3); let ipb = 0, ips = 0;
+function emit(D, b, i, x, y, z, vx, vy, vz, sz) { const o = i * 8; D[o] = x; D[o + 1] = y; D[o + 2] = z; D[o + 3] = F[TIME]; D[o + 4] = vx; D[o + 5] = vy; D[o + 6] = vz; D[o + 7] = sz; Q.writeBuffer(b, o * 4, D, o, 8); }
+function silt(x, y, z, n, v, s) { for (; n > 0; n--) { emit(PSD, bPS, ips, x + (rnd() - 0.5) * 0.8, y + 0.05, z + (rnd() - 0.5) * 0.8, (rnd() - 0.5) * v + F[VX] * 0.15, rnd() * v * 0.45, (rnd() - 0.5) * v + F[VZ] * 0.15, s * (0.6 + rnd() * 0.8)); ips = (ips + 1) % NP; } }
+// ---- once a frame
+function gameTick(dt) {
+  if (menu || benching) return;
+  // breathing: out for the first 40% of each breath; faster when working hard
+  const b0 = F[BRE]; F[BRE] += dt * (0.2 + 0.12 * F[SPD]); if (F[BRE] >= 1) F[BRE] -= 1;
+  if (F[BRE] < b0) { sfx |= 1; bubN = 9 + rnd() * 6 | 0; bubT = 0; }
+  if (bubN > 0 && (bubT -= dt) <= 0) {
+    const n = bubN > 5 ? 2 : 1; bubT = 0.06 + rnd() * 0.09; bubN -= n;
+    for (let i = 0; i < n; i++) { emit(PBD, bPB, ipb, F[CX] + F[FX] * 0.35 - F[UX] * 0.3 + (rnd() - 0.5) * 0.2, F[CY] - 0.28 + F[FY] * 0.3, F[CZ] + F[FZ] * 0.35 - F[UZ] * 0.3 + (rnd() - 0.5) * 0.2, F[VX] * 0.8 + (rnd() - 0.5) * 0.5, F[VY] * 0.8, F[VZ] * 0.8 + (rnd() - 0.5) * 0.5, 0.012 + 0.045 * rnd() * rnd()); ipb = (ipb + 1) % NP; }
+  }
+  // fins and the scooter stir up the bottom; so does running into it
+  const gr = abs(F[CX]) < 186 && abs(F[CZ]) < 186 && inWreck ? 1e3 : F[CY] - hAt(F[CX], F[CZ]);
+  if ((siltT -= dt) <= 0 && gr > 0 && gr < 2 && F[SPD] > 0.1) { siltT = 0.07; silt(F[CX] - F[VX] * 0.08, F[CY] - gr, F[CZ] - F[VZ] * 0.08, 1, 0.6 + F[SPD] * 2, 0.7); }
+  if (hitV > 3.5) { sfx |= 8; silt(F[CX] + F[FX] * 0.3, F[CY] - 0.3, F[CZ] + F[FZ] * 0.3, 5, min(hitV * 0.25, 3), 0.6); }
+  // relics are picked up by reaching them, places are discovered by coming near
+  for (let i = 0; i < NREL; i++) if (!RELGOT[i]) { const x = RELP[i * 3] - F[CX], y = RELP[i * 3 + 1] - F[CY], z = RELP[i * 3 + 2] - F[CZ]; if (x * x + y * y + z * z < 3.2) takeRelic(i); }
+  for (let i = 0; i < PLACES.length; i++) if (!FOUND[i]) {
+    const x = PLACES[i][1] - F[CX], z = PLACES[i][2] - F[CZ], r = PLACES[i][3] || 28;
+    if (x * x + z * z < r * r) { FOUND[i] = 1; foundN++; sfx |= 2; toast(PLACES[i][0], foundN === PLACES.length ? 'Every place in the ocean charted' : `Discovered · ${foundN} of ${PLACES.length}`); progress(); if (trackI === i) trackI = -1; gameSave(); }
+  }
+  if (toastT > 0 && (toastT -= dt) <= 0) toastEl.className = '';
+  compass();
+  if ((hudT += dt) > 0.2) { hudT = 0; const s = `${max(0, -F[CY]).toFixed(0)}`; if (dEl.textContent !== s) dEl.textContent = s; }
+  if ((saveT += dt) > 10) { saveT = 0; if (!CAP) gameSave(); }
+}
+// first dive: the controls, one line at a time
+const HINTS = ['W A S D  to swim, the mouse to look', 'E  up · Q  down · hold Shift  for the scooter', 'F  torch · M  map, then ↑ ↓ to pick a destination', 'Find every place, and the relics that glint near them'];
+let hintI = 0;
+function hints() { if (hintI || foundN || nRel) return; const next = () => { if (hintI >= HINTS.length) { hintEl.className = ''; return; } hintEl.textContent = HINTS[hintI++]; hintEl.className = 'on'; setTimeout(next, 6000); }; setTimeout(next, 1500); }

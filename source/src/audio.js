@@ -39,8 +39,15 @@ function mkSound(ac) {
     f.setValueAtTime(f0, t); f.exponentialRampToValueAtTime(f1, t + dur);
     g.setValueAtTime(0, t); g.linearRampToValueAtTime(vol, t + att); g.setTargetAtTime(0, t + att, (dur - att) / 5);
   };
+  // the diver: air through the regulator (in: thin and high, out: a low bubbling rush), the scooter's motor
+  const brF = BQ('bandpass', 900, 1.2), br = G(0, out, G(0.15, wet)); brF.connect(br); src(1.9, brF);
+  const gurg = G(0, out); src(1.2, BQ('bandpass', 260, 1.5, gurg)); const gl = N(OscillatorNode, { frequency: 13, type: 'triangle' }), gd = G(0, gurg.gain); gl.connect(gd);
+  const mot = G(0, out), motO = N(OscillatorNode, { frequency: 60, type: 'sawtooth' }, BQ('lowpass', 240, 2, mot)), motO2 = N(OscillatorNode, { frequency: 121, type: 'triangle' }, G(0.4, mot));
+  // inside the wreck: a low groan, timbers creaking now and then
+  const hull = G(0, out, G(1.2, wet)); lfo(0.05, 6, N(OscillatorNode, { frequency: 46, type: 'triangle' }, hull).frequency);
+  const fx = pool(4, 0.9), knock = pool(2, 0.5);
   const NOTES = [0, 2, 5, 7, 9, 12, 14, 17, 19]; // D major pentatonic, in semitones above A4
-  let lt = ac.currentTime, tB = lt + 1.5, tC = lt + 5, tW = lt + 12, lx = F[CX], ly = F[CY], lz = F[CZ];
+  let lt = ac.currentTime, tB = lt + 1.5, tC = lt + 5, tW = lt + 12, tK = lt + 6, lx = F[CX], ly = F[CY], lz = F[CZ];
   out.gain.setTargetAtTime(VOL, lt, 1);
   return () => {
     const now = ac.currentTime, t = now + 0.05, dt = now - lt;
@@ -49,6 +56,18 @@ function mkSound(ac) {
     lt = now; lx = F[CX]; ly = F[CY]; lz = F[CZ];
     rush.gain.setTargetAtTime(0.5 * pow(min(v / 26, 1), 1.2), t, 0.3); rushF.frequency.setTargetAtTime(220 + v * 14, t, 0.3);
     const s = clamp(1 + ly / 30, 0, 1); wash.gain.setTargetAtTime(0.25 + 0.55 * s * s, t, 0.5);
+    const sp = F[SPD], bst = F[BST], q = sfx; sfx = 0;
+    // breath: F[BRE] 0-0.4 out, 0.4-1 in
+    const bp = F[BRE], ex = bp < 0.4 && !menu, inn = bp > 0.55 && bp < 0.95 && !menu;
+    brF.frequency.setTargetAtTime(inn ? 1500 : 650, t, 0.1); br.gain.setTargetAtTime(inn ? 0.10 + 0.05 * sp : ex ? 0.07 : 0, t, inn ? 0.16 : 0.12);
+    gurg.gain.setTargetAtTime(ex ? 0.3 : 0, t, 0.09); gd.gain.setTargetAtTime(ex ? 0.2 : 0, t, 0.09);
+    mot.gain.setTargetAtTime(0.045 * bst, t, 0.15); motO.frequency.setTargetAtTime(48 + 62 * bst, t, 0.25); motO2.frequency.setTargetAtTime(97 + 125 * bst, t, 0.25);
+    hull.gain.setTargetAtTime(inWreck ? 0.09 : 0, t, 0.8); rum.gain.setTargetAtTime(inWreck ? 0.2 : 0.34, t, 0.8);
+    if (inWreck && t > tK) { let tt = t; const f = rr(70, 150); for (let n = 2 + rnd() * 5 | 0; n--;) { play(knock, tt, f * rr(0.9, 1.3), f * rr(0.7, 1.5), rr(0.12, 0.5), rr(0.04, 0.1), 0.03); tt += rr(0.08, 0.35); } tK = tt + rr(5, 16); }
+    if (q & 2) [0, 7, 12, 16].forEach((n, i) => play(fx, t + i * 0.16, 293.7 * pow(2, n / 12), 293.7 * pow(2, n / 12), 3.2, 0.085, 0.05));
+    if (q & 4) [12, 19, 24].forEach((n, i) => play(fx, t + i * 0.09, 293.7 * pow(2, n / 12), 293.7 * pow(2, n / 12), 1.8, 0.07, 0.01));
+    if (q & 8) play(knock, t, 95, 42, 0.35, 0.3, 0.006);
+    if (q & 16) play(fx, t, 1900, 1500, 0.05, 0.04, 0.003);
     if (t > tB) { // a burst of 1-6 bubbles: short rising blips, smaller bubbles higher and shorter
       let tt = t;
       for (let n = 1 + rnd() * rnd() * 6 | 0; n--;) { const f = rr(380, 1300); play(bub, tt, f, f * rr(1.4, 2.2), 0.05 + 40 / f, rr(0.03, 0.08), 0.006); tt += rr(0.07, 0.2); }

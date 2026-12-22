@@ -403,4 +403,13 @@ async function buildSDF(code, o, n, vs, keep) {
   return { vb, ib: new Uint32Array(sn.idx), nv };
 }
 // the galleon, keeping a 0.3 m collision copy of its grid
-const buildShip = () => buildSDF(W_SHIP + SDF_PASSES, SMIN, SN, SVS, (G) => bodyGrid(SHIP, G));
+const buildShip = () => buildBody(SHIP, 'Galleon', W_SHIP + SDF_PASSES, SMIN, SN, SVS);
+// mesh and collision grid of a solid body, as one packed array (so the verification tools can keep it)
+async function buildBody(b, name, code, o, n, vs) {
+  const a = await memo(name.replace(/\W/g, ''), code + o + n + vs, async () => {
+    const m = await buildSDF(code, o, n, vs, (G) => bodyGrid(b, G)), h = 16 + m.nv * 16, k = h + m.ib.length * 4, u = new Uint8Array(k + b.g.length);
+    new Uint32Array(u.buffer).set([m.nv, m.ib.length]); u.set(new Uint8Array(m.vb), 16); u.set(new Uint8Array(m.ib.buffer), h); u.set(new Uint8Array(b.g.buffer), k); return u;
+  });
+  const [nv, ni] = new Uint32Array(a.buffer, 0, 2), h = 16 + nv * 16;
+  b.g = new Int8Array(a.buffer, h + ni * 4); return { vb: a.buffer.slice(16, h), ib: new Uint32Array(a.buffer, h, ni), nv };
+}

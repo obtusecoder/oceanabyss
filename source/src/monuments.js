@@ -160,7 +160,7 @@ async function buildMons() {
   for (const [name, si, yaw, mat, o, sz, vs, code] of MONS) {
     const s = SITES[si], n = sz.map((v) => Math.ceil(v / vs / 4) * 4), q = qAxis(0, 1, 0, yaw);
     const b = makeBody(s[0], hAt(s[0], s[1]) - 0.15, s[1], q, o, n, vs);
-    const mesh = await buildSDF(SDF_HEAD + code + SDF_PASSES, o, n, vs, (G) => bodyGrid(b, G));
+    const mesh = await buildBody(b, name, SDF_HEAD + code + SDF_PASSES, o, n, vs);
     BODIES.push(b); PLACES.push([name, s[0], s[1]]);
     out.push({ mesh, inst: [b.c[0], b.c[1], b.c[2], 1, q[0], q[1], q[2], q[3], mat, 0, 1, 0] });
     if (si === 5) for (const v of [[0, 9, 0], [9, 6, 5], [-7, 7.5, 8], [4, 4.5, -9]]) VENTS_W.push(bodyW(b, v[0], v[1] + 1.5, v[2]));

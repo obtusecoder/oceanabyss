@@ -21,12 +21,12 @@ body {
 }
 
 /* the scene: blurred and dimmed behind the menu, comes into focus when you dive */
-canvas {
+#c {
   position: absolute; width: 100%; height: 100%; touch-action: none; cursor: crosshair;
   transition: filter 1s, transform 1s, opacity 2s;
 }
-body:not(.g) canvas { filter: blur(1vmax) brightness(.5); transform: scale(1.06); }
-.l canvas { opacity: 0; }
+body:not(.g) #c { filter: blur(1vmax) brightness(.5); transform: scale(1.06); }
+.l #c { opacity: 0; }
 
 /* menu: the loading bar and the buttons share one grid cell, so nothing jumps when they swap */
 #m {
@@ -121,7 +121,7 @@ svg { width: 1.5em; height: 1.5em; fill: currentColor; }
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 1.4em; padding: 2em;
   background: radial-gradient(ellipse at center, #04121bd0 0%, #020a10f2 75%); pointer-events: none; color: #eaf8ff;
 }
-#mp[hidden] { display: none; }
+#mp[hidden], body:not(.g) #mp { display: none; }
 #mc { width: min(86vh, 62vw); height: min(86vh, 62vw); border-radius: 14px; box-shadow: 0 0 0 1px #7ff3ff55, 0 0 0 6px #04121b, 0 0 0 7px #7ff3ff33, 0 1.2em 3em #000c; }
 #ml { width: min(22em, 30vw); max-height: min(86vh, 62vw); overflow: hidden; font: 600 .9em/1 system-ui, sans-serif; letter-spacing: .02em; }
 #ml .mh { display: flex; flex-direction: column; gap: .45em; padding: 0 0 .9em .2em; margin-bottom: .5em; border-bottom: 1px solid #7ff3ff33; }
@@ -131,10 +131,37 @@ svg { width: 1.5em; height: 1.5em; fill: currentColor; }
 #ml .mr:first-of-type { background: #12384acc; box-shadow: inset 3px 0 #ffd36b; }
 #ml .mr i { font-style: normal; color: #ffd36b; text-align: center; display: inline-block; }
 #ml .mr em { font-style: normal; opacity: .8; font-variant-numeric: tabular-nums; }
+#ml .mr:first-of-type { background: #0a2533b0; box-shadow: none; }
+#ml .mr.on { background: #12384a; box-shadow: inset 3px 0 #ffd36b; }
+#ml .mr s { color: #5fd0a8; text-decoration: none; }
+#ml .mr u { display: block; margin-top: .35em; font-size: .78em; font-weight: 500; opacity: .65; text-decoration: none; }
+#ml .mf { padding: .9em .2em 0; font-size: .75em; line-height: 1.6; opacity: .6; }
+
+/* in the scene: compass, depth, progress, messages */
+#hd { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .8s; text-shadow: 0 1px 6px #001018; }
+.g #hd { opacity: 1; }
+#cp { position: absolute; top: 1em; left: 50%; width: min(32em, 60vw); height: auto; transform: translateX(-50%); }
+#dw { position: absolute; left: 1.6em; bottom: 1.3em; display: flex; align-items: baseline; gap: .3em; }
+#dp { font-size: 2.6em; font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums; }
+#dw span { font-size: .85em; opacity: .75; }
+#pg { position: absolute; right: 1.6em; bottom: 1.4em; font-size: .85em; font-weight: 600; opacity: .85; white-space: pre; }
+#ts { position: absolute; top: 22%; left: 0; right: 0; text-align: center; opacity: 0; transform: translateY(.6em); transition: opacity .5s, transform .5s; }
+#ts.on { opacity: 1; transform: none; }
+#ts b { display: block; font-size: 2.5em; font-weight: 300; letter-spacing: .04em; line-height: 1.2; }
+#ts span { font-size: .95em; font-weight: 600; color: #ffd36b; }
+#ht { position: absolute; bottom: 15%; left: 0; right: 0; text-align: center; font-weight: 600; opacity: 0; transition: opacity .8s; }
+#ht.on { opacity: .95; }
+/* menu: options */
+#op { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .5em 1.2em; padding: .8em 1.6em; border-radius: .7em; background: #03131cb3; font-size: .8em; text-align: left; }
+#op input { width: 100%; accent-color: #19c3d6; }
+#nw { padding: .55em 1em; background: none; box-shadow: inset 0 0 0 2px #7ff3ff66; color: #e8fbff; font-size: .8em; }
+#nw[hidden] { display: none; }
+@media (max-height: 34em) { #op { display: none; } }
 </style>
 </head>
 <body class=l>
 <canvas id=c></canvas>
+<div id=hd><canvas id=cp></canvas><div id=dw><b id=dp>0</b><span>m deep</span></div><div id=pg></div><div id=ts></div><div id=ht></div></div>
 <div id=mp hidden><canvas id=mc width=1024 height=1024></canvas><div id=ml></div></div>
 <div id=m>
   <h1>Ocean Abyss</h1>
@@ -142,12 +169,18 @@ svg { width: 1.5em; height: 1.5em; fill: currentColor; }
     <div id=l><div id=p><i id=b></i></div><p id=s>Diving…</p><p id=w hidden>Use Google Chrome for optimal experience</p></div>
     <div id=g>
       <button id=d>Dive in</button>
+      <button id=nw hidden>Start a new dive</button>
       <p id=q><span>Detail</span><button>Low</button><button>Medium</button><button>High</button></p>
+      <div id=op>
+        <label for=op-look>Mouse speed</label><input id=op-look type=range min=.3 max=2 step=.05>
+        <label for=op-fov>Field of view</label><input id=op-fov type=range min=.8 max=1.4 step=.02>
+        <label for=op-fx>Camera motion</label><input id=op-fx type=range min=0 max=1 step=.05>
+      </div>
       <div id=k>
         <p>
           <i><b>W</b><b>A</b><b>S</b><b>D</b></i>Swim
           <i><b>Q</b><b>E</b></i>Down / up
-          <i><b>Shift</b></i>Faster
+          <i><b>Shift</b></i>Scooter
           <i><b>1</b>–<b>6</b></i>Viewpoints
         </p>
         <p>
@@ -156,6 +189,7 @@ svg { width: 1.5em; height: 1.5em; fill: currentColor; }
           <i><b>Esc</b></i>Menu
           <i><b>U</b></i>Mute
           <i><b>H</b></i>Stats
+          <i><b>B</b></i>Benchmark
         </p>
       </div>
       <p id=h>Hold to swim forward · slide to steer · second finger to go faster</p>
