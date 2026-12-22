@@ -50,14 +50,15 @@ const shipL = (x, y, z, o) => {
   return o;
 };
 const shipW = (x, y, z) => bodyW(SHIP, x, y, z);
-// hull shape (same as the WGSL below): half beam at station x, height y; deck line
+// hull shape (same as the WGSL below): stem line, transom line, half beam at station x and height y, rail line
+const sxb = (y) => 23.4 + 5.2 * pow(clamp((y + 7.4) / 11, 0, 1), 0.6);
+const strn = (y) => -28 - 0.13 * max(y, 0);
 const shb = (x, y) => {
-  const t = x / 28, ct = clamp(t, 0, 1), cn = clamp(-t, 0, 1);
-  const plan = 6.4 * (1 - pow(ct, 1.8)) * (1 - 0.28 * cn * cn);
-  return plan * sqrt(clamp((y + 7.6) / 5.2, 0, 1)) * (1 - min(0.045 * max(y + 1, 0), 0.2));
+  const t = clamp(x / sxb(y), 0, 1), a = clamp(-x / 28, 0, 1), s = clamp((y + 7.55) / 5.4, 0, 1);
+  return 7 * pow(1 - pow(t, 2.5), 0.75) * (1 - 0.3 * a * a) * pow(s, mix(0.5, 1.25, max(t * t, 0.9 * pow(a, 2.5)))) * (1 - min(0.038 * max(y + 1, 0), 0.26));
 };
-const stopY = (x) => { const t = x / 28; return (x < -20 ? 7.25 : x < -12 ? 4.35 : x > 14 ? 3.95 : 1.15) + (t < 0 ? 1.5 : 1.2) * t * t * t * t + 1.1 * t * t; };
-const shullOuter = (x, y, z) => max(max((abs(z) - shb(x, y)) * 0.75, max(x - 28, -28 - 0.035 * z * z - x)), max(-7.4 - y, y - stopY(x)));
+const stopY = (x) => { const t = x / 28; return 1.25 + 3.2 * sstep(-10.6, -12.2, x) + 3 * sstep(-18.4, -20.2, x) + 2.75 * sstep(12.2, 14, x) + (t < 0 ? 0.9 * pow(clamp((-x - 20) / 8, 0, 1), 1.5) : 0.8 * pow(clamp((x - 16) / 12, 0, 1), 2)) + 0.25 * t * t; };
+const shullOuter = (x, y, z) => max(max((abs(z) - shb(x, y)) * 0.6, max(x - sxb(y) - 0.2, strn(y) - x)), max(-7.4 - y, y - stopY(x)));
 const _sl = [0, 0, 0];
 // inside (or within mg metres of) the hull, up to 2 m above its rails: kept clear of plants, rocks and bubbles
 const inShip = (x, y, z, mg = 1) => { const q = shipL(x, y, z, _sl); return abs(q[0]) < 34 && abs(q[2]) < 9 && shullOuter(q[0], min(q[1], stopY(q[0]) - 0.1), q[2]) < mg && q[1] < stopY(q[0]) + 2; };
@@ -109,20 +110,22 @@ fn smin(a: f32, b: f32, k: f32) -> f32 { let h = sat(.5 + .5 * (b - a) / k); ret
 fn hash11(n: f32) -> f32 { return fract(sin(n * 127.1) * 43758.5453); }
 `;
 const W_SHIP = SDF_HEAD + /*wgsl*/`
+fn sst(a: f32, b: f32, x: f32) -> f32 { let t = sat((x - a) / (b - a)); return t * t * (3. - 2. * t); }
+fn xbow(y: f32) -> f32 { return 23.4 + 5.2 * pow(sat((y + 7.4) / 11.), .6); }
+fn xstern(y: f32) -> f32 { return -28. - .13 * max(y, 0.); }
 fn hb(x: f32, y: f32) -> f32 {
+  let t = sat(x / xbow(y)); let a = sat(-x / 28.); let s = sat((y + 7.55) / 5.4);
+  return 7. * pow(1. - pow(t, 2.5), .75) * (1. - .3 * a * a) * pow(s, mix(.5, 1.25, max(t * t, .9 * pow(a, 2.5)))) * (1. - min(.038 * max(y + 1., 0.), .26));
+}
+fn topY(x: f32) -> f32 {
   let t = x / 28.;
-  var plan = 6.4 * (1. - pow(sat(t), 1.8));
-  plan *= 1. - .28 * pow(sat(-t), 2.);
-  let sec = pow(sat((y + 7.6) / 5.2), .5);
-  return plan * sec * (1. - min(.045 * max(y + 1., 0.), .2));
+  return 1.25 + 3.2 * sst(-10.6, -12.2, x) + 3. * sst(-18.4, -20.2, x) + 2.75 * sst(12.2, 14., x) + select(.8 * pow(sat((x - 16.) / 12.), 2.), .9 * pow(sat((-x - 20.) / 8.), 1.5), t < 0.) + .25 * t * t;
 }
-fn topY(x: f32) -> f32 { let t = x / 28.; return select(select(select(1.15, 3.95, x > 14.), 4.35, x < -12.), 7.25, x < -20.) + select(1.2, 1.5, t < 0.) * t * t * t * t + 1.1 * t * t; }
 fn hullOuter(q: vec3f) -> f32 {
-  let wale = .12 * max(max(1. - abs(q.y + .9) * 6., 1. - abs(q.y + 3.1) * 6.), 1. - abs(q.y - 1.) * 7.);
-  let tr = -28. - .035 * q.z * q.z - .06 * max(q.y, 0.);
-  return max(max((abs(q.z) - hb(q.x, q.y) - max(wale, 0.)) * .75, max(q.x - 28., tr - q.x)), max(-7.4 - q.y, q.y - topY(q.x)));
+  let wale = .1 * max(1. - abs(q.y + .75) * 3., 1. - abs(q.y + 3.05) * 3.);
+  return max(max((abs(q.z) - hb(q.x, q.y) - max(wale, 0.) - .04) * .6, max(q.x - xbow(q.y) - .2, xstern(q.y) - q.x)), max(-7.4 - q.y, q.y - topY(q.x)));
 }
-fn hullInner(q: vec3f) -> f32 { return max(max((abs(q.z) - hb(q.x, q.y) + .38) * .75, max(q.x - 27.4, -27.62 - q.x)), -6.95 - q.y); }
+fn hullInner(q: vec3f) -> f32 { return max(max((abs(q.z) - hb(q.x, q.y) + .32) * .6, max(q.x - xbow(q.y) + .5, xstern(q.y) + .32 - q.x)), -6.95 - q.y); }
 fn bx(q: vec3f, lo: vec3f, hi: vec3f) -> f32 { return sdBox(q - (lo + hi) * .5, (hi - lo) * .5); }
 fn cylY(q: vec3f, c: vec3f, r: f32, h: f32) -> f32 { let d = vec2f(length(q.xz - c.xz) - r, abs(q.y - c.y) - h); return min(max(d.x, d.y), 0.) + length(max(d, vec2f(0.))); }
 // transverse bulkhead at x = xc spanning y0..y1 with a doorway |z - dz| < dw, up to 2.6 m high
@@ -133,6 +136,7 @@ fn bulk(q: vec3f, xc: f32, y0: f32, y1: f32, dz: f32, dw: f32) -> f32 {
 fn rep(x: f32, s: f32, lo: f32, hi: f32) -> f32 { return x - clamp(round(x / s), lo, hi) * s; }
 fn nz(p: vec3f) -> vec2f { return vec2f(vn(p), vn(p + vec3f(31.7, 17.3, 5.9))); }
 // iron: cannon barrels, capstan bands, lanterns
+/*CARGO*/
 fn iron(q: vec3f) -> f32 {
   let az = abs(q.z);
   let cx = rep(q.x + 9.5, 7., 0., 3.);
@@ -148,37 +152,31 @@ fn shipSDF(q: vec3f) -> f32 {
   if (ho > 2.6 && q.y < .5) { return 2.5; }
   let hi = hullInner(q);
   let az = abs(q.z);
-  let nn = nz(q * .9) - .5; let n1 = nn.x; let n2 = vn(q * .33 + 4.) - .5;
-  // ---- shell with openings
+  // ---- shell with openings (SIDEPORTS, STERNW, BREACH in galleon.js)
   var cut = 1e3;
-  cut = min(cut, sdBox(vec3f(rep(q.x + 9.5, 3.5, 0., 6.), q.y + 1.9, az - 6.), vec3f(.45, .4, 3.)));        // gun ports
-  cut = min(cut, sdBox(vec3f(rep(q.x + 23.5, 6., 0., 1.), q.y + 1.9, az - 6.), vec3f(.4, .35, 3.)));       // aft cabin ports
-  cut = min(cut, sdBox(vec3f(q.x + 28., q.y - 1.65, rep(q.z, 1.6, -2., 2.)), vec3f(1.2, .75, .5)));         // great cabin stern windows
-  cut = min(cut, sdBox(vec3f(q.x + 28., q.y - 4.75, rep(q.z, 1.7, -1., 1.)), vec3f(1.2, .6, .5)));          // poop cabin windows
-  cut = min(cut, sdBox(vec3f(q.x + 28., q.y + 1.9, az - 1.6), vec3f(1.2, .4, .45)));                          // stern chasers
-  cut = min(cut, sdBox(vec3f(rep(q.x + 24.5, 2.2, 0., 1.), q.y - 1.7, az - 5.), vec3f(.6, .6, 3.)));        // quarter gallery windows
-  cut = min(cut, sdBox(vec3f(rep(q.x + 25., 1.9, 0., 2.), q.y - 4.8, az - 5.), vec3f(.5, .55, 3.)));        // poop cabin side windows
-  cut = min(cut, sdEll(q - vec3f(5., -4.7, -5.8), vec3f(3.2, 2.5, 3.)) + n2 * 2.4 + n1 * .5);                 // port-side breach into the hold
-  cut = min(cut, sdEll(q - vec3f(20.5, -1.4, 3.6), vec3f(2.4, 1.9, 2.6)) + n2 * 1.8);                          // starboard bow breach
+  cut = min(cut, sdBox(vec3f(rep(q.x + 9.5, 3.5, 0., 6.), q.y + 1.9, az - 6.), vec3f(.45, .4, 3.)));
+  cut = min(cut, sdBox(vec3f(rep(q.x + 23.5, 6., 0., 1.), q.y + 1.9, az - 6.), vec3f(.4, .35, 3.)));
+  cut = min(cut, sdBox(vec3f(rep(q.x + 24.5, 2.2, 0., 1.), q.y - 1.7, az - 5.), vec3f(.6, .6, 3.)));
+  cut = min(cut, sdBox(vec3f(rep(q.x + 25., 1.9, 0., 2.), q.y - 4.8, az - 5.), vec3f(.5, .55, 3.)));
+  cut = min(cut, sdBox(vec3f(q.x + 28., q.y - 1.65, az - 1.6), vec3f(1.4, .75, .5)));   // the two broken-out windows of the great cabin
+  cut = min(cut, sdBox(vec3f(q.x + 28.5, q.y - 4.75, q.z), vec3f(1.4, .6, .5)));         // and of the poop cabin
+  cut = min(cut, sdBox(vec3f(q.x + 28., q.y + 1.9, az - 1.6), vec3f(1.2, .4, .45)));     // stern chasers
+  let cutP = cut; // ports and windows, clear of frames
+  cut = min(cut, sdEll(q - vec3f(5., -4.7, -5.8), vec3f(3.1, 2.3, 3.)));
+  cut = min(cut, sdEll(q - vec3f(20.5, -1.4, 3.6), vec3f(2.3, 1.8, 2.8)));
   var d = max(max(ho, -hi), -cut);
-  // ribs (frames) survive in the breaches
-  let rx = rep(q.x, 1.4, -19., 19.);
-  let ribs = max(max(ho, -(hi + .26)), abs(rx) - .11);
-  d = min(d, max(ribs, -(sdEll(q - vec3f(4.2, -4.9, -6.), vec3f(1.5, 1.5, 3.)) + n1 * .8)));
+  // frames survive in the breaches
+  let rx = rep(q.x + 27.3, 1.4, 0., 38.);
+  d = min(d, max(max(max(ho + .06, -(hi + .1)), abs(rx) - .1), -cutP));
   // open gun-port lids, stern gallery with rail, quarter-gallery roofs
   {
-    let lx = rep(q.x + 9.5, 3.5, 0., 6.);
-    let hbx = hb(q.x - lx, -1.4);
-    var lq = vec3f(lx, q.y + 1.42, az - hbx - .1);
-    let r2 = rot2(-1.35) * lq.zy; lq = vec3f(lq.x, r2.y, r2.x);
-    d = min(d, sdBox(lq - vec3f(0., 0., .42), vec3f(.5, .05, .42)));
     d = min(d, bx(q, vec3f(-29.3, .35, -4.3), vec3f(-27.8, .6, 4.3)));
     d = min(d, sdBox(vec3f(q.x + 29.2, q.y - 1.05, rep(q.z, .6, -7., 7.)), vec3f(.08, .5, .08)));
     d = min(d, bx(q, vec3f(-29.32, 1.5, -4.3), vec3f(-29.08, 1.68, 4.3)));
-    d = min(d, bx(q, vec3f(-29., 2.9, -4.5), vec3f(-27.8, 3.15, 4.5)));
-    d = min(d, bx(q, vec3f(-29.2, 5.75, -3.6), vec3f(-27.8, 6., 3.6)));
-    d = min(d, bx(vec3f(q.x, q.y, az), vec3f(-26.2, 2.75, 4.3), vec3f(-21.2, 3., 5.6)));
-    d = min(d, bx(vec3f(q.x, q.y, az), vec3f(-26.2, .3, 4.3), vec3f(-21.2, .55, 5.6)));
+    let bay = .95 * sqrt(max(0., 1. - pow(abs((q.x + 23.5) / 2.75), 3.))); let hz = az - hb(q.x, q.y);
+    let bx1 = max(max(hz - bay, -hz - .1), abs(q.x + 23.5) - 2.75);
+    d = min(d, min(max(bx1, abs(q.y - .45) - .15), max(bx1, abs(q.y - 3.) - .2)));
+    for (var k = 0; k < 6; k++) { let px = array<f32, 6>(-26., -25.1, -24., -23., -21.9, -21.)[k]; d = min(d, max(max(abs(q.x - px) - .08, abs(hz - bay) - .08), abs(q.y - 1.7) - 1.2)); }
   }
   // keel, stern post / rudder
   d = min(d, bx(q, vec3f(-27.5, -8., -.22), vec3f(25., -7.2, .22)));
@@ -190,9 +188,8 @@ fn shipSDF(q: vec3f) -> f32 {
   hatch = min(hatch, bx(q, vec3f(-10.6, -3.9, -1.2), vec3f(-8.2, .6, 1.2)));         // aft companion: weather + gun deck
   hatch = min(hatch, bx(q, vec3f(2.8, -3.9, -1.5), vec3f(6.2, -2.7, 1.5)));          // gun deck -> hold
   hatch = min(hatch, bx(q, vec3f(-24.6, 2.6, -1.), vec3f(-22.4, 3.8, 1.)));          // skylight over the great cabin
-  hatch = min(hatch, sdEll(q - vec3f(20., 2.8, 2.2), vec3f(2.4, 1.2, 2.)) + n2 * 1.6);  // collapsed forecastle deck
-  hatch = min(hatch, sdEll(q - vec3f(-4., 0., -3.4), vec3f(2.2, .8, 1.6)) + n2 * 1.5); // rotted weather deck
-  hatch = min(hatch, max((.71 - vn(q * vec3f(.35, 0., 1.1) + 3.)) * .9, abs(q.y - 1.4) - 2.));
+  hatch = min(hatch, sdEll(q - vec3f(20., 2.8, 2.2), vec3f(2.3, 1.2, 1.9)));  // collapsed forecastle deck
+  hatch = min(hatch, sdEll(q - vec3f(-4., 0., -3.4), vec3f(2.1, .8, 1.5))); // rotted weather deck
   var decks = 1e3;
   decks = min(decks, abs(q.y + 6.3) - .12);
   decks = min(decks, abs(q.y + 3.3) - .12);
@@ -239,9 +236,9 @@ fn shipSDF(q: vec3f) -> f32 {
     d = min(d, min(sdBox(lq - vec3f(0., .45, 0.), vec3f(.07, .45, .07)), sdBox(lq - vec3f(0., 1.25, 0.), vec3f(.3, .38, .3)) - .05));
   }
   // ---- masts, tops, yards, bowsprit
-  d = min(d, max(sdCapsule(q, vec3f(0., -7., 0.), vec3f(0., 31., 0.), .6 - .011 * (q.y + 7.)), q.y - 29.5 - n1 * 1.5));
-  d = min(d, max(sdCapsule(q, vec3f(16., -6.5, 0.), vec3f(16.9, 26., 0.), .52 - .01 * (q.y + 6.5)), q.y - 23. - n1 * 2.5));
-  d = min(d, max(sdCapsule(q, vec3f(-16., -3.3, 0.), vec3f(-16., 20., 0.), .42 - .007 * (q.y + 3.3)), q.y - 18.5 - n1 * 2.));
+  d = min(d, max(sdCapsule(q, vec3f(0., -7., 0.), vec3f(0., 31., 0.), .6 - .011 * (q.y + 7.)), q.y - 29.6));
+  d = min(d, max(sdCapsule(q, vec3f(16., -6.5, 0.), vec3f(16.9, 26., 0.), .52 - .01 * (q.y + 6.5)), q.y - 23.6));
+  d = min(d, max(sdCapsule(q, vec3f(-16., -3.3, 0.), vec3f(-16., 20., 0.), .42 - .007 * (q.y + 3.3)), q.y - 18.6));
   d = min(d, sdCapsule(q, vec3f(-15.6, 18.4, .3), vec3f(-4., 6.5, 6.8), .26));                 // fallen mizzen topmast on the main yard
   d = min(d, cylY(q, vec3f(0., 17.5, 0.), 1.9, .16));
   d = min(d, cylY(q, vec3f(0., 26.5, 0.), 1.1, .12));
@@ -254,6 +251,7 @@ fn shipSDF(q: vec3f) -> f32 {
   d = min(d, sdCapsule(q, vec3f(4., .4, -4.2), vec3f(12.5, .36, 3.2), .2));                    // yard fallen on deck
   d = min(d, sdCapsule(q, vec3f(24.5, 1.5, 0.), vec3f(33.4, 5., 0.), .42 - .02 * (q.x - 24.5)));
   d = min(d, max(max(az - 1.7 * (1. - sat((q.x - 26.) / 6.)), abs(q.y - .9 - (q.x - 26.) * .25) - .3), max(26. - q.x, q.x - 31.5)));
+  d = min(d, sdCapsule(q, vec3f(27.2, -1.9, 0.), vec3f(33., 2.3, 0.), .32)); d = min(d, sdCapsule(q, vec3f(33.2, 2.4, 0.), vec3f(33.2, 4.4, 0.), .24)); // knee of the head, figurehead
   // ---- deck furniture
   d = min(d, min(cylY(q, vec3f(8., .6, 0.), .5, .6), cylY(q, vec3f(8., 1.25, 0.), .75, .12)));     // capstan
   {
@@ -273,33 +271,23 @@ fn shipSDF(q: vec3f) -> f32 {
   // great cabin: table, benches, chest, shelves; wardroom table
   d = min(d, bx(q, vec3f(-25.4, .95, -.9), vec3f(-22., 1.08, .9)));
   d = min(d, sdBox(vec3f(abs(q.x + 23.7) - 1.45, q.y - .5, az - .7), vec3f(.09, .5, .09)));
-  d = min(d, sdBox(vec3f(q.x + 23.7, q.y - .3, az - 1.5), vec3f(1.3, .3, .2)));
   d = min(d, bx(q, vec3f(-27., .1, -3.4), vec3f(-25.9, .9, -2.6)) - .04);
   d = min(d, max(bx(q, vec3f(-20.6, .1, 1.6), vec3f(-20.1, 2.9, 3.8)), -sdBox(vec3f(q.x + 20.5, rep(q.y - .5, .7, 0., 3.), q.z - 2.7), vec3f(.3, .26, .95))));
   d = min(d, bx(q, vec3f(-17.6, .9, -1.), vec3f(-14.4, 1.02, 1.)));
   d = min(d, sdBox(vec3f(abs(q.x + 16.) - 1.4, q.y - .5, az - .8), vec3f(.08, .5, .08)));
-  // hold cargo: barrels and crates on a jittered grid with an aisle down the middle (neighbour cells checked too)
+  // hold cargo (CARGO in galleon.js)
   if (q.y < -2.6 && abs(q.x) < 13.) {
-    let cs = 1.45;
-    let c0 = vec2f(round(q.x / cs), round(q.z / cs));
     var cargo = 1e3;
-    for (var k = 0; k < 9; k++) {
-      let ci = c0 + vec2f(f32(k % 3 - 1), f32(k / 3 - 1));
-      let hh = hash12(ci + 7.3);
-      if (abs(ci.y) < .5 || hh <= .35 || abs(ci.x) > 7.5) { continue; }
-      let lp = vec3f(q.x - ci.x * cs + (hash12(ci + 1.1) - .5) * .2, q.y + 6.18, q.z - ci.y * cs + (hash12(ci + 2.2) - .5) * .2);
-      var o: f32;
-      if (hh > .7) {
-        o = cylY(lp, vec3f(0., .6, 0.), .44 + .05 * cos(lp.y * 2.6 - 1.56), .6);
-        if (hh > .88) { o = min(o, cylY(lp, vec3f(0., 1.8, 0.), .42, .58)); }
-      } else { o = sdBox(lp - vec3f(0., .48, 0.), vec3f(.47, .48, .47)) - .015; }
-      cargo = min(cargo, o);
+    for (var k = 0; k < NCARGO; k++) {
+      let c = CARGO[k]; let lp = q - vec3f(c.x, -6.18, c.y); if (dot(lp.xz, lp.xz) > 4.) { continue; }
+      if (c.z > .5) { cargo = min(cargo, cylY(lp, vec3f(0., .58 * c.z, 0.), .47, .58 * c.z)); }
+      else { let r = rot2(c.w) * lp.xz; cargo = min(cargo, sdBox(vec3f(r.x, lp.y - .47, r.y), vec3f(.48, .48, .48))); }
     }
     d = min(d, max(cargo, hi + .1));
   }
   // stanchions down the centreline of the gun deck and hold
   d = min(d, max(sdBox(vec3f(rep(q.x - 3.5, 7., -3., 1.), q.y + 3.3, q.z), vec3f(.14, 3., .14)), ho));
-  return d + n1 * .012 + n2 * .015;
+  return d;
 }
 fn SDF(q: vec3f) -> f32 { return shipSDF(q); }
 fn MAT(q: vec3f) -> bool { return iron(q) < .08; }
@@ -355,16 +343,12 @@ fn gtri(v: vec3f) -> f32 {
 }
 `;
 
-// GPU -> mesh for a distance function: grid n (multiples of 4) from corner o with spacing vs. Returns { vb, ib, nv }
-// (solid vertex format, positions in local metres); keep(G) may copy what it needs from the grid first.
-async function buildSDF(code, o, n, vs, keep) {
-  const [nx, ny, nz] = n, size = nx * ny * nz * 4, SMIN = o, SVS = vs;
-  const m = mod(code);
+// samples a distance function on the GPU: the grid as a storage buffer (bg), mapped for reading (br), and its uniforms
+async function sdfGrid(code, SMIN, n, SVS) {
+  const [nx, ny, nz] = n, size = nx * ny * nz * 4, m = mod(code);
   const pG = device.createComputePipeline({ layout: 'auto', compute: { module: m, entryPoint: 'grid' } });
-  const pV = device.createComputePipeline({ layout: 'auto', compute: { module: m, entryPoint: 'vert' } });
   const ub = new ArrayBuffer(48), uu = new Uint32Array(ub), uf = new Float32Array(ub);
   uu[0] = nx; uu[1] = ny; uu[2] = nz; uf[4] = SMIN[0]; uf[5] = SMIN[1]; uf[6] = SMIN[2]; uf[7] = SVS;
-  let bu = buf(new Uint8Array(ub), BU.UNIFORM);
   const bg = device.createBuffer({ size, usage: BU.STORAGE | BU.COPY_SRC }), br = device.createBuffer({ size, usage: BU.MAP_READ | BU.COPY_DST });
   // in slabs of 16 layers, each its own submit, so no single GPU job runs long enough to trip a driver timeout
   let e, c;
@@ -378,14 +362,21 @@ async function buildSDF(code, o, n, vs, keep) {
   uu[8] = 0;
   e = device.createCommandEncoder(); e.copyBufferToBuffer(bg, 0, br, 0, size); Q.submit([e.finish()]);
   await br.mapAsync(GPUMapMode.READ);
-  const G = new Float32Array(br.getMappedRange());
+  return { bg, br, ub, m };
+}
+// GPU -> mesh for a distance function: grid n (multiples of 4) from corner o with spacing vs. Returns { vb, ib, nv }
+// (solid vertex format, positions in local metres); keep(G) may copy what it needs from the grid first.
+async function buildSDF(code, o, n, vs, keep) {
+  const [nx, ny, nz] = n, SMIN = o, SVS = vs, { bg, br, ub, m } = await sdfGrid(code, o, n, vs), uu = new Uint32Array(ub);
+  const pV = device.createComputePipeline({ layout: 'auto', compute: { module: m, entryPoint: 'vert' } });
+  let e, c, bu; const G = new Float32Array(br.getMappedRange());
   if (keep) keep(G);
   const sn = surfaceNets(G, nx, ny, nz);
   br.unmap(); br.destroy();
   // per-vertex pass
   const nv = sn.nv, V = new Float32Array(nv * 4);
   for (let k = 0; k < nv; k++) { V[k * 4] = sn.pos[k * 3]; V[k * 4 + 1] = sn.pos[k * 3 + 1]; V[k * 4 + 2] = sn.pos[k * 3 + 2]; }
-  uu[3] = nv; bu.destroy(); bu = buf(new Uint8Array(ub), BU.UNIFORM);
+  uu[3] = nv; bu = buf(new Uint8Array(ub), BU.UNIFORM);
   const bv = buf(V, BU.STORAGE), bo = device.createBuffer({ size: nv * 16, usage: BU.STORAGE | BU.COPY_SRC }), bor = device.createBuffer({ size: nv * 16, usage: BU.MAP_READ | BU.COPY_DST });
   e = device.createCommandEncoder(); c = e.beginComputePass();
   c.setPipeline(pV); c.setBindGroup(0, device.createBindGroup({ layout: pV.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: bu } }, { binding: 1, resource: { buffer: bg } }, { binding: 2, resource: { buffer: bv } }, { binding: 3, resource: { buffer: bo } }] }));
@@ -402,8 +393,55 @@ async function buildSDF(code, o, n, vs, keep) {
   bor.unmap(); for (const b of [bor, bo, bv, bg, bu]) b.destroy();
   return { vb, ib: new Uint32Array(sn.idx), nv };
 }
-// the galleon, keeping a 0.3 m collision copy of its grid
-const buildShip = () => buildBody(SHIP, 'Galleon', W_SHIP + SDF_PASSES, SMIN, SN, SVS);
+// the galleon: its grid gives the collision copy and, for every vertex of the hard-surface model (galleon.js), how much
+// open water it sees. Returns { vb (28-byte vertices), ib, nExt }
+const W_AOV = /*wgsl*/`
+struct U { n: vec4u, o: vec4f, z: vec4u };
+@group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var<storage, read> G: array<f32>;
+@group(0) @binding(2) var<storage, read> V: array<vec4f>;
+@group(0) @binding(3) var<storage, read_write> O: array<f32>;
+fn gat(c: vec3i) -> f32 { let n = vec3i(u.n.xyz); let k = clamp(c, vec3i(0), n - 1); return G[k.x + n.x * (k.y + n.y * k.z)]; }
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) gid: vec3u) {
+  let vi = gid.x + u.z.x; if (vi >= u.n.w) { return; }
+  let v = V[vi]; let a = floor(v.w / 4096.); var e = vec2f(a, v.w - a * 4096.) / 2047.5 - 1.; // octahedral normal in w
+  var n = vec3f(e, 1. - abs(e.x) - abs(e.y)); if (n.z < 0.) { n = vec3f((1. - abs(n.yx)) * select(vec2f(-1.), vec2f(1.), n.xy >= vec2f(0.)), n.z); } n = normalize(n);
+  let p = v.xyz + n * .2; var vis = 0.; var ws = 0.; var near = 0.; var nw = 0.;
+  for (var k = 0; k < 32; k++) {
+    let ph = f32(k) * 2.39996; let ct = 1. - 2. * (f32(k) + .5) / 32.; let st = sqrt(1. - ct * ct); let dir = vec3f(cos(ph) * st, ct, sin(ph) * st);
+    let nd = dot(dir, n); if (nd < .05) { continue; }
+    let w = pow(clamp(dir.y * .55 + .5, 0., 1.), 3.) * nd; var t = .08; var open = 1.; var hit = 9.;
+    for (var s = 0; s < 18; s++) {
+      let c = (p + dir * t - u.o.xyz) / u.o.w; if (any(c < vec3f(0.)) || any(c > vec3f(u.n.xyz) - 1.)) { break; }
+      let g0 = gat(vec3i(round(c))); if (g0 > .03) { open = 0.; hit = t; break; } t += max(-g0, .12) * .9; if (t > 16.) { break; }
+    }
+    vis += open * w; ws += w; near += clamp(hit / 1.6, 0., 1.) * nd; nw += nd;
+  }
+  O[vi] = clamp(vis / max(ws, 1e-4) * .92 + .08, 0., 1.) * mix(.35, 1., near / max(nw, 1e-4));
+}`;
+async function buildShip() {
+  const g = meshGalleon(), nv = g.n, P = g.p, B = g.b; let hs = 2166136261; for (let i = 0; i < nv * 5; i += 7) hs = Math.imul(hs ^ round(P[i] * 1000), 16777619);
+  const code = W_SHIP.replace('/*CARGO*/', `const NCARGO = ${CARGO.length}; const CARGO = array<vec4f, ${CARGO.length}>(${CARGO.map((c) => `vec4f(${c.map((v) => v.toFixed(3)).join(', ')})`).join(', ')});`) + SDF_PASSES;
+  const pack = await memo('Galleon', code + W_AOV + hs + nv, async () => {
+    const { bg, br, ub } = await sdfGrid(code, SMIN, SN, SVS); bodyGrid(SHIP, new Float32Array(br.getMappedRange())); br.unmap(); br.destroy();
+    const V = new Float32Array(nv * 4), uu = new Uint32Array(ub), out = new Uint8Array(SHIP.g.length + nv); out.set(new Uint8Array(SHIP.g.buffer));
+    for (let i = 0; i < nv; i++) {
+      let x = B[i * 8], y = B[i * 8 + 1], z = B[i * 8 + 2]; const l = abs(x) + abs(y) + abs(z) || 1; x /= l; y /= l; z /= l; if (z < 0) { const a = (1 - abs(y)) * (x < 0 ? -1 : 1), b = (1 - abs(x)) * (y < 0 ? -1 : 1); x = a; y = b; }
+      V[i * 4] = P[i * 5]; V[i * 4 + 1] = P[i * 5 + 1]; V[i * 4 + 2] = P[i * 5 + 2]; V[i * 4 + 3] = round((x + 1) * 2047.5) * 4096 + round((y + 1) * 2047.5);
+    }
+    const p = device.createComputePipeline({ layout: 'auto', compute: { module: mod(W_AOV), entryPoint: 'main' } }), bv = buf(V, BU.STORAGE), size = (nv * 4 + 15) & ~15, bo = device.createBuffer({ size, usage: BU.STORAGE | BU.COPY_SRC }), rd = device.createBuffer({ size, usage: BU.MAP_READ | BU.COPY_DST }), STEP = 64 * 2048;
+    for (let o = 0; o < nv; o += STEP) {
+      uu[3] = nv; uu[8] = o; const bu = buf(new Uint8Array(ub), BU.UNIFORM), e = device.createCommandEncoder(), c = e.beginComputePass(); c.setPipeline(p);
+      c.setBindGroup(0, device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: [bu, bg, bv, bo].map((buffer, binding) => ({ binding, resource: { buffer } })) })); c.dispatchWorkgroups(2048); c.end(); Q.submit([e.finish()]); await Q.onSubmittedWorkDone(); bu.destroy();
+    }
+    const e = device.createCommandEncoder(); e.copyBufferToBuffer(bo, 0, rd, 0, size); Q.submit([e.finish()]); await rd.mapAsync(GPUMapMode.READ); const O = new Float32Array(rd.getMappedRange());
+    for (let i = 0; i < nv; i++) out[SHIP.g.length + i] = O[i] * 127; rd.unmap(); for (const b of [rd, bo, bv, bg]) b.destroy(); return out;
+  });
+  const ng = SHIP.cn[0] * SHIP.cn[1] * SHIP.cn[2]; SHIP.g = new Int8Array(pack.buffer, 0, ng);
+  const vb = new ArrayBuffer(nv * 28), f = new Float32Array(vb), u = new Uint8Array(vb), bu8 = new Uint8Array(B.buffer);
+  for (let i = 0; i < nv; i++) { const k = i * 7, q = i * 28, s = i * 8; f[k] = P[i * 5]; f[k + 1] = P[i * 5 + 1]; f[k + 2] = P[i * 5 + 2]; u[q + 12] = bu8[s]; u[q + 13] = bu8[s + 1]; u[q + 14] = bu8[s + 2]; u[q + 15] = pack[ng + i]; f[k + 4] = P[i * 5 + 3]; f[k + 5] = P[i * 5 + 4]; u[q + 24] = bu8[s + 4]; u[q + 25] = bu8[s + 5]; u[q + 26] = bu8[s + 6]; }
+  return { vb: u, ib: g.ib, nExt: g.nExt, nv };
+}
 // mesh and collision grid of a solid body, as one packed array (so the verification tools can keep it)
 async function buildBody(b, name, code, o, n, vs) {
   const a = await memo(name.replace(/\W/g, ''), code + o + n + vs, async () => {

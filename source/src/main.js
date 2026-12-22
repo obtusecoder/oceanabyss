@@ -30,7 +30,7 @@ device.lost.then((l) => {
   dead = body.className = 'l e'; $('s').textContent = 'The graphics device was lost. Reload the page to try again.';
 });
 // ?capture: render into an offscreen texture that the verification tools read back (no canvas presentation)
-const CAPQ = new URLSearchParams(location.search), CAP = CAPQ.has('capture'), DBG = CAPQ.get('dbg') || '';
+const CAPQ = new URLSearchParams(location.search), CAP = CAPQ.has('capture'), DBG = CAPQ.get('dbg') || '', BARE = CAPQ.has('bare'); // ?bare: the garden without plants and small rocks (tests)
 const ctx = canvas.getContext('webgpu'), FMT = CAP ? 'rgba8unorm' : navigator.gpu.getPreferredCanvasFormat();
 const Q = device.queue, HDR = 'rgba16float', DEPTH = 'depth32float';
 const TU = GPUTextureUsage, BU = GPUBufferUsage, SS = GPUShaderStage;
@@ -106,6 +106,8 @@ await say('Compiling shaders…', 0.05, 300);
 const mSolid = mod(W_SOLID), mLeaf = mod(W_LEAF), mAnim = mod(W_ANIM), mSurf = mod(W_SURF), mSpr = mod(W_SPR);
 const pTerrain = scenePipe(mSolid, 'vs', 'fs', [vbSolid, ibSolid], { cull: 'back' });
 const vbGrid = { arrayStride: 4, attributes: [A(0, 0, 'uint16x2')] }, ibPatch = { arrayStride: 32, stepMode: 'instance', attributes: [A(1, 0, 'float32x4'), A(2, 16, 'float32x4')] };
+const vbShipL = { arrayStride: 28, attributes: [A(0, 0, 'float32x3'), A(1, 12, 'snorm8x4'), A(2, 16, 'float32x2'), A(3, 24, 'uint8x4')] }, ibShipL = { arrayStride: 32, stepMode: 'instance', attributes: [A(4, 0, 'float32x4'), A(5, 16, 'float32x4')] };
+const pShip = scenePipe(mSolid, 'vsShip', 'fsShip', [vbShipL, ibShipL]), pShipSh = shadowPipe(mSolid, 'vsShipS', [vbShipL, ibShipL]);
 const pClip = scenePipe(mSolid, 'vsClip', 'fs', [vbGrid, ibPatch]), pClipSh = shadowPipe(mSolid, 'vsClipS', [vbGrid, ibPatch]);
 bOutL = device.createBuffer({ size: NSLOT * LCAP * 36, usage: BU.VERTEX | BU.COPY_DST }); bOutR = device.createBuffer({ size: NSLOT * RK * RCAP * 48, usage: BU.VERTEX | BU.COPY_DST });
 const PM = patchMesh(), vbPatch = buf(PM.v, BU.VERTEX), ixPatch = buf(PM.ix, BU.INDEX), bPatch = device.createBuffer({ size: PATCH.byteLength, usage: BU.VERTEX | BU.COPY_DST });
@@ -315,7 +317,10 @@ const meshes = [meshChunk(1, 3), meshChunk(7, 3), meshChunk(13, 3), meshChunk(22
   meshLathe([[0, 0, 0.5], [0.5, 0, 0.7], [0.72, 0.18, 1], [0.74, 0.38, 1], [0.62, 0.5, 0.9], [0.48, 0.42, 0.45], [0.4, 0.2, 0.15], [0, 0.14, 0.06]], 18, 0.25, 10),
   meshCoral(0), meshCoral(1), meshTubes()].map((m) => m.build());
 const MON = await buildMons();
-meshes.push(meshFluke(), await buildShip(), meshManta().build(), meshFish().build(),
+const GAL = await buildShip(), vbShip = buf(GAL.vb, BU.VERTEX), ixShip = buf(GAL.ib, BU.INDEX), inShipB = buf(new Float32Array([...SHIP.c, 1, ...SHIP.q]), BU.VERTEX);
+const drawShip = (r, n) => { r.setVertexBuffer(0, vbShip); r.setVertexBuffer(1, inShipB); r.setIndexBuffer(ixShip, 'uint32'); r.drawIndexed(n); };
+meshes.push(meshFluke(), meshFish().build(), // 11: free
+  meshManta().build(), meshFish().build(),
   meshChunk(3).build(), meshChunk(11).build(), meshChunk(29).build(), meshChunk(5, 3).build(), meshChunk(17, 3).build(), meshChunk(41, 3).build(), meshChunk(9, 1).build(), meshCoral(0, 1).build(), meshCoral(1, 1).build(), meshChunk(5, 2, 1).build(), meshChunk(17, 2, 1).build(), meshChunk(41, 2, 1).build());
 const MONI = meshes.length; for (const m of MON) meshes.push(m.mesh);
 const SWI = meshes.length; for (const m of await buildLife()) meshes.push(m);
@@ -363,6 +368,7 @@ Q.writeTexture({ texture: tMap }, Wd.gm, { bytesPerRow: 2048 }, [512, 512]);
   const all = !LV && !CAPQ.has('quick'); // ?quick: the verification tools skip them
   if (all) for (let i = 0; i < NCHUNK; i++) { r.setVertexBuffer(1, ibChunk[i]); r.drawIndexed(meshes[14 + i].ib.length, Wd.chunks[i].n, meshes[14 + i].i0, meshes[14 + i].v0, 0); }
   if (all) for (let i = 0; i < 6; i++) if (Wd.props[i].n) { r.setVertexBuffer(1, ibProp[i]); r.drawIndexed(meshes[4 + i].ib.length, Wd.props[i].n, meshes[4 + i].i0, meshes[4 + i].v0, 0); }
+  r.setPipeline(pShipSh); drawShip(r, GAL.ib.length);
   r.setPipeline(pLeafSh); r.setVertexBuffer(0, ibBig); r.draw(6, Wd.big.n);
   r.end();
   Q.submit([e.finish()]);
@@ -564,16 +570,21 @@ let render = () => {
   }
   r.setVertexBuffer(1, ibSolids);
   r.setPipeline(pSolid); r.setVertexBuffer(0, vbMesh); r.setIndexBuffer(ibMesh, 'uint32');
-  for (let i = 0; i < 12; i++) { const g = Wd.solids.ranges[i]; if (g[1] && (i === 11 ? bodyVis(SHIP, cx, cy, cz, 230) : inGarden)) r.drawIndexed(meshes[i].ib.length, g[1], meshes[i].i0, meshes[i].v0, g[0]); }
+  for (let i = 0; i < 12; i++) { const g = Wd.solids.ranges[i]; if (g[1] && inGarden) r.drawIndexed(meshes[i].ib.length, g[1], meshes[i].i0, meshes[i].v0, g[0]); }
+  // the galleon: rooms, cargo and fine rigging only from close by
+  if (bodyVis(SHIP, cx, cy, cz, 200)) {
+    const dx = cx - SHIP.c[0], dy = cy - SHIP.c[1], dz = cz - SHIP.c[2]; r.setPipeline(pShip); drawShip(r, dx * dx + dy * dy + dz * dz < 62 * 62 ? GAL.ib.length : GAL.nExt);
+    r.setPipeline(pSolid); r.setVertexBuffer(0, vbMesh); r.setIndexBuffer(ibMesh, 'uint32');
+  }
   r.setVertexBuffer(1, ibMon);
   for (let i = 0; i < MON.length; i++) { const m = meshes[MONI + i]; if (bodyVis(BODIES[i + 1], cx, cy, cz, 230)) r.drawIndexed(m.ib.length, 1, m.i0, m.v0, i); }
   r.setVertexBuffer(1, ibRel); if (nRel < NREL) for (let k = 0; k < 2; k++) { const m = meshes[RELI + k]; r.drawIndexed(m.ib.length, NREL / 2, m.i0, m.v0, k * NREL / 2); }
-  for (let i = 0; i < NCHUNK; i++) {
+  if (!BARE) for (let i = 0; i < NCHUNK; i++) {
     const c = Wd.chunks[i], big = i > 2 && i < 6; r.setVertexBuffer(1, ibChunk[i]);
     drawCells(r, c.start, c.lo, c.hi, 3, meshes[14 + i], 0, 0, i > 5 ? 30 : big ? 40 : 96);
     if (big) drawCells(r, c.start, c.lo, c.hi, 3, meshes[20 + i], 0, 40, 150);
   }
-  for (let i = 0; i < 6; i++) {
+  if (!BARE) for (let i = 0; i < 6; i++) {
     const lod = i === 3 || i === 4; r.setVertexBuffer(1, ibProp[i]);
     drawCells(r, Wd.props[i].start, Wd.props[i].lo, Wd.props[i].hi, 3, meshes[4 + i], 0, 0, lod ? 6 : 110);
     if (lod) drawCells(r, Wd.props[i].start, Wd.props[i].lo, Wd.props[i].hi, 3, meshes[18 + i], 0, 6, 110);
@@ -587,10 +598,12 @@ let render = () => {
     }
   }
   // kelp and plants: 9-row blades up close, 5 rows mid-range, a decimated set far away
+  if (!BARE) {
   r.setPipeline(pLeaf); r.setVertexBuffer(0, ibBig); drawCells(r, Wd.big.start, Wd.big.lo, Wd.big.hi, 5, false, 18, 0, 24);
   r.setPipeline(pLeaf5); drawCells(r, Wd.big.start, Wd.big.lo, Wd.big.hi, 5, false, 10, 24, 58);
   r.setPipeline(pLeafF); r.setVertexBuffer(0, ibBigF); drawCells(r, Wd.bigF.start, Wd.bigF.lo, Wd.bigF.hi, 5, false, 6, 58, 150);
   r.setPipeline(pLeafS); r.setVertexBuffer(0, ibSmall); drawCells(r, Wd.small.start, Wd.small.lo, Wd.small.hi, 1.5, false, 6, 0, 70);
+  }
   // open-ocean tiles: rocks, then plants with the blade detail by distance
   r.setPipeline(pSolid); r.setVertexBuffer(0, vbMesh); r.setVertexBuffer(1, bOutR); r.setIndexBuffer(ibMesh, 'uint32');
   for (let s = 0; s < NSLOT; s++) {
@@ -864,7 +877,7 @@ if (CAP) {
   window.__bench = async (n) => { menu = false; window.__nodraw = 1; dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB' })); for (let i = 0; i < n; i++) { F[LAST] += 200; step(200); } return info.textContent; };
   window.__poses = () => POSES.map((p) => p.slice());
   window.__h = (x, z) => hAt(x, z);
-  window.__ship = () => [SHIP.c, SHIP.q, meshes[11].nv, meshes[11].ib.length / 3];
+  window.__ship = () => [SHIP.c, SHIP.q, GAL.nv, GAL.ib.length / 3, GAL.nExt / 3];
   window.__ready = true;
 } else {
   ui(true);

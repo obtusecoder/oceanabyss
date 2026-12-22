@@ -345,7 +345,7 @@ fn torch(p: vec3f, n: vec3f) -> vec3f {
   let v = p - (g.cam.xyz - g.up.xyz * .18 + g.right.xyz * .12); let d2 = dot(v, v); let d = sqrt(d2); let l = v / max(d, 1e-3);
   let cs = dot(l, g.fwd.xyz);
   let cone = ss(.80, .965, cs) + ss(.45, .88, cs) * .1;
-  return vec3f(1., .93, .82) * k * cone * sat(dot(n, -l) * .85 + .15) * exp(-sg(0.) * d * 1.8) / (.6 + d2 * .30);
+  return vec3f(1., .93, .82) * k * cone * sat(dot(n, -l) * .85 + .15) * exp(-sg(0.) * d * 1.8) / (1.5 + d2 * .28);
 }
 `;
 
@@ -391,6 +391,75 @@ struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
 @vertex fn vsClipS(@location(0) gv: vec2u, @location(1) a: vec4f, @location(2) b: vec4f) -> @builtin(position) vec4f {
   let x = a.x + f32(gv.x) * a.z; let z = a.y + f32(gv.y) * a.z;
   return g.vp * vec4f(x, hS(vec2f(x, z)).x - 4. * ss(191., 188.5, max(abs(x), abs(z))), z, 1.);
+}
+// the galleon's hard-surface model (galleon.js)
+struct SI { @location(0) p: vec3f, @location(1) n: vec4f, @location(2) uv: vec2f, @location(3) m: vec4u, @location(4) a: vec4f, @location(5) q: vec4f };
+struct SO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n: vec3f, @location(2) uv: vec2f, @location(3) @interpolate(flat) m: vec2f, @location(4) ao: f32, @location(5) op: vec3f, @location(6) cut: f32 };
+@vertex fn vsShip(i: SI) -> SO {
+  var o: SO; let w = i.a.xyz + qrot(i.q, i.p);
+  o.cp = g.vp * vec4f(w, 1.); o.wp = w; o.n = qrot(i.q, i.n.xyz); o.uv = i.uv; o.m = vec2f(f32(i.m.x), f32(i.m.y) / 255.); o.ao = i.n.w; o.op = i.p; o.cut = select((f32(i.m.z) - 64.) / 63., 1., i.m.z == 0u); return o;
+}
+@vertex fn vsShipS(i: SI) -> @builtin(position) vec4f { return g.vp * vec4f(i.a.xyz + qrot(i.q, i.p), 1.); }
+fn hueOf(r: f32) -> vec3f { // cloth, leather and book bindings
+  if (r < .15) { return vec3f(.36, .33, .26); } if (r < .35) { return vec3f(.17, .09, .05); } if (r < .5) { return vec3f(.07, .10, .075); } if (r < .65) { return vec3f(.06, .075, .11); } if (r < .8) { return vec3f(.13, .10, .06); } return vec3f(.20, .045, .04);
+}
+@fragment fn fsShip(i: SO, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
+  let mt = i32(i.m.x + .5); let rn = i.m.y; let dist = length(i.wp - g.cam.xyz); let V = normalize(g.cam.xyz - i.wp);
+  var n0 = normalize(i.n); if (mt == 4 && !ff) { n0 = -n0; }
+  // textures along the piece (grain) and over the whole ship (growth, silt)
+  let uv = i.uv + vec2f(rn * 17.3, rn * 5.1);
+  let g1 = textureSample(tD, sR, uv * vec2f(.09, 1.1)); let g2 = textureSample(tD, sR, uv * vec2f(.45, 5.)); let g3 = textureSample(tD, sR, uv * vec2f(1.9, 1.9));
+  let P = i.op; let b1 = textureSample(tD, sR, P.xy * .11 + P.z * .07); let b2 = textureSample(tD, sR, P.xz * .37 + P.y * .23); let b3 = textureSample(tD, sR, (P.zy + P.x * .3) * 1.7);
+  let ca = caus(i.wp, dist); let near = ss(28., 5., dist);
+  let wood = mt < 2 || mt == 5 || mt == 6 || mt == 10;
+  if (i.cut + (g3.b - .5) * .35 + (g1.a - .5) * .2 < 0.) { discard; } // torn sails
+  // relief: grain and fine checks in wood, pitting in metal, weave in canvas and rope
+  var h = select(b3.b * .5 + g3.b * .5, g1.b * .55 + g2.b * .45, wood);
+  if (mt == 3) { h = .5 + .5 * sin(i.uv.x * 95. + i.uv.y * 130.) * ss(14., 5., dist); } if (mt == 4 || mt == 11) { h = .5 + .25 * (sin(i.uv.x * 1500.) + sin(i.uv.y * 1500.)) * ss(1.8, .7, dist); }
+  let dx = dpdx(i.wp); let dy = dpdy(i.wp); let hx = dpdx(h); let hy = dpdy(h); let r1 = cross(dy, n0); let r2 = cross(n0, dx); let det = dot(dx, r1);
+  let bs = select(.012, .009, wood) * near; let N = normalize(abs(det) * n0 - sign(det) * (hx * r1 + hy * r2) * bs);
+  var alb: vec3f; var gloss = .12; var metal = 0.;
+  let gr = ss(.25, .8, g1.b * .65 + g2.b * .35); let chk = ss(.36, .24, g1.b * .6 + g2.b * .4); let tone = .72 + .56 * rn;
+  let rust = ss(.42, .68, b3.a * .6 + b2.b * .4);
+  switch mt {
+    case 0 { alb = mix(vec3f(.040, .031, .024), vec3f(.118, .088, .060), gr) * tone; }
+    case 1 { alb = mix(vec3f(.085, .070, .052), vec3f(.205, .170, .125), gr) * tone; }
+    case 2 { alb = mix(vec3f(.045, .043, .042), mix(vec3f(.16, .075, .035), vec3f(.27, .13, .05), b3.b), rust * .85) * (.75 + .5 * h); gloss = mix(.5, .1, rust); }
+    case 3 { alb = mix(vec3f(.075, .058, .036), vec3f(.19, .15, .095), h) * tone; gloss = .05; }
+    case 4 { alb = mix(vec3f(.24, .225, .185), vec3f(.11, .105, .08), ss(.4, .7, b1.a * .5 + b2.a * .5)) * (.85 + .3 * h); gloss = .04; }
+    case 5 { let worn = ss(.56, .70, b3.a * .45 + g3.b * .3 + b2.b * .3); alb = mix(mix(vec3f(.42, .27, .075), vec3f(.60, .42, .14), g3.b), vec3f(.10, .072, .048), worn); gloss = mix(.75, .1, worn); metal = 1. - worn; }
+    case 6 { alb = mix(vec3f(.060, .028, .016), vec3f(.185, .092, .046), gr) * tone; gloss = .3; }
+    case 7 { alb = mix(vec3f(.02, .035, .032), vec3f(.13, .15, .12), ss(.4, .7, b3.a)); gloss = .45; }
+    case 8 { let vd = ss(.4, .62, b3.a * .6 + b2.b * .35); alb = mix(vec3f(.40, .27, .10), vec3f(.10, .23, .18), vd); gloss = mix(.9, .15, vd); metal = 1. - vd; }
+    case 9 { alb = mix(vec3f(.12, .12, .11), vec3f(.24, .23, .20), b3.b) * tone; }
+    case 10 { let worn = ss(.44, .60, b2.a * .4 + g1.b * .35 + g3.a * .3); alb = mix(vec3f(.29, .185, .055) * (.8 + .4 * gr), vec3f(.075, .058, .042), worn) * (.85 + .3 * rn); }
+    default { alb = hueOf(rn) * (.75 + .5 * g3.b); gloss = .08; }
+  }
+  if (wood) {
+    alb *= 1. - .5 * chk * near;
+    // seams: grime and shadow in the last centimetre of a plank; iron nails that weep rust down the hull
+    alb *= mix(1., .35 + .65 * ss(.0, .022, i.uv.y), ss(40., 12., dist) * step(i.uv.y, .5) * f32(mt < 2 || mt == 10));
+    if (mt < 2 || mt == 10) { let nu = (fract(i.uv.x / .72) - .5) * .72; let nv = min(abs(i.uv.y - .055), abs(i.uv.y - .225)); let nd = length(vec2f(nu, nv)); alb = mix(alb, vec3f(.05, .028, .016), (ss(.02, .012, nd) + .35 * ss(.06, .0, nd)) * ss(14., 6., dist)); }
+  }
+  // the sea's work: silt on everything facing up, crust and algae where light reaches, weed towards the keel
+  let aoS = i.ao; let up = n0.y;
+  let silt = ss(.45, .95, up) * ss(.30, .62, b2.a * .5 + b1.b * .35 + g3.b * .2) * select(.8, .35, mt == 11 || mt == 7);
+  alb = mix(alb, vec3f(.155, .145, .118) * (.8 + .4 * b3.b), silt);
+  let ex = ss(.35, .8, aoS); let crust = ss(.56, .70, b1.a * .5 + b2.b * .3 + b3.a * .25) * ex * (1. - silt);
+  alb = mix(alb, mix(mix(vec3f(.23, .075, .065), vec3f(.30, .20, .12), ss(.4, .62, b2.a)), vec3f(.32, .30, .25), ss(.62, .72, b3.b)) * (.55 + .7 * b3.b), crust * select(.7, .4, mt == 5));
+  alb = mix(alb, vec3f(.055, .080, .040) * (.6 + .8 * b3.b), ss(.44, .66, b1.b * .55 + b2.a * .45) * ex * (.35 + .4 * ss(-1., -5., P.y)) * (1. - silt));
+  gloss *= 1. - .8 * max(silt, crust);
+  let L = g.sun.xyz; let v1 = vol(i.wp + n0 * 1.5); let v2 = vol(i.wp + n0 * 4.5);
+  let ao = (sat((v1.r - .5) * 8.) * .55 + sat((v2.r - .5) * 2.7) * .45) * aoS * (.6 + .4 * aoS) * (.75 + .25 * h);
+  let z = zone(i.wp); let E = sunE(i.wp.y, z) * shadow9(i.wp + n0 * .22); let nl = dot(N, L);
+  let am = (amb(i.wp, N, v1.g, z) + side(i.wp, N, sat((v2.r - .5) * 2.7), z)) * ao;
+  let dl = E * (sat(nl) + select(0., .45 * sat(-nl), mt == 4)) * (.10 + mix(vec3f(.7), ca, ss(.1, .45, dot(n0, L))) * 3.2);
+  let tl = torch(i.wp, N) * (.55 + .45 * h);
+  var c = alb * (dl + am + tl) * (1. - .55 * metal);
+  let hv = normalize(V + L); let sc = mix(vec3f(1.), alb * 2.2, metal);
+  c += sc * tl * pow(sat(dot(N, V)), mix(8., 60., gloss)) * gloss * 1.5 + sc * E * (.25 + ca) * pow(sat(dot(N, hv)), mix(10., 70., gloss)) * gloss * sat(nl) * 1.8;
+  let rf = reflect(-V, N); c += sc * (amb(i.wp, rf, v1.g, z) + side(i.wp, rf, 1., z)) * ao * (.05 + gloss * mix(.5, 1.6, metal)) * mix(.6 * pow(1. - sat(dot(N, V)), 2.5), .5, metal);
+  return fin(fog(c, i.wp, z));
 }
 struct TP { h: f32, c: f32, n: vec3f };
 fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
