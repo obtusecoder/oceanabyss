@@ -89,7 +89,7 @@ function critterInit() {
   // blind fish: loose schools that drift to and fro along the passages
   const E = CAVE.edges.filter((e) => e.ent === undefined && e.length > 12);
   for (let i = 0; i < 46; i++) { const P = E[(i * 7 + 3) % E.length], f = []; for (let k = 0; k < 9; k++) f.push({ ox: rr(-0.8, 0.8), oy: rr(-0.6, 0.6), oz: rr(-0.8, 0.8), sx: 0, sy: 0, sz: 0, len: rr(0.13, 0.24), ph: rnd() * 40, sd: rnd() }); CR_.sch.push({ P, s: rnd() * (P.length - 2), dir: rnd() < 0.5 ? 1 : -1, f }); }
-  const N = [CR_.oct.length, CR_.mor.length, CR_.crb.length, CR_.sch.length * 9]; let o = 0; N.forEach((n, i) => { CR_.off[i] = o; o += n; }); CR_.D = new Float32Array(o * 12); CR_.ib = buf(CR_.D, BU.VERTEX); CR_.rb = buf(new Float32Array(R), BU.VERTEX);
+  const N = [CR_.oct.length, CR_.mor.length, CR_.crb.length, CR_.sch.length * 9]; let o = 0; N.forEach((n, i) => { CR_.off[i] = o; o += n; }); CR_.D = new Float32Array(o * 12); CR_.ib = buf(CR_.D, BU.VERTEX); CR_.rb = buf(new Float32Array(R), BU.VERTEX); hardAdd(R, 0, HMIN);
 }
 function crPut(i, x, y, z, ph, yaw, pit, rol, len, sd, am, w) { const D = CR_.D, o = (CR_.off[i] + CR_.n[i]++) * 12; D[o] = x; D[o + 1] = y; D[o + 2] = z; D[o + 3] = ph; D[o + 4] = yaw; D[o + 5] = pit; D[o + 6] = rol; D[o + 7] = len; D[o + 8] = sd; D[o + 9] = CRK[i]; D[o + 10] = am; D[o + 11] = w; }
 // ink: dark puffs from the silt sprites (a negative size)

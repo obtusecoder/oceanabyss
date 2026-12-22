@@ -137,7 +137,7 @@ function makeTile(slot, tx, tz) {
     // rocks: boulders on ridges and canyon walls, stones everywhere
     if (trnd() < 0.08 + rk * 0.5) { const sc = trnd() < 0.15 + rk * 0.3 ? trr(1.2, 3.2) : trr(0.3, 1.1); tRock(slot, sc > 1.15 ? 2 : (trnd() * 2) | 0, x, h + sc * 0.15 * ny - 0.2, z, sc, sc > 1.15 ? 0 : 96); }
   }
-  slotKey[slot] = tx * 4096 + tz; slotNL[slot] = tLn; slotLo[slot] = tLo; slotHi[slot] = tHi;
+  hardTile(slot); slotKey[slot] = tx * 4096 + tz; slotNL[slot] = tLn; slotLo[slot] = tLo; slotHi[slot] = tHi;
   Q.writeBuffer(bOutL, slot * LCAP * 36, LTMP, 0, tLn * 36);
   for (let k = 0; k < RK; k++) if (slotNR[slot * RK + k]) Q.writeBuffer(bOutR, (slot * RK + k) * RCAP * 48, RTMP.buffer, k * RCAP * 48, slotNR[slot * RK + k] * 48);
 }

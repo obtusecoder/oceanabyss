@@ -389,6 +389,7 @@ Q.writeTexture({ texture: tMap }, Wd.gm, { bytesPerRow: 2048 }, [512, 512]);
   Q.submit([e.finish()]);
 }
 // the GPU has its own copies now: let go of the generator's (about 300 MB)
+Wd.chunks.slice(0, 6).forEach((c) => hardAdd(c.data, 0, HMIN)); hardPack();
 for (const o of [Wd.big, Wd.bigF, Wd.small, ...Wd.chunks, ...Wd.props]) o.buf = o.data = 0;
 Wd.glints = Wd.volD = Wd.gm = T.vb = T.ib = T.wp = T.wn = 0;
 
@@ -518,7 +519,7 @@ function bodyVis(b, cx, cy, cz, maxD) { const x = b.c[0] - cx, y = b.c[1] - cy, 
 const ENTR = 230; // from this close the sinkholes are open, and their rock is drawn
 // cave rock, dripstone, the guideline and the chambers near the camera
 function drawCaves(r, cx, cy, cz) {
-  const O = CAVE.org, I = CAVE.info, D = F[CVK] > 0.9 ? 135 : 95, H = CCH / 2, far = F[CVK] < 0.02;
+  const O = CAVE.org, I = CAVE.info, D = F[CVK] > 0.2 ? 230 : 120, H = CCH / 2, far = F[CVK] < 0.02;
   r.setPipeline(pSolid); r.setVertexBuffer(0, CAVE.vb); r.setVertexBuffer(1, inCave); r.setIndexBuffer(CAVE.ib, 'uint16');
   for (let i = 0; i < CAVE.n; i++) { const n = I[i * 4 + 2]; if (!n) continue; const x = O[i * 3] + H - cx, y = O[i * 3 + 1] + H - cy, z = O[i * 3 + 2] + H - cz; let near = x * x + y * y + z * z < D * D; if (!near && far) for (let k = 0; k < CAVE.ents.length && !near; k++) { const e = CAVE.ents[k], ex = e.x - cx, ez = e.z - cz; near = ex * ex + ez * ez < ENTR * ENTR && abs(x - ex) < 34 && abs(z - ez) < 34 && abs(y - e.h + cy) < 45; } if (near && inView(x, y, z, 26)) r.drawIndexed(n, 1, I[i * 4 + 1], I[i * 4]); }
   r.setVertexBuffer(0, vbMesh); r.setVertexBuffer(1, CAVE.decB); r.setIndexBuffer(ibMesh, 'uint32');
@@ -715,6 +716,7 @@ function solidAt(wx, wy, wz) {
   // out in the open ocean: height above the seabed (scaled for slopes up to ~45 degrees)
   const cd = wy < hAt(wx, wz) + 9 ? caveD(wx, wy, wz) : 3;
   let w = -3; for (let k = 0; k < BODIES.length; k++) { const d = bodyD(BODIES[k], wx, wy, wz); if (d > w) w = d; }
+  w = hardD(wx, wy, wz, w);
   if (cd < 3 || wy < -57) { let t = (hAt(wx, wz) - wy) * 0.75; t = (cd < t ? cd : t) + 0.3; return t > w ? t : w; } // in or beside a cave: rock where both the seabed and the cave wall say so
   if (abs(wx) > 187 || abs(wz) > 187) { const t = (hAt(wx, wz) - wy) * 0.75 + 0.3; return t > w ? t : w; }
   const x = (wx - OX) / VS - CO, y = (wy - OY) / VS, z = (wz - OZ) / VS - CO;
@@ -759,7 +761,7 @@ function swim(dt, turn, mf, mr, mu, bst) {
     vy = 0; y = F[CY] + ((mu > 0 ? 0.75 + 0.18 * sin(t * 0.9) : -1) - F[CY]) * (1 - exp(-dt * 5));
   } else if (y < -262) y = -262;
   F[VX] = vx; F[VY] = vy; F[VZ] = vz; F[MX] = x - F[CX]; F[MY] = y - F[CY]; F[MZ] = z - F[CZ];
-  hitV = 0; collide(); F[NEARD] = CS[0]; F[GRD] = 0;
+  hitV = 0; hardNear(F[CX], F[CY], F[CZ]); collide(); F[NEARD] = CS[0]; F[GRD] = 0;
   camera(dt, turn, mr, on, b, sw);
 }
 // out of the water in an air chamber: weight, footing, a jump; partly afloat while wading. The body is two spheres, eyes
@@ -983,7 +985,7 @@ if (CAP) {
   window.__info = () => ({ life: LIFE.map((a) => Array.from(a.subarray(0, 40))), jel: Array.from(JEL.subarray(0, 8)), mantas: Array.from(Wd.mantas), rel: RELICS.map((r) => [r.p, max(...BODIES.map((b) => bodyD(b, r.p[0], r.p[1] + .35, r.p[2]))), hAt(r.p[0], r.p[2])]), places: PLACES, ship: SHIP.c });
   window.__step = (n, dt) => { const rd = render; render = () => {}; for (let i = 0; i < n; i++) step(dt * 1e3); render = rd; }; window.__touch = () => ({ touchOn, tmf, tmr, tmu, tbst, n: TF.size }); window.__pad = () => ({ padOn, menu, mapOn, torchOn, mapZ, mapZT, MC: [MC.x, MC.y], MV: [MV.x, MV.z, MV.w], trackI, wp: Array.from(WPT).slice(1, 3), bst: F[BST], yaw: F[YAW], pitch: F[PIT], front, prompt: PZ.prompt && PZ.prompt.label });
   window.__bodies = () => BODIES.map((b) => ({ c: b.c })); window.__bodyD = (k, x, y, z) => bodyD(BODIES[k], x, y, z); window.__bodyW = (k, x, y, z) => bodyW(BODIES[k], x, y, z);
-  window.__bricks = () => CG.length / 64; window.__front = () => front; window.__ui = ui; window.__home = HOME; window.__bow = BOWV;
+  window.__hard = () => ({ n: nbrN, near: Array.from(NBR.subarray(0, nbrN * 8)), all: [...HMAP.values()].reduce((s, a) => s + a.length / 8, 0) }); window.__hardD = (x, y, z) => { hardNear(x, y, z); return hardD(x, y, z, -3); }; window.__bricks = () => CG.length / 64; window.__front = () => front; window.__ui = ui; window.__home = HOME; window.__bow = BOWV;
   window.__cave = () => ({ len: CAVE.len, reach: CAVE.reach, chunks: CAVE.n, tris: CAVE.ni / 3, verts: CAVE.nv, ents: CAVE.ents, mouths: CAVE.mouths, cords: CAVE.cords, ch: CAVE.ch, edges: CAVE.edges.map((P) => ({ ent: P.ent, P })) }); window.__cd = caveD; window.__great = GREAT; window.__reel = RL; window.__air = AR; window.__crit = CR_; window.__gt = (dt) => { menu = false; saveOff = false; caveTick(dt); gameTick(dt); }; window.__use = puzzleUse; window.__rload = reelLoad; window.__gW = gW; window.__nodes = CAVE.nodes; window.__chW = chW; window.__pz = PZ; window.__use = puzzleUse; window.__F = F; window.__got = () => Array.from(RELGOT);
   window.__fauna = (k) => ANIM.map((a, i) => ({ i, k: a.k, x: a.x, y: a.y, z: a.z, hx: a.hx, hy: a.hy, hz: a.hz, R: a.R, d: a.d, sp: a.sp, yaw: a.yaw, len: a.len, near: a.near, flee: a.flee, look: a.look, cap: a.K.cap, ell: a.K.ell })).filter((a) => k === undefined || a.k === k); window.__solidAt = solidAt; window.__anim = ANIM; window.__ftick = fauna;
   window.__map = mapKey; window.__save = gameSave;

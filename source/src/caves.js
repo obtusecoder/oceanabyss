@@ -120,8 +120,9 @@ fn smn(a: f32, b: f32, k: f32) -> f32 { let h = max(k - abs(a - b), 0.) / k; ret
     let q = p - s.a.xyz - ba * h; let sh = floor(s.b.w / 100.); let m = select(select(vec3f(1., 1.18, 1.), vec3f(1., .52, 1.), sh == 1.), vec3f(.56, 1.15, .56), sh == 2.);
     d = smn(d, length(q * m) - mix(s.a.w, s.b.w - sh * 100., h), 2.);
   }
-  // rock: broad bulges, knobbly walls, bedding ledges
-  let nz = (fbm(p * .10 + 5., 3) - .5) * 4. + (fbm(p * .42, 2) - .5) * 1.5 + abs(fract(p.y * .27 + vn(p * .06) * 2.) - .5) * .9 - .22;
+  // rock: broad bulges, knobbly walls, bedding ledges; calmer just under the seabed, or it breaks through beside a sinkhole's rim
+  var nz = (fbm(p * .10 + 5., 3) - .5) * 4. + (fbm(p * .42, 2) - .5) * 1.5 + abs(fract(p.y * .27 + vn(p * .06) * 2.) - .5) * .9 - .22;
+  if (c.s.z > 0u) { nz *= mix(.25, 1., ss(1., 9., Hw(p.xz).x - p.y)); }
   if (c.s.w > 4u) { // in a cavern the passages only open its shell
     let e = great(c.s.w - 5u, p, nz); d = min(d + nz + 60. * ss(-3., -9., e.y) * ss(-3., 1.5, e.z), e.x);
   } else if (c.s.w > 0u) {
@@ -207,6 +208,7 @@ function dressCaves(meshIds) {
   // crystals: clusters growing out of the walls
   for (const P of CAVE.edges) if (P.ent === undefined) for (let k = 4; k < P.length - 3; k += 5 + (rnd() * 9 | 0)) { const p = P[k], a = rnd() * TAU, e = rr(-0.9, 0.7), d = nrm3([cos(a), e, sin(a)]), t = wall(p[0], p[1], p[2], ...d); if (t < 0 || near(p[0], p[2])) continue; for (let j = 0; j < 9; j++) { const o = [p[0] + d[0] * (t + 0.15) + rr(-0.7, 0.7), p[1] + d[1] * (t + 0.15) + rr(-0.6, 0.6), p[2] + d[2] * (t + 0.15) + rr(-0.7, 0.7)], n = nrm3([-d[0] + rr(-0.6, 0.6), -d[1] + rr(-0.6, 0.6), -d[2] + rr(-0.6, 0.6)]); put(3, ...o, rr(0.25, 1.1), qMul(qFromY(...n), qAxis(0, 1, 0, rnd() * 6)), 12); } }
   if (CAP) window.__dec = () => I.flatMap((a, m) => { const o = []; for (let i = 0; i < a.length; i += 12) o.push([m, a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 5], a[i + 6], a[i + 7]]); return o; });
+  hardAdd(I[0], 1, 1); hardAdd(I[1], 0, HMIN); hardAdd(I[2], 0, HMIN); hardAdd(I[3], 2, 1.2);
   let n = 0; CAVE.dec = []; const all = []; I.forEach((a, m) => { // sorted by table cell so each chunk's are one run
     const K = []; for (let i = 0; i < a.length; i += 12) K.push([caveKey(a[i], a[i + 1], a[i + 2]), i]); K.sort((p, q) => p[0] - q[0]); const R = new Map(); for (const [k, i] of K) { let r = R.get(k); if (!r) R.set(k, r = [n, 0]); r[1]++; n++; for (let j = 0; j < 12; j++) all.push(a[i + j]); } CAVE.dec.push([meshIds[m], [...R].map(([k, r]) => { const x = k % CGX, y = floor(k / CGX) % CGY, z = floor(k / CGX / CGY); return [CX0 + (x + 0.5) * CCH, CY0 + (y + 0.5) * CCH, CX0 + (z + 0.5) * CCH, r[0], r[1]]; })]); });
   CAVE.decB = buf(new Float32Array(all), BU.VERTEX);
@@ -249,7 +251,8 @@ function caveLine(m) {
   CAVE.reach = pts.every((p) => p[2] < 1e8); CAVE.len = CAVE.edges.reduce((s, P) => s + P.reduce((t, p, k) => k ? t + hypot(p[0] - P[k - 1][0], p[1] - P[k - 1][1], p[2] - P[k - 1][2]) : 0, 0), 0);
   CAVE.lineR = []; CAVE.mouths = []; CAVE.cords = []; const UP = [0, 1, 0];
   // where the cord lies under a path point; between two of them it follows the floor, with more points where a straight cord would run into it
-  const lay = (p) => { const g = greatAt(p[0], p[1], p[2], 1.08); let y = floorY(p[0], p[1], p[2], g ? (g.t === 2 ? 3 : 80) : p[3] * (p[4] === 1 ? 1.7 : 0.62)); for (let j = 0; j < 20 && caveD(p[0], y, p[2]) > -0.15; j++) y += 0.15; return [p[0], y, p[2]]; };
+  const lay = (p) => { const [x, y0, z] = p, g = greatAt(x, y0, z, 1.08), m = g ? (g.t === 2 ? 3 : 80) : 14; let y = y0, t = 0; for (; t < m && caveD(x, y - 0.5, z) < 0; t += 0.1) y -= 0.1;
+    if (t >= m) y = y0 - (g ? 3 : p[3] * 0.62); for (let j = 0; j < 20 && caveD(x, y, z) > -0.15; j++) y += 0.15; return [x, y, z]; }; // over a drop it hangs
   const cord = (a, b, d) => { const A = lay(a), B = lay(b); let bad = false; for (let t = 1; t < 8 && !bad; t++) bad = caveD(...mix3(A, B, t / 8)) > 0; if (!bad || d > 3) return [A]; const c = [0, 1, 2, 3].map((k) => (a[k] + b[k]) / 2); c.push(a[4]); return [...cord(a, c, d + 1), ...cord(c, b, d + 1)]; };
   for (let e = 0; e < L.length; e++) { const P = CAVE.edges[e], l = L[e]; if (P.ent !== undefined) { mouthLine(m, P); continue; }
     for (let k = 0; k < P.length - 1; k += 6) { const i0 = m.i.length, S = [], n = min(k + 6, P.length - 1); for (let j = k; j < n; j++) S.push(cord(P[j], P[j + 1], 0)); S.push([lay(P[n])]); const Z = S.flat(); m.set(ROPE, 0.95); m.tube(Z, 0.02, 5); CAVE.cords.push(Z);
