@@ -548,7 +548,7 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
       if (sd > -.5) { sand = ek * ss(.80, .93, n0.y + (A.h - .5) * .12) * (1. - ss(.35, .75, rw + (B.h - .5) * .5)); }
       alb = mix(alb, vec3f(.13, .15, .14) * (.55 + .6 * B.h), flt * gm.a * .7);
       let mg = flt * sat(gm.r * 1.5 - .45 + (B.c - .5) * 1.6) * ss(.35, .6, A.h) * ss(-34., -40., i.wp.y);
-      alb = mix(alb, vec3f(.24, .08, .08) * (.4 + .9 * B.h), mg * .7);
+      alb = mix(alb, mix(vec3f(.075, .10, .035), vec3f(.13, .075, .035), ss(.4, .6, big2)) * (.4 + .9 * B.h), mg * .7);
     }
   } else if (mat == 2) {
     // whale fluke: smooth pale stone with dark streaks running along its length
@@ -692,7 +692,7 @@ fn pal(h: f32) -> vec3f {
   if (h < .3) { return vec3f(1., .62, .08); }
   if (h < .6) { return vec3f(.12, 1., .22); }
   if (h < .8) { return vec3f(.2, .85, 1.); }
-  return vec3f(1., .3, .8);
+  return vec3f(.8, .9, .6);
 }
 @vertex fn vs(@builtin(vertex_index) vi: u32, i: LI) -> LO {
   var o: LO;

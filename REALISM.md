@@ -2,7 +2,7 @@
 
 Progress (a stage starts only when the user says so; ticked off when done):
 
-- [ ] Stage 0: Floating rock and natural colours
+- [x] Stage 0: Floating rock and natural colours
 - [ ] Stage 1: Water and light
 - [ ] Stage 2: Galleon
 - [ ] Stage 3: Reef and seabed
