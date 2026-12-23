@@ -2,7 +2,7 @@
 
 Progress (a stage starts only when the user says so; ticked off when done):
 
-- [ ] Stage 0: Remove the fantasy look
+- [ ] Stage 0: Floating rock and natural colours
 - [ ] Stage 1: Water and light
 - [ ] Stage 2: Galleon
 - [ ] Stage 3: Reef and seabed
@@ -16,6 +16,9 @@ Decisions by the user:
 
 - Work is committed and backed up on the branch `claude/realism`. It is merged into the live
   branch (`claude/relaxed-franklin-b4doq6`) only when the user is happy with it.
+- Stage 0 is narrowed: remove only the floating rock, and make the colour changes. Nothing else
+  is removed as fantasy; the plants' sparkle and sheen stay unless the user says otherwise (this
+  also puts the same line in Stage 1 on hold).
 - Keep all of these: the stone whale tail, the diver-sized cave crystals, the glow-worms, the
   night plankton flashes, the lights that answer the lighthouse.
 - Colour at depth: like colour-corrected dive footage. True colour nearby and in torchlight,
@@ -24,7 +27,7 @@ Decisions by the user:
 - The heaviest new detail may be High only. Medium, Low and phones get new shapes only where
   there is room, and must not get slower.
 
-The prompt, as given:
+The prompt, as given (Stage 0 as changed later):
 
 ---
 
@@ -35,10 +38,9 @@ done, and re-read it at the start of each stage.
 Read README.md and source/src first. List the effects already there, and
 don't re-add them or just turn them up.
 
-STAGE 0: REMOVE THE FANTASY LOOK
-The first version of this project had a fantasy style. I don't want that
-any more. Everything should look like it could exist in a real ocean. This
-overrides any earlier instruction about a fantasy or fictional look.
+STAGE 0: FLOATING ROCK AND NATURAL COLOURS
+(changed by the user: the only thing removed is floating rock; the colour
+changes stay)
 - Remove all the floating, bobbing boulder clusters (BOULD in world.js),
   including their small fragments, shadows and collision. No invisible
   rocks left behind
@@ -46,10 +48,8 @@ overrides any earlier instruction about a fantasy or fictional look.
   nothing holding it up, and remove it or join it to the ground. Keep real
   arches, overhangs, pillars and sinkholes
 - Remove the purple tint to the water and light around the Coral grotto
-- Replace the magenta plant carpets with natural seagrass and red, brown
-  and green algae
-- Remove the rainbow sheen and sparkle on plants
-- List anything else that looks like fantasy and ask me before removing it
+- Give the magenta plant carpets natural colours: seagrass green and red,
+  brown and green algae
 Don't change the story, relics, map places or saved dives.
 
 STAGE 1: WATER AND LIGHT
