@@ -32,6 +32,7 @@ Benchmark (`B`, 120 s, the user's RTX 3080 at 1920x1080), in ms:
 | Version | fps avg | frame avg / p99 / max | GPU avg / p99 / max | heaviest |
 |---|---|---|---|---|
 | 1.3 (before) | 138 | 7.24 / 13.90 / 48.40 | 4.59 / 10.68 / 12.26 | 5 s (11.1) |
+| 1.4 test 34 (all stages) | 137 | 7.32 / 13.90 / 14.20 | 4.75 / 10.62 / 11.60 | 5 s (11.0) |
 
 The prompt, as given (Stage 0 as changed later):
 
