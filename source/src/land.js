@@ -220,7 +220,7 @@ fn litL(al: vec3f, n: vec3f, p: vec3f, sh: f32, ao: f32, tr: f32, gl: f32) -> ve
 }
 fn haze(c: vec3f, p: vec3f) -> vec3f { let q = p - g.cam.xyz; let d = length(q); return mix(c, dome(normalize(vec3f(q.x, .02 * d, q.z))) * vec3f(.86, .93, 1.), 1. - exp(-d * (1. + 2.2 * g.sn.w) / 7800.)); }
 fn grassK(p: vec3f, ny: f32, path: f32) -> f32 { return ss(2.3, 4.4, p.y + (mac(p.xz / 47.) - .5) * 2.2) * ss(.70, .86, ny + (mac(p.xz / 29. + .3) - .5) * .16) * (1. - ss(.1, .7, path)); }
-fn grassC(p: vec2f) -> vec3f { let v = mac(p / 97.); let w = mac(p.yx / 31. + .4); let u = mac(p / 7.3); return mix(mix(vec3f(.036, .068, .016), vec3f(.088, .108, .030), v), vec3f(.158, .138, .062), ss(.5, 1., w) * .5) * (.72 + .56 * u); }
+fn grassC(p: vec2f) -> vec3f { let v = mac(p / 97.); let w = mac(p.yx / 31. + .4); let u = mac(p / 7.3); return mix(mix(vec3f(.036, .068, .016), vec3f(.088, .108, .030), v), vec3f(.158, .138, .062), ss(.5, 1., w) * .34) * (.72 + .56 * u); }
 struct RK { al: vec3f, gr: vec3f, h: f32 };
 // layered, cracked rock seen along whichever axes it faces
 fn rockM(p: vec3f, n: vec3f, dx: vec3f, dy: vec3f, t: f32) -> RK {
@@ -314,14 +314,14 @@ struct GO2 { @builtin(position) cp: vec4f, @location(0) uv: vec2f, @location(1) 
 @vertex fn vsLL(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> GO2 {
   var o: GO2; o.cp = vec4f(0., 0., 2., 1.); let u = vec2f(f32(vi & 1u), f32(vi >> 1u)) * 2. - 1.; let L = l.b.xyz; let on = l.a.x; o.uv = u; let dk = l.b.w;
   if (ii == 0u) { if (on <= 0.) { return o; } let d = distance(L, g.cam.xyz); let r = max(.9 + 1.5 * dk, d * (.006 + .012 * dk)); o.cp = g.vp * vec4f(L + (g.right.xyz * u.x + g.up.xyz * u.y) * r + normalize(g.cam.xyz - L) * .45, 1.); o.c = vec4f(vec3f(1., .66, .30) * on * (.25 + 2.2 * dk), 0.); return o; }
-  if (ii < 3u) { if (on * dk < .02) { return o; } let a = l.a.y + f32(ii) * 3.14159; let ax = vec3f(cos(a), -.012, sin(a)); let t = u.y * .5 + .5; let c = L + ax * (t * 420. + .6); let sd = normalize(cross(ax, g.cam.xyz - c)); o.uv = vec2f(u.x, t); o.cp = g.vp * vec4f(c + sd * u.x * (.35 + t * 24.), 1.); o.c = vec4f(vec3f(1., .74, .42) * on * dk * (.16 + .5 * g.sn.w), 1.); return o; }
+  if (ii < 3u) { if (on * dk < .02) { return o; } let a = l.a.y + f32(ii) * 3.14159; let ax = vec3f(cos(a), -.012, sin(a)); let t = u.y * .5 + .5; let c = L + ax * (t * 420. + .6); let sd = normalize(cross(ax, g.cam.xyz - c)); o.uv = vec2f(u.x * (.35 + t * 24.), t); o.cp = g.vp * vec4f(c + sd * u.x * (.35 + t * 24.), 1.); o.c = vec4f(vec3f(1., .74, .42) * on * dk * (.16 + .5 * g.sn.w), 1.); return o; }
   if (ii < 31u) { let k = f32(ii - 3u); let t = l.a.z - 5. - k * .62; if (l.a.z < 0. || t < 0.) { return o; } let q = k * 2.4; let R = 26. * sqrt(k + 1.); let P = vec3f(61. + cos(q) * R * .55, .6 + .5 * sin(g.cam.w * .7 + k), sin(q) * R * 1.5); let d = distance(P, g.cam.xyz); let f = ss(0., 1.5, t) * ss(75., 62., l.a.z) * (.8 + .2 * sin(g.cam.w * 2. + k * 5.)); o.cp = g.vp * vec4f(P + (g.right.xyz * u.x + g.up.xyz * u.y) * d * .0085, 1.); o.c = vec4f(vec3f(1., .72, .36) * 2.2 * f, 0.); return o; }
   return o;
 }
 @vertex fn vsLK(@builtin(vertex_index) vi: u32, @location(0) a: vec4f, @location(1) b: vec4f) -> GO2 { var o: GO2; o.cp = vec4f(0., 0., 2., 1.); let u = vec2f(f32(vi & 1u), f32(vi >> 1u)) * 2. - 1.; o.uv = u; if (a.w <= 0.) { return o; } let d = distance(a.xyz, g.cam.xyz); o.cp = g.vp * vec4f(a.xyz + (g.right.xyz * u.x + g.up.xyz * u.y) * max(.28, d * .010), 1.); o.c = vec4f(vec3f(1., .82, .42) * (.25 + .75 * pow(.5 + .5 * sin(g.cam.w * 2.2 + b.x * 9.), 6.)) * (.5 + .9 * g.wx.z), 2.); return o; }
 @fragment fn fsLL(i: GO2) -> @location(0) vec4f { let r = dot(i.uv, i.uv);
   if (i.c.w > 1.5) { let s = max(0., 1. - abs(i.uv.x) * 18.) * (1. - abs(i.uv.y)) + max(0., 1. - abs(i.uv.y) * 18.) * (1. - abs(i.uv.x)); return vec4f(i.c.rgb * (s * .9 + exp(-r * 30.) * 1.6) * ss(1., .6, r), 0.); }
-  if (i.c.w > .5) { return vec4f(i.c.rgb * pow(max(1. - i.uv.x * i.uv.x, 0.), 2.) * pow(1. - i.uv.y, 1.6), 0.); } return vec4f(i.c.rgb * (exp(-r * 26.) * 5. + exp(-r * 5.) * .35) * ss(1., .6, r), 0.); }
+  if (i.c.w > .5) { let x = i.uv.x / (.35 + i.uv.y * 24.); return vec4f(i.c.rgb * pow(max(1. - x * x, 0.), 2.) * pow(1. - i.uv.y, 1.6), 0.); } return vec4f(i.c.rgb * (exp(-r * 26.) * 5. + exp(-r * 5.) * .35) * ss(1., .6, r), 0.); }
 `;
 const log2i = (x) => round(Math.log2(x));
 const LUB = new Float32Array(24), LT = { on: 0, t: -1, k: 0, told: 0 }; let ldr = null;

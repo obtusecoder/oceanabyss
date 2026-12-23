@@ -26,7 +26,7 @@ The earlier engine is preserved in this branch's history (commit `6e31319`).
 
 ## Try it
 
-Download `index.html`, open it in Chrome or Edge (WebGPU), wait for the world to build, press **Dive in** (or **Continue dive**, which picks up where you left off).
+Download `index.html`, open it in a current Chrome, Edge or Firefox (WebGPU), wait for the world to build, press **Dive in** (or **Continue dive**, which picks up where you left off).
 
 | | |
 |---|---|

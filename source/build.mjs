@@ -25,7 +25,7 @@ if (readable) {
   html = tpl.replace('/*SCRIPT*/', () => wrap(js));
 } else {
   // shrink the WGSL inside /*wgsl*/ template literals, then minify the JS and the page's CSS
-  const minWgsl = (s) => s.replace(/\/\/[^\n]*/g, '').replace(/\s+/g, ' ').replace(/ ?([{}()\[\];,:=+\-*\/<>&|!%@]) ?/g, '$1').trim();
+  const minWgsl = (s) => s.replace(/\/\/[^\n]*/g, '').replace(/\s+/g, ' ').replace(/([-+]) (?=[-+])/g, '$1\u0001').replace(/ ?([{}()\[\];,:=+\-*\/<>&|!%@]) ?/g, '$1').replace(/\u0001/g, ' ').trim(); // '- -x' keeps its space: '--' is a token of its own, and Firefox refuses it
   js = js.replace(/\/\*wgsl\*\/`([^`]*)`/g, (_, w) => '`' + minWgsl(w) + '`');
   const code = transformSync(wrap(js), { minify: true, target: 'es2022', legalComments: 'none' }).code.trim();
   const css = (_, s) => '<style>' + transformSync(s, { loader: 'css', minify: true }).code.trim();

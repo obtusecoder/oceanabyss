@@ -21,7 +21,8 @@ if (!adapter) fail('No WebGPU adapter found.');
 $('w').hidden = ios || !!navigator.userAgentData; // only Chromium-based browsers have it
 const hasTS = adapter.features.has('timestamp-query');
 const device = await adapter.requestDevice({ requiredFeatures: hasTS ? ['timestamp-query'] : [] });
-device.addEventListener('uncapturederror', (e) => console.error('GPU: ' + e.error.message));
+let gpuErr = 0; // something could not be drawn: said once in the game, not only in the console
+device.addEventListener('uncapturederror', (e) => { console.error('GPU: ' + e.error.message); gpuErr ||= 1; });
 // out of memory or a GPU timeout: reload a level lower, or on Low say what happened
 device.lost.then((l) => {
   if (l.reason === 'destroyed') return; // the page is closing
@@ -34,7 +35,8 @@ const ctx = canvas.getContext('webgpu'), FMT = CAP ? 'rgba8unorm' : navigator.gp
 const Q = device.queue, HDR = 'rgba16float', DEPTH = 'depth32float';
 const TU = GPUTextureUsage, BU = GPUBufferUsage, SS = GPUShaderStage;
 
-const mod = (code) => device.createShaderModule({ code });
+// 'x - ${n}' with a negative n makes 'x--2': '--' is a token of its own in WGSL. Chrome lets it pass, Firefox does not
+const mod = (code) => device.createShaderModule({ code: code.replace(/--/g, '- -') });
 // the verification tools can keep generated arrays between runs (window.__memo); in the game this just runs f
 const memo = (name, key, f) => window.__memo ? window.__memo(name, key, f) : f();
 const buf = (data, usage) => { const b = device.createBuffer({ size: (data.byteLength + 3) & ~3, usage: usage | BU.COPY_DST }); Q.writeBuffer(b, 0, data.buffer || data, data.byteOffset || 0, data.byteLength); return b; };
@@ -749,7 +751,7 @@ function swim(dt, turn, mf, mr, mu, bst) {
   F[BST] += ((bst && on && !inWreck ? 1 : 0) - F[BST]) * (1 - exp(-dt * (bst && on ? 1.7 : 1.1)));
   const b = F[BST];
   // kicks: thrust pulses gently with the fin stroke
-  F[STP] += dt * (on ? 5.2 + 2 * b : 1.2);
+  if (air < 0.02 || F[AIR]) F[STP] += dt * (on ? 5.2 + 2 * b : 1.2); // on foot: with the steps, in walk()
   const kick = 1 + 0.22 * (1 - b) * sin(F[STP]);
   const T = (13.5 * (1 - (inWreck ? 0.6 : 0.3 * tight)) * kick * (1 - b) + 68 * (1 - 0.45 * tight) * b), k1 = 0.9, k2 = 0.15 * (1 - b) + 0.021 * b;
   // water velocity: a slow wandering drift, plus the swell's orbital motion fading over the top 15 m; still in the wreck
@@ -757,7 +759,7 @@ function swim(dt, turn, mf, mr, mu, bst) {
   const wx = dr * sin(t * 0.05 + F[CZ] * 0.004) + sw * sin(t * 0.9 + F[CX] * 0.09), wz = dr * cos(t * 0.041 + F[CX] * 0.003) + sw * 0.4 * cos(t * 0.9 + F[CX] * 0.09);
   const wy = sw * 0.6 * cos(t * 0.9 + F[CX] * 0.09) + 0.05 * sin(F[BRE] * TAU); // lungs: rise a little breathing in
   if (!F[AIR] && sub > 0.99 && F[CY] > 1.6) { F[AIR] = 1; AR.auto = 1; AR.dive = F[CY]; } // off a cliff or a ledge
-  if (air > 0.02 && !F[AIR]) { walk(dt, ax, ay, az, sub, mu, bst); return camera(dt, turn, mr, on, 0, 0); }
+  if (air > 0.02 && !F[AIR]) { walk(dt, ax, ay, az, sub, mu, bst); return camera(dt, 0, 0, on, 0, 0); }
   if (F[AIR] > 0) return fly(dt, turn, mr, sy * mf + cw * mr, -cw * mf + sy * mr);
   let vx = F[VX] - wx, vy = F[VY] - wy, vz = F[VZ] - wz; const v0 = sqrt(vx * vx + vy * vy + vz * vz), q = 1 / (1 + (k1 + k2 * v0) * dt);
   vx = (vx + ax * T * dt) * q + wx; vy = (vy + ay * T * dt) * q + wy; vz = (vz + az * T * dt) * q + wz;
@@ -776,13 +778,14 @@ function swim(dt, turn, mf, mr, mu, bst) {
 // and feet, 1.2 m apart
 function walk(dt, ax, ay, az, sub, mu, run) {
   if (LAND.zone && F[CY] < landAt(F[CX], F[CZ]) + 0.5) { F[CY] = landUp(F[CX], F[CY], F[CZ]); F[VY] = 0; } // never inside the island
-  const air = 1 - sub, g = F[GRD], sp = (run ? (LAND.zone ? 7.4 : 5.6) : LAND.zone ? 3.9 : 3.3) * (1 - 0.45 * sub) * (LAND.zone ? landSlope(ax, az, dt) : 1), k = 1 - exp(-dt * (g ? 13 : 2.2 + 3 * sub));
+  const air = 1 - sub, g = F[GRD], sp = (run ? (LAND.zone ? 7.4 : 5.6) : LAND.zone ? 3.9 : 3.3) * (1 - 0.45 * sub) * (LAND.zone ? landSlope(ax, az, dt) : 1), k = 1 - exp(-dt * (g ? 32 - 24 * sub : 6)); // firm footing: up to speed and stopped within a tenth of a second, softer the deeper you wade
   if (LS.on) { landSlide(ax, az, dt); mu = 0; } else { F[VX] += (ax * sp - F[VX]) * k; F[VZ] += (az * sp - F[VZ]) * k; } F[VY] -= 9.8 * air * dt; F[VY] *= 1 / (1 + 2.2 * sub * dt); F[VY] += mu * sub * sub * 16 * dt;
   if (mu > 0 && g && !jumpHeld) { F[VY] = 4.1; F[GRD] = 0; sfx |= 32; } jumpHeld = mu > 0;
-  F[MX] = F[VX] * dt; F[MY] = F[VY] * dt; F[MZ] = F[VZ] * dt; hitV = 0; collide(); if (PZ.act >= 0) puzzleBlock();
+  F[MX] = F[VX] * dt; F[MY] = F[VY] * dt; F[MZ] = F[VZ] * dt; if (F[GRD] === 1) F[MY] -= min(hypot(F[MX], F[MZ]) * 0.95, 0.16); // feet follow the ground downhill instead of skipping down it
+  hitV = 0; collide(); if (PZ.act >= 0) puzzleBlock();
   F[CY] -= 1.2; let up = 0; for (let k = 0; k < 3; k++) { sd(0); const s = CS[0] + CR; if (s <= 0) break; for (let j = 1; j < 7; j++) sd(j); let gx = CS[1] - CS[2], gy = CS[3] - CS[4], gz = CS[5] - CS[6]; const l = sqrt(gx * gx + gy * gy + gz * gz); if (l < 0.075) break; gx /= l; gy /= l; gz /= l;
     if (gy < -0.62) { up = 1; F[CY] += min(s / -gy, 0.12); if (F[VY] < 0) F[VY] = 0; } else { F[CX] -= gx * s; F[CY] -= gy * s; F[CZ] -= gz * s; const vn = F[VX] * gx + F[VY] * gy + F[VZ] * gz; if (vn > 0) { F[VX] -= gx * vn; F[VY] -= gy * vn; F[VZ] -= gz * vn; } } }
-  F[CY] += 1.2; F[GRD] = up ? 1 : max(0, g - dt * 8) > 0.4 ? g - dt * 8 : 0; const v = hypot(F[VX], F[VZ]); F[NEARD] = CS[0]; if (up && v > 0.6) { stepD += v * dt; if (stepD > 1.45) { stepD = 0; sfx |= sub > 0.1 ? 128 : 64; } }
+  F[CY] += 1.2; F[GRD] = up ? 1 : max(0, g - dt * 8) > 0.4 ? g - dt * 8 : 0; const v = hypot(F[VX], F[VZ]); F[NEARD] = CS[0]; if (up && v > 0.6) { F[STP] += v * dt * TAU / 1.45; stepD += v * dt; if (stepD > 1.45) { stepD = 0; sfx |= sub > 0.1 ? 128 : 64; } }
 }
 let jumpHeld = false, stepD = 0;
 // what the eye does with the motion
@@ -797,7 +800,7 @@ function camera(dt, turn, mr, on, b, sw) {
   if (hitV > 3) { const h = (hitV - 3) / 14; if (h > F[SHK]) F[SHK] = h > 1 ? 1 : h; }
   F[SHK] *= exp(-dt * 6);
   let lean = -turn / (dt > 1e-4 ? dt : 1e-4) * 0.035 - mr * 0.025 * (1 - b); lean = lean < -0.09 ? -0.09 : lean > 0.09 ? 0.09 : lean;
-  F[ROL] += ((lean * camFx + (sw * 0.03 * sin(t * 0.9) + 0.004 * sin(t * 0.6)) * camFx) - F[ROL]) * (1 - exp(-dt * 4));
+  F[ROL] += ((lean * camFx + (sw * 0.03 * sin(t * 0.9) + (F[SUB] < 1 ? 0 : 0.004 * sin(t * 0.6))) * camFx) - F[ROL]) * (1 - exp(-dt * 4));
   const nod = (0.0022 * (on ? 1 : 0.35) * (1 - b) + 0.0012) * camFx, sk = F[SHK] * 0.05 * camFx;
   F[FEX] = nod * sin(F[STP]) + sk * sin(t * 47); F[FEY] = nod * 0.7 * cos(F[STP] * 0.5) + sk * 0.8 * sin(t * 39 + 1);
   F[FOV] += (0.6 * fovK * (1 + 0.16 * sn * b) - F[FOV]) * (1 - exp(-dt * 3));
@@ -849,8 +852,8 @@ function step(dtr) {
   F[TIME] += dt;
   {
     if (padN) padTick(dt);
-    // mouse look through two cascaded low-pass stages
-    const kq = 1 - exp(-dt * 30); lkx += mdx * 0.0022; lky += mdy * 0.0022; mdx = 0; mdy = 0;
+    // looking: in water through two cascaded low-pass stages, a body in water turns softly; on foot and in the air at once
+    const kq = F[SUB] < 0.6 || F[AIR] ? 1 : 1 - exp(-dt * 30); lkx += mdx * 0.0022; lky += mdy * 0.0022; mdx = 0; mdy = 0;
     const ax = lkx * kq, ay = lky * kq; lkx -= ax; lky -= ay; l2x += ax; l2y += ay;
     const dyw = l2x * kq, dpt = l2y * kq; l2x -= dyw; l2y -= dpt;
     const yaw = F[YAW] + dyw; let pitch = F[PIT] - dpt; pitch = pitch < -1.55 ? -1.55 : pitch > 1.55 ? 1.55 : pitch;
@@ -862,6 +865,7 @@ function step(dtr) {
     let dk = (-F[CY] - 20) / 22; dk = dk < 0 ? 0 : dk > 1 ? 1 : dk; if (inWreck > dk) dk = inWreck; if (F[CVK] > dk) dk = F[CVK]; if ((F[CY] < 0 || LAND.zone) && 0.75 * (1 - SKY.day) > dk) dk = 0.75 * (1 - SKY.day);
     F[TOR] += ((torchOn ? 6.5 * (0.12 + 0.88 * dk) + 7 * clamp((-F[CY] - 60) / 60, 0, 1) * (F[CVK] > 0.5 ? 0.85 : 1) : 0) - F[TOR]) * (1 - exp(-dt * 5));
   }
+  if (gpuErr === 1 && !menu) { gpuErr = 2; toast('Something could not be drawn', 'Try a newer browser or graphics driver'); }
   skyTick(dt); fauna(dt); critters(dt); gameTick(dt);
   if (F[CVK] < 0.985) tilesUpdate(F[CX], F[CZ]);
   render();
@@ -939,6 +943,8 @@ const frontPose = (dt) => {
   F[VX] = F[VY] = F[VZ] = F[SPD] = F[FEX] = F[FEY] = 0; F[ROL] = 0.008 * sin(front * 0.3); F[FOV] = 0.6 * fovK; F[LGX] = F[CX]; F[LGY] = F[CY]; F[LGZ] = F[CZ];
 };
 const jump = () => { F[S2X] = 1e9; F[VX] = F[VY] = F[VZ] = 0; F[LGX] = F[CX]; F[LGY] = F[CY]; F[LGZ] = F[CZ]; cmpYaw = 1e9; };
+// a new dive: open sand east of the galleon, facing her, some 60 m short of the first place and clear of every relic
+const START = [152, -34, -14, 61, -27, 2];
 const toFront = () => { HOME[0] = F[CX]; HOME[1] = dryAt(F[CX], F[CZ]) ? landUp(F[CX], F[CY], F[CZ]) : min(F[CY], -1); HOME[2] = F[CZ]; HOME[3] = F[YAW]; HOME[4] = F[PIT]; F[AIR] = 0; front = 1e-3; frontPose(0); jump(); };
 const ui = (m) => {
   if (dead) return;
@@ -964,7 +970,7 @@ document.addEventListener('pointerlockchange', () => {
 });
 
 // draw the first frame and wait for the GPU to finish it (pipelines get compiled on first use) before the reveal
-if (mob) setTouch(true); soundPanel(); lookAt(...POSES[0]); storyInit(); gameLoad(); if (!CAP || CAPQ.has('front')) toFront();
+if (mob) setTouch(true); soundPanel(); lookAt(...START); storyInit(); gameLoad(); if (!CAP || CAPQ.has('front')) toFront();
 await say('Letting the light in…', 1, 400);
 if (!CAPQ.has('quick')) render();
 await Q.onSubmittedWorkDone();
@@ -991,6 +997,7 @@ if (CAP) {
     return { p: [F[CX], F[CY], F[CZ]], v: [F[VX], F[VY], F[VZ]], d: CS[0], inWreck, ms: (performance.now() - t0) / n, worst: mx, nRel, found: foundN };
   };
   window.__put = (x, y, z, yaw = 0, pitch = 0) => { F[CX] = x; F[CY] = y; F[CZ] = z; F[VX] = F[VY] = F[VZ] = 0; F[YAW] = yaw; F[PIT] = pitch; };
+  window.__look = (x, y) => { mdx += x; mdy += y; };
   window.__vel = (p, yaw, pitch) => { F[YAW] = yaw; F[PIT] = pitch; };
   window.__local = (x, y, z) => shipW(x, y, z); window.__solid = (x, y, z) => { const p = shipW(x, y, z); return bodyD(SHIP, p[0], p[1], p[2]); };
   window.__info = () => ({ life: LIFE.map((a) => Array.from(a.subarray(0, 40))), jel: Array.from(JEL.subarray(0, 8)), mantas: Array.from(Wd.mantas), rel: RELICS.map((r) => [r.p, max(...BODIES.map((b) => bodyD(b, r.p[0], r.p[1] + .35, r.p[2]))), hAt(r.p[0], r.p[2])]), places: PLACES, ship: SHIP.c });
