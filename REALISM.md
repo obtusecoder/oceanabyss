@@ -10,7 +10,7 @@ Progress (a stage starts only when the user says so; ticked off when done):
 - [x] Stage 5: Wrecks and ruins (models: source/src/wrecks.js; materials 17-21 of fsShip)
 - [x] Stage 6: Caves and air chambers (shapes: caves.js; crystal: mat 12 in shaders.js)
 - [x] Stage 7: The 30 relics (source/src/relics.js: twelve kinds of object, each find built on its own)
-- [ ] Stage 8: Land and sky
+- [x] Stage 8: Land and sky (hut and tower, plants, beach, sky: a commit each)
 
 Decisions by the user:
 

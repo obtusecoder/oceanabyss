@@ -40,13 +40,13 @@ fn cloudD(p: vec3f, fine: bool) -> f32 {
   let h = (p.y - 1300.) / 1500.; if (h < 0. || h > 1.) { return 0.; }
   let q = p.xz + vec2f(4., 2.) * g.cam.w; let cv = fb2(q / 2900. + 3.7, 3);
   var d = ss(.47 - .40 * g.sn.w, .72 - .42 * g.sn.w, cv) * ss(0., .07, h) - h * .92; if (d <= 0.) { return 0.; }
-  let r = vec3f(q.x, p.y, q.y); d -= (1. - vn3(r / 330.)) * .24 + (1. - vn3(r / 128.)) * .12; if (fine) { d -= (1. - vn3(r / 47.)) * .07; }
+  let r = vec3f(q.x, p.y, q.y); d -= (1. - vn3(r / 330.)) * .24 + (1. - vn3(r / 128.)) * .12; if (fine) { d -= (1. - vn3(r / 47.)) * .07; if (${HIQ} && d > 0.) { d -= (1. - vn3(r / 19.)) * .045; } }
   return sat(d * 2.6);
 }
 // cumulus: rgb already lit, a = how much of the sky still shows
 fn clouds(rd: vec3f, j: f32) -> vec4f {
   if (rd.y < .035) { return vec4f(0., 0., 0., 1.); }
-  let N = select(40, 28, LOW); let t0 = 1300. / rd.y; let t1 = min(2500. / rd.y, t0 + 7500.); let st = (t1 - t0) / f32(N);
+  let N = select(${HIQ ? 46 : 40}, 28, LOW); let t0 = 1300. / rd.y; let t1 = min(2500. / rd.y, t0 + 7500.); let st = (t1 - t0) / f32(N);
   var T = 1.; var c = vec3f(0.); let mu = dot(rd, g.sa.xyz); let clr = ss(.945, .995, mu) * (1. - g.sn.w); let ph = .55 + .9 * pow(max(mu, 0.), 5.) + .7 * pow(max(mu, 0.), 40.);
   for (var i = 0; i < N; i++) {
     let p = rd * (t0 + (f32(i) + j) * st) + vec3f(g.cam.x, 0., g.cam.z); let d = cloudD(p, true) - clr; if (d <= .004) { continue; }
@@ -124,7 +124,7 @@ fn gulls(ro: vec3f, rd: vec3f, c0: vec3f, tm: f32) -> vec3f {
     if (au < 1.) {
       let ly = ux * (fl * (1.4 * au - 1.1 * au * au) * .75) - hx * (.16 * au * au); let e = q - sx * u * .62 - ly; let ch = length(hx) * .10 * (1. - au * .75) + .016;
       let wing = ss(ch + .012, ch, length(e)); let body = ss(.075, .055, length(vec2f(length(q - hx * clamp(dot(q, hx), -.2, .22)), 0.)));
-      let k = max(wing, body); let col = mix(vec3f(.82, .84, .88), vec3f(.10, .11, .12), ss(.78, .9, au)) * (.55 + .6 * max(dot(up, g.sa.xyz), 0.)) * g.dn.rgb; c = mix(c, col, k * .95); if (k > .5) { tOut = L; }
+      let k = max(wing, body); let wh0 = select(vec3f(.40, .43, .47), vec3f(.84, .85, .87), dot(up, vw) > 0. || body > wing); let hw = dot(q, hx); let col = mix(mix(wh0, vec3f(.10, .11, .12), ss(.78, .9, au) * (1. - body)), vec3f(.62, .36, .06), body * ss(.20, .24, hw)) * (.55 + .6 * max(dot(up, g.sa.xyz), 0.)) * g.dn.rgb; c = mix(c, col, k * .95); if (k > .5) { tOut = L; }
     }
   }
   return c;
@@ -137,6 +137,7 @@ fn ocean(ro: vec3f, rd: vec3f, t0: f32, j: f32) -> vec3f {
   let p = ro + rd * t; let nf = select(26, 17, LOW); let e = max(.012, t * .0011); let h = sea(p.xz, nf); let oc = clamp(i32(27. - log2(1. + t * .16) * 2.6), 9, nf);
   let h0 = sea(p.xz, oc); let hx = sea(p.xz + vec2f(e, 0.), oc); let hz = sea(p.xz + vec2f(0., e), oc);
   let fl = ss(20., 2600., t); var n = normalize(vec3f((h0 - hx) / e, .62 + .5 * fl, (h0 - hz) / e));
+  if (${HIQ} && t < 45.) { let q = p.xz * 5.2 + vec2f(1.3, .7) * g.cam.w; let q2 = p.zx * 11. - vec2f(.9, 1.6) * g.cam.w; n = normalize(n + vec3f(vn2(q) - .5 + .5 * (vn2(q2) - .5), 0., vn2(q + 31.) - .5 + .5 * (vn2(q2 + 17.) - .5)) * .13 * ss(45., 6., t)); } // cat's-paws
   // a slope facing away from the eye is hidden behind the one in front
   let fa = dot(n, rd); if (fa > -.02) { n = normalize(n - rd * (fa + .02)); }
   var R = reflect(rd, n); R.y = abs(R.y) + .012; R = normalize(R); let F = .02 + .98 * pow(1. - sat(dot(n, -rd)), 5.) * (1. - .35 * fl);
