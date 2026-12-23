@@ -7,7 +7,7 @@ Progress (a stage starts only when the user says so; ticked off when done):
 - [x] Stage 2: Galleon (shared growth code: source/src/growth.js and seaGrowth() in shaders.js)
 - [x] Stage 3: Reef and seabed (shapes: source/src/reef.js)
 - [x] Stage 4: Animals (small fish: source/src/fish.js; skins and eyes: fsSwim in shaders.js)
-- [ ] Stage 5: Wrecks and ruins
+- [x] Stage 5: Wrecks and ruins (models: source/src/wrecks.js; materials 17-21 of fsShip)
 - [ ] Stage 6: Caves and air chambers
 - [ ] Stage 7: The 30 relics
 - [ ] Stage 8: Land and sky

@@ -225,9 +225,9 @@ const WJAW = [[[5.2, 0.3, 2.35], [6.6, 0.42, 2.75], [8.4, 0.34, 2.85], [10.2, 0.
 const SKM = (() => { const a = 0.22, c = cos(a), s = sin(a); return [1, 0.02, 0, 0, c, s, 0, -s, c, 0, 0.5, 0]; })(); // the skull: tipped a little
 const spl = (P, t) => { const n = P.length - 1, x = clamp(t, 0, 1) * n, i = min(floor(x), n - 1), f = x - i, q = (k) => P[clamp(k, 0, n)]; return [0, 1, 2].map((c) => 0.5 * (2 * q(i)[c] + (q(i + 1)[c] - q(i - 1)[c]) * f + (2 * q(i - 1)[c] - 5 * q(i)[c] + 4 * q(i + 1)[c] - q(i + 2)[c]) * f * f + (3 * q(i)[c] - q(i - 1)[c] - 3 * q(i + 1)[c] + q(i + 2)[c]) * f ** 3)); };
 // a bone along f(t): a tube whose thickness is r(t) one way and r(t) * flat the other, uneven, closed at both ends
-function bone(m, f, r, flat = 1, nu = 14, nv = 9, seed = 1, cut) {
+function bone(m, f, r, flat = 1, nu = 14, nv = 9, seed = 1, cut, amp = 0.16, fq = 1) {
   let s = null; const F = Array.from({ length: nu + 1 }, (_, k) => { const t = k / nu, a = f(max(t - 0.02, 0)), b = f(min(t + 0.02, 1)), d = nrm3([b[0] - a[0], b[1] - a[1], b[2] - a[2]]); s = nrm3(crs3(s ? crs3(d, s) : abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], d)); return [f(t), s, crs3(d, s), d]; });
-  plateOf(m, nu, nv, (u, v) => { const k = min(floor(u * nu), nu - 1), w = u * nu - k, A = F[k], B = F[k + 1], p = mix3(A[0], B[0], w), S = mix3(A[1], B[1], w), N = mix3(A[2], B[2], w), a = v * TAU, e = sqrt(max(1 - pow(abs(u * 2 - 1), flat < 0.45 ? 6 : 12), 0)), R = max(r(u) * e, 0.001) * (1 + 0.16 * (fbm(u * 9 + seed, cos(a), sin(a), 2) - 0.5)); return [p[0] + (S[0] * cos(a) + N[0] * sin(a) * flat) * R, p[1] + (S[1] * cos(a) + N[1] * sin(a) * flat) * R, p[2] + (S[2] * cos(a) + N[2] * sin(a) * flat) * R, u * nu * 0.2 + seed, a * 0.2, cut ? cut(u, a) : 9]; }, 1);
+  plateOf(m, nu, nv, (u, v) => { const k = min(floor(u * nu), nu - 1), w = u * nu - k, A = F[k], B = F[k + 1], p = mix3(A[0], B[0], w), S = mix3(A[1], B[1], w), N = mix3(A[2], B[2], w), a = v * TAU, e = sqrt(max(1 - pow(abs(u * 2 - 1), flat < 0.45 ? 6 : 12), 0)), R = max(r(u) * e, 0.001) * (1 + amp * (fbm(u * 9 * fq + seed, cos(a) * fq, sin(a) * fq, 2) - 0.5)); return [p[0] + (S[0] * cos(a) + N[0] * sin(a) * flat) * R, p[1] + (S[1] * cos(a) + N[1] * sin(a) * flat) * R, p[2] + (S[2] * cos(a) + N[2] * sin(a) * flat) * R, u * nu * 0.2 + seed, a * 0.2, cut ? cut(u, a) : 9]; }, 1);
 }
 function meshWhale() {
   const seed0 = _seed; rseed(5103); const m = new Hard(), EX = [], DE = [], FI = []; m.i = EX; m.set(BONE, 0.5);
@@ -294,7 +294,7 @@ fn MAT(q: vec3f) -> bool { return false; }`; })();
 // a block with worn edges: rounded, bitten into by noise. o: { q: chip size, M: seen from below too }
 function stone(m, x0, y0, z0, x1, y1, z1, chip = 0.05, faces = 'xXYzZ') {
   const lo = [x0, y0, z0], hi = [x1, y1, z1], sd = rnd() * 99, sz = [x1 - x0, y1 - y0, z1 - z0], cap = min(...sz) * 0.42; m.set(MARBLE);
-  const T = sz.map((l) => { const e = min(0.13, l * 0.24), n = clamp(round((l - 2 * e) / 0.62), 1, 5), t = [0, e * 0.4, e]; for (let k = 1; k < n; k++) t.push(e + (l - 2 * e) * k / n); t.push(l - e, l - e * 0.4, l); return t; });
+  const T = sz.map((l) => { const e = min(0.13, l * 0.24), n = clamp(round((l - 2 * e) / (LV ? 1.2 : 0.62)), 1, 5), t = LV ? [0, e] : [0, e * 0.4, e]; for (let k = 1; k < n; k++) t.push(e + (l - 2 * e) * k / n); t.push(l - e); if (!LV) t.push(l - e * 0.4); t.push(l); return t; });
   for (const f of faces) {
     const ax = 'xyz'.indexOf(f.toLowerCase()), top = f < 'a', a = (ax + 1) % 3, b = (ax + 2) % 3, A = T[a], B = T[b], id = [];
     for (let j = 0; j < B.length; j++) for (let i = 0; i < A.length; i++) {
@@ -313,7 +313,7 @@ function stoneBroken(m, x0, y0, z0, x1, y1, z1, chip, faces) {
 }
 // a drum of a fluted column from height 0 to h along y: r0, r1 its radii, wear at its two edges, jag: how broken its top is
 function drum(m, r0, r1, h, jag = 0, tilt = [0, 0]) {
-  const sd = rnd() * 99, NU = 80, prof = [0, 0.05, 0.5, 0.95, 1]; m.set(MARBLE);
+  const sd = rnd() * 99, NU = LV ? 60 : 80, prof = [0, 0.05, 0.5, 0.95, 1]; m.set(MARBLE);
   const R = (a, v) => { const y = v * h, e = min(y, h - y), fl = 0.035 * (0.5 - 0.5 * cos(a * 20)) ** 0.7, b = max(fbm(cos(a) * 1.6 + sd, y * 1.3, sin(a) * 1.6, 3) - 0.47, 0); return mix(r0, r1, v) - fl * (1 - min(b * 4, 0.8)) - 0.35 * b * exp(-e * 7) - 0.10 * b - 0.012 * exp(-e * 40); }, top = (a, r) => jag ? tilt[0] * cos(a) * r + tilt[1] * sin(a) * r + jag * (fbm(cos(a) * r * 3 + sd, 2, sin(a) * r * 3, 3) - 0.5) : 0;
   const n = jag ? 6 : 4; plateOf(m, NU, n, (u, v) => { const a = u * TAU, k = min(floor(v * 4), 3), w = jag ? v : mix(prof[k], prof[k + 1], v * 4 - k), r = R(a, w); return [cos(a) * r, w * (h + top(a, r)), sin(a) * r, a * 0.6, w * h]; }, 1);
   for (const [v, f] of [[1, 1], [0, 0]]) plateOf(m, 20, jag && v ? 5 : 2, (u, w) => { const a = u * TAU, r = R(a, v) * (1 - w); return [cos(a) * r, v * h + (v ? top(a, r) : 0), sin(a) * r, cos(a) * r, sin(a) * r]; }, f ? 1 : 0);
@@ -359,7 +359,7 @@ function meshTemple() {
   m.at(-17, 0.5, -6, 0.0, 0.03, 0, 1, () => { stone(m, -1.28, -0.7, -0.88, 1.28, 0.66, 0.88, 0.14); for (const [x, y] of [[-0.6, 0.12], [0.6, 0.12]]) tRelief(m, x, y, -0.86, -1, 0.5, x > 0 ? 3 : 5); }); m.at(18, 0.4, -3, 0, 0, 0, 1, () => stoneBroken(m, -0.98, -0.6, -1.48, 0.98, 0.53, 1.48, 0.12));
   for (let k = 0; k < 34; k++) { const a = rnd() * TAU, d = rr(0, 1), X = cos(a) * (17.2 + d * 4), Z = sin(a) * (11.2 + d * 5); if (hypot(X + 17.2, Z - 6.5) < 1.3 || abs(Z) < 10.3 && abs(X) < 16.4 || hypot(X + 20, Z - 4) < 2) continue; const w = rr(0.12, 0.5); m.at(X, w * 0.25, Z, rnd() * 6, rr(-0.4, 0.4), rr(-0.4, 0.4), 1, () => stone(m, -w, -w * 0.7, -w * 0.7, w, w * 0.6, w * 0.7, w * 0.22, 'xXyYzZ')); }
   // the head
-  m.M = THD; m.set(MARBLE, 0.45); plateOf(m, 128, 84, (u, v) => { const a = u * TAU, b = -PI / 2 + v * PI, d = [cos(b) * cos(a), sin(b), cos(b) * sin(a)], r = headR(d); return [d[0] * r, d[1] * r, d[2] * r, a * 1.5, b * 1.6]; }, 1); m.M = null;
+  m.M = THD; m.set(MARBLE, 0.45); plateOf(m, LV ? 80 : 128, LV ? 52 : 84, (u, v) => { const a = u * TAU, b = -PI / 2 + v * PI, d = [cos(b) * cos(a), sin(b), cos(b) * sin(a)], r = headR(d); return [d[0] * r, d[1] * r, d[2] * r, a * 1.5, b * 1.6]; }, 1); m.M = null;
   const work = [...EX]; for (const d of [[-19.2, 0, 4.8, 3.2, 0.5, 2.6, 0, 0], [7, 0, -11.2, 8, 0.45, 1.6, 0, 0], [-6, 0, 11.4, 9, 0.4, 1.7, 0, 0], [16.6, 0, 1, 1.4, 0.4, 6, 0, 0], [9, 2.1, 3.6, 2.6, 0.14, 1.5, 0, 0], [-7, 2.1, -3.2, 3.4, 0.16, 1.8, 0, 0]]) growDrift(m, d, d[0] === -19.2 ? (x, y, z) => hypot(x + 17.2, z - 6.5) > 0.9 : null);
   growOver(m, work, DE, FI, 2300, (x, y, z, t) => t !== SAND && y > 0.1 && !clear(x, z), (p) => p[1] < 2 || abs(p[2]) > 5 ? 1 : 0.55);
   m.i = DE; for (let k = 0; k < 90 * GAMT; k++) { const s = rnd() < 0.5 ? 1 : -1; growWeed(m, [rr(-13, 1), 11.5, 5.4 + s * 0.88], [0, 0, s], rr(0.4, 1.7), 3 + rnd() * 3 | 0); }
@@ -398,3 +398,79 @@ fn SDF(q: vec3f) -> f32 {
   return d;
 }
 fn MAT(q: vec3f) -> bool { return false; }`; })();
+
+// ---- the anchor field: an admiralty anchor, its chain and six guns, iron that has swollen into lumpy concretion and
+// sunk halfway into the bottom
+const GUNS = [[-9, 8, 0.5, 0.06], [6.4, 9.2, 2.4, -0.05], [13.2, 4.4, 1.2, 0.1], [-6.2, -2.7, 2.95, -0.04], [1.6, 15.4, 1.9, 0.03], [-12.4, 17.6, 4.1, 0.08]]; // x, z, heading, tilt
+const chainAt = (k) => [3.9 + k * 0.42, 0.13 + 0.05 * sin(k * 1.9), sin(k * 0.15) * 1.5]; // the links, a little one-sided
+function meshAnchor() {
+  const seed0 = _seed; rseed(5105); const m = new Hard(), EX = [], DE = [], FI = []; m.i = EX;
+  const iron = (f, r, flat, nu, nv, sd, amp = 0.55, fq = 1.6) => { m.set(RUST, rnd()); bone(m, f, r, flat, LV ? ceil(nu * 0.7) : nu, LV ? max(ceil(nv * 0.75), 5) : nv, sd, 0, amp, fq); }, line = (a, b) => (t) => mix3(a, b, t);
+  iron(line([-3.2, 0.22, 0], [3.35, 0.3, 0]), (t) => 0.27 - 0.07 * t, 0.85, 46, 12, 1); iron((t) => { const a = PI / 2 + (t - 0.5) * 2.5; return [-1.42 - sin(a) * 1.8, 0.24 + 0.05 * cos(a * 2), cos(a) * 1.95]; }, (t) => 0.25 - 0.16 * pow(abs(t * 2 - 1), 2), 0.9, 46, 12, 2);
+  for (const s of [-1, 1]) { iron((t) => [-2.62 + 0.95 * t, 0.26 + 0.06 * sin(PI * t), s * (1.4 + 0.5 * t)], (t) => 0.5 * pow(sin(PI * (0.12 + 0.62 * t)), 0.8), 0.24, 16, 12, 5 + s, 0.35); }
+  iron((t) => [3 + 0.05 * sin(t * 7), 0.14 + 1.78 * t, -2.4 + 4.8 * t], (t) => 0.21 - 0.09 * pow(abs(t * 2 - 1), 1.5), 1, 30, 10, 12); for (const t of [0.02, 0.98]) iron(line([3, 0.14 + 1.78 * t - 0.12, -2.4 + 4.8 * t], [3, 0.14 + 1.78 * t + 0.12, -2.4 + 4.8 * t + 0.02]), () => 0.2, 1, 6, 9, 14 + t); iron(line([2.72, 0.72, 0], [3.28, 1.32, 0]), () => 0.3, 1, 8, 10, 15);
+  const ring = (p, ax, rx, ry, th, sd, nu = 22) => { const [a, b] = frame3(nrm3(ax)); iron((t) => { const w = t * TAU * 0.998; return onP(p, a, b, ax, cos(w) * rx, sin(w) * ry, 0); }, () => th, 1, nu, 7, sd, 0.5, 1.2); };
+  ring([3.8, 0.34, 0], [0.1, 0.2, 1], 0.42, 0.42, 0.09, 20, 30);
+  // the chain: links lying alternately flat and on edge, welded together by rust, dipping under the sand
+  for (let k = 0; k <= 40; k++) { const c = chainAt(k), d = chainAt(k + 1), t = nrm3([d[0] - c[0], 0, d[2] - c[2]]), n = nrm3([-t[2] * 0.5, k & 1 ? 0.25 : 1, t[0] * (k & 1 ? 1 : 0.15)]), a = nrm3(crs3(n, t)), sk = 0.09 * max(sin(k * 0.8 + 1), 0); iron((q) => { const w = q * TAU * 0.998; return [c[0] + t[0] * cos(w) * 0.3 + a[0] * sin(w) * 0.17, c[1] - sk + a[1] * sin(w) * 0.17, c[2] + t[2] * cos(w) * 0.3 + a[2] * sin(w) * 0.17]; }, () => 0.068, 1, 14, 6, 30 + k, 0.6, 1.2); }
+  // guns: the old shape still shows through the crust
+  GUNS.forEach(([x, z, a, tl], k) => { m.at(x, 0.2, z, a, tl, 0, 1, () => {
+    const prof = [[-1.72, 0.06], [-1.64, 0.13], [-1.56, 0.1], [-1.48, 0.22], [-1.4, 0.34], [-1.25, 0.36], [-1.15, 0.33], [-0.5, 0.32], [-0.42, 0.35], [-0.32, 0.31], [0.35, 0.27], [0.42, 0.3], [0.5, 0.26], [1.15, 0.215], [1.25, 0.24], [1.36, 0.27], [1.45, 0.25], [1.46, 0.13], [1.3, 0.11], [1, 0.1]], N = prof.length - 1;
+    m.set(RUST, 0.2 + 0.6 * rnd()); plateOf(m, 18, 60, (v, u) => { const i = min(floor(u * N), N - 1), f = u * N - i, X = mix(prof[i][0], prof[i + 1][0], f), R0 = mix(prof[i][1], prof[i + 1][1], f), A = v * TAU, b = i > 16 ? 0 : 1, l = b * (0.15 * (fbm(X * 2.6 + k * 7, cos(A) * 1.3, sin(A) * 1.3, 3) - 0.42) + 0.2 * max(fbm(X * 1.4 + k * 3, cos(A), sin(A) + 5, 3) - 0.56, 0)), R = max(R0 + l, 0.03); return [X, sin(A) * R, cos(A) * R, A * 0.3, X]; }, 1);
+    iron(line([-0.1, 0.02, -0.52], [-0.1, 0.02, 0.52]), () => 0.115, 1, 16, 9, 80 + k); m.set(CLOTH, 0.99); m.lathe([[0.1, 0], [0, 0.005]], [1.05, 0, 0], [1, 0, 0], 12);
+  }); });
+  // flakes shed around them, loose shot, small heaps of sand against the windward side
+  const near = (x, z) => hypot(x - 0.4, z - 2.8) < 0.8 || hypot(x - 8, z + 3) < 0.8; // the relics
+  for (let k = 0; k < 90; k++) { const g = GUNS[k % 6], u = rnd(), c = u < 0.55 ? [g[0] + rr(-1.9, 1.9), g[1] + rr(-1.2, 1.2)] : [rr(-4.4, 4.2), rr(-2.8, 2.8)]; if (near(...c)) continue; const w = rr(0.03, 0.14); iron(line([c[0], 0.17, c[1]], [c[0] + rr(-2, 2) * w, 0.17 + rr(0, 0.4) * w, c[1] + rr(-2, 2) * w]), () => w, 0.5, 5, 6, 200 + k, 0.8, 1); }
+  for (const [x, z] of [[-7.6, 7.3], [-7.35, 7.5], [-7.7, 7.62], [-7.5, 7.42], [14.9, 5.2], [15.1, 5]]) { m.set(RUST, rnd()); m.lathe([[0, -0.09], [0.064, -0.064], [0.09, 0], [0.064, 0.064], [0, 0.09]], [x, x === -7.5 ? 0.33 : 0.2, z], [0, 1, 0], 10); }
+  const all = [...EX]; for (const [x, z] of GUNS) growDrift(m, [x + 0.3, 0.02, z + 0.35, 1.9, 0.26, 0.8, 0, 0]); growDrift(m, [-2, 0.02, 0.2, 1.5, 0.24, 1.2, 0, 0]);
+  growOver(m, all, DE, FI, 1700, (x, y, z) => y > 0.2, () => rnd() < 0.8 ? 0.29 : 0.6); _seed = seed0; return { m, parts: [EX, DE, FI], in: 28 };
+}
+const W_ANCHOR = (() => `const GUN = array<vec4f, 6>(${wv4(GUNS.flat())});` + /*wgsl*/`
+fn SDF(q: vec3f) -> f32 {
+  var d = sdCapsule(q, vec3f(-3.2, .22, 0.), vec3f(3.3, .3, 0.), .23);
+  let aq = vec3f(q.x + 1.4, q.y - .24, q.z); let arc = length(vec2f(length(aq.xz) - 1.85, aq.y)) - .2; d = min(d, max(arc, aq.x + .5));
+  d = min(d, sdEll(vec3f(q.x + 2.15, q.y - .28, abs(q.z) - 1.65), vec3f(.46, .13, .42)));
+  d = min(d, sdCapsule(q, vec3f(3., .14, -2.4), vec3f(3., 1.92, 2.4), .17)); d = min(d, sdCapsule(q, vec3f(2.75, .8, 0.), vec3f(3.25, 1.25, 0.), .26));
+  d = min(d, length(vec2f(length(q.xy - vec2f(3.8, .34)) - .42, q.z)) - .09);
+  let ci = clamp(round((q.x - 3.9) / .42), 0., 40.); d = min(d, sdEll(vec3f(q.x - 3.9 - ci * .42, q.y - .11, q.z - sin(ci * .15) * 1.5), vec3f(.36, .12, .22)));
+  for (var k = 0; k < 6; k++) { let g = GUN[k]; let p = q - vec3f(g.x, .2, g.y); let h = rot2(g.z) * p.xz; let c = vec3f(h.x, p.y - h.x * g.w, h.y);
+    d = min(d, sdCapsule(c, vec3f(-1.35, 0., 0.), vec3f(1.3, 0., 0.), mix(.36, .23, sat((c.x + 1.4) / 2.8)))); d = min(d, sdCapsule(c, vec3f(-.1, 0., -.45), vec3f(-.1, 0., .45), .12)); }
+  return d;
+}
+fn MAT(q: vec3f) -> bool { return true; }`)();
+
+// ---- what lives on the hydrothermal vents: thickets of giant tube worms, mussels, white mats; mesh: the chimneys' own
+const VENTP = [[0, 0, 9], [9, 5, 6], [-7, 8, 7.5], [4, -9, 4.5]]; // x, z, height
+function meshVents(mesh) {
+  const seed0 = _seed; rseed(5106); const m = new Hard(), EX = [], DE = [], FI = []; m.i = DE;
+  const P = new Float32Array(mesh.vb), B = new Int8Array(mesh.vb), T = mesh.ib, H = { p: null, b: null }; // spread points over the chimneys' mesh as overMesh wants them
+  { const n = mesh.nv; H.p = new Float32Array(n * 5); H.b = new Int8Array(n * 8); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { H.p[i * 5 + k] = P[i * 4 + k]; H.b[i * 8 + k] = B[i * 16 + 12 + k]; } }
+  const foot = (x, z) => min(...VENTP.map(([a, b]) => hypot(x - a, z - b))), relic = (x, z) => hypot(x - 12.5, z + 10) < 1.6;
+  const worm = (p, n, L) => { const l = nrm3([n[0] * 0.5 + rr(-0.35, 0.35), 0.9, n[2] * 0.5 + rr(-0.35, 0.35)]), b = [rr(-0.12, 0.12), rr(-0.12, 0.12)], at = (t) => [p[0] + l[0] * L * t + b[0] * L * sin(t * 4), p[1] - 0.05 + l[1] * L * t, p[2] + l[2] * L * t + b[1] * L * sin(t * 3.4)], r = rr(0.016, 0.026) * (0.7 + L * 0.4); m.set(GROW, GHUE.white); m.tube([0, 0.3, 0.65, 1].map(at), (t) => r * (0.75 + 0.35 * t), 5); const e = at(1), g = at(0.93), d = nrm3([e[0] - g[0], e[1] - g[1], e[2] - g[2]]), h = r * rr(5, 8); m.set(GROW, 0.985); growRings(m, e, d, [[r * 0.6, 0], [r * 1.7, h * 0.35], [r * 1.5, h * 0.7], [r * 0.4, h]], 6, 0.5, sd3()); };
+  const spots = []; overMesh(H, T, 1700, (x, y, z) => y > 0.1 && y < 5.5 && foot(x, z) < 4.2 && !relic(x, z), (p, n) => spots.push([p, n])); const C = spots.filter(([p, n]) => n[1] > -0.1); let N = 0;
+  for (let k = 0; k < 15; k++) { const [c] = C[rnd() * C.length | 0], R = rr(0.5, 1.15), want = round(rr(26, 70) * (HIQ ? 1 : LV > 1 ? 0.3 : 0.5)); const L = C.filter(([p]) => hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) < R); if (!L.length) continue; for (let j = 0; j < want; j++, N++) { const [p, n] = L[rnd() * L.length | 0], [s, t] = frame3(n); worm(onP(p, s, t, n, rr(-0.16, 0.16), rr(-0.16, 0.16), 0), n, rr(0.35, 1.25) * (1.1 - 0.5 * hypot(p[0] - c[0], p[2] - c[2]) / R)); } }
+  // mussels in the cracks, limpets, anemones lower down
+  overMesh(H, T, round(2600 * GAMT), (x, y, z) => y > 0 && !relic(x, z), (p, n) => { const c = fbm(p[0] * 0.5, p[1] * 0.5, p[2] * 0.5 + 4, 2); if (c < 0.5 || foot(p[0], p[2]) > 7) return; const u = rnd(); m.i = u < 0.6 ? FI : DE; if (u < 0.35) growBarnacles(m, p, n, 0.2, 8); else if (u < 0.75) for (let k = 0; k < 6; k++) { const [s, t] = frame3(n), q = onP(p, s, t, n, rr(-0.16, 0.16), rr(-0.16, 0.16), 0), h = rr(0.04, 0.075); m.set(GROW, GHUE.mussel); growRings(m, q, nrm3([n[0] + rr(-0.6, 0.6), n[1] + rr(-0.6, 0.6), n[2] + rr(-0.6, 0.6)]), [[h * 0.3, 0], [h * 0.55, h * 0.6], [h * 0.45, h * 1.3], [h * 0.08, h * 1.7]], 6, 0.2, sd3()); } else growCushion(m, p, n, rr(0.05, 0.14), GHUE.white); });
+  // spires: thin young chimneys on the shoulders of the old ones, some snapped
+  m.i = EX; for (let k = 0; k < 26; k++) { const [p, n] = C[rnd() * C.length | 0]; if (n[1] < 0.15) continue; const h = rr(0.5, 1.7), r = rr(0.07, 0.17), sd = rnd() * 90, lx = rr(-0.12, 0.12), lz = rr(-0.12, 0.12); m.set(RUST, 0.97); plateOf(m, 10, 12, (u, v) => { const a = u * TAU, R = r * (1.5 - 0.9 * v) * (0.8 + 0.7 * fbm(cos(a) + sd, v * h * 4, sin(a), 3)) * (v > 0.99 ? 0.4 : 1); return [p[0] + lx * v * h + cos(a) * R, p[1] - 0.12 + v * h, p[2] + lz * v * h + sin(a) * R, a, v * h]; }, 1); }
+  _seed = seed0; return { m, parts: [EX, DE, FI], in: 34 };
+}
+const W_VENTS = (() => `const VENTP = array<vec4f, 4>(${wv4(VENTP.flatMap(([x, z, h]) => [x, 0, z, h]))});` + /*wgsl*/`
+fn SDF(q: vec3f) -> f32 {
+  var d = sdEll(q - vec3f(1., -2.5, 2.), vec3f(16., 5., 14.)) + (fbm(q * .2, 2) - .5) * 3.;
+  for (var k = 0; k < 4; k++) {
+    let v = VENTP[k];
+    let lq = q - vec3f(v.x, 1.5, v.z);
+    let hh = v.w;
+    // built up in layers: ledges that lap over one another, lumps, a knobbly rim
+    let ly = lq.y * 1.15 + (vn(q * .9 + 5.) - .5) * 1.6; let led = pow(1. - fract(ly), 2.) * .34 * ss1(vn(q * .7 + 11.));
+    let r = mix(1.9, .5, sat(lq.y / hh)) + (vn(q * .8) - .5) * .5 + (vn(q * 2.3) - .5) * .28 + led * .9;
+    var ch = max(length(lq.xz) - r, max(lq.y - hh - (vn(q * 3.) - .5) * .5, -lq.y - 3.));
+    ch = max(ch, -(length(lq.xz) - .35 * f32(lq.y > hh - 1.)));
+    d = smin(d, ch * .75, 1.2);
+  }
+  return d;
+}
+fn ss1(x: f32) -> f32 { let t = sat((x - .3) / .3); return t * t * (3. - 2. * t); }
+fn MAT(q: vec3f) -> bool { return false; }`)();

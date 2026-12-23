@@ -140,7 +140,7 @@ const waterPass = waterViews.map((v) => ({ colorAttachments: [colorAtt(v, true)]
 
 const ALPHA = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } };
 const pJel = scenePipe(mSpr, 'vsJel', 'fsJel', [vbSolid, ibAnim], { blend: ALPHA });
-const pPB = scenePipe(mSpr, 'vsPB', 'fsBub', [ibBub], { strip: true, blend: ALPHA }), pSilt = scenePipe(mSpr, 'vsSilt', 'fsSilt', [ibBub], { strip: true, blend: ALPHA }), pMark = scenePipe(mSpr, 'vsMark', 'fsMark', [ibBub], { strip: true, blend: ADD }), pGlow = scenePipe(mSpr, 'vsGlow', 'fsGlow', [ibBub], { strip: true, blend: ADD });
+const pPB = scenePipe(mSpr, 'vsPB', 'fsBub', [ibBub], { strip: true, blend: ALPHA }), pSilt = scenePipe(mSpr, 'vsSilt', 'fsSilt', [ibBub], { strip: true, blend: ALPHA }), pPlume = scenePipe(mSpr, 'vsPlume', 'fsPlume', [ibBub], { strip: true, blend: ALPHA }), pMark = scenePipe(mSpr, 'vsMark', 'fsMark', [ibBub], { strip: true, blend: ADD }), pGlow = scenePipe(mSpr, 'vsGlow', 'fsGlow', [ibBub], { strip: true, blend: ADD });
 const pWorm = scenePipe(mSpr, 'vsWorm', 'fsWorm', [ibBub], { strip: true, blend: ADD }), pBeam = scenePipe(mSpr, 'vsBeam', 'fsBeam', [ibBub], { strip: true, blend: ADD }), pPool = scenePipe(mSolid, 'vsPool', 'fsPool', [ibSnow], { strip: true, blend: ALPHA });
 const mRays = mod(W_RAYS), mPost = mod(W_POST), mRB = mod(W_RBLUR);
 const full = (code, format) => { const m = mod(code); return device.createRenderPipeline({ layout: 'auto', vertex: { module: m, entryPoint: 'vs' }, fragment: { module: m, entryPoint: 'fs', targets: [{ format }] } }); };
@@ -350,6 +350,7 @@ const RELI = meshes.length; meshes.push(meshLathe([[0, 0, .5], [.09, 0, .7], [.2
 placeRelics();
 for (const { data: d } of Wd.tiny) for (let i = 0; i < d.length; i += 12) if (RELICS.some((r) => hypot(d[i] - r.p[0], d[i + 1] - r.p[1], d[i + 2] - r.p[2]) < 0.9)) d[i + 3] = 0; // no urchin sits on a relic
 const ibRel = buf(RELD, BU.VERTEX), bMark = buf(RELM, BU.VERTEX), bPB = buf(PBD, BU.VERTEX), bPS = buf(PSD, BU.VERTEX);
+const NPLUME = [40, 24, 14][LV], bPlume = buf(new Float32Array(Array.from({ length: NPLUME }, (_, k) => VENTS_W.flatMap((v, j) => [...v, k / NPLUME, VENTP[j][2] / 9, j * 1.7, NPLUME, 0])).flat()), BU.VERTEX);
 const ibMon = buf(new Float32Array(MON.flatMap((m) => m.inst)), BU.VERTEX), inMon = buf(new Float32Array(MON.flatMap((m) => m.inst.slice(0, 8))), BU.VERTEX);
 let nV = 0, nI = 0;
 for (const m of meshes) { m.v0 = nV; m.i0 = nI; nV += m.nv; nI += m.ib.length; }
@@ -565,7 +566,7 @@ function shadow2(e, cx, cz) {
   const r = e.beginRenderPass(passSh2); r.setBindGroup(0, bg0s2);
     r.setPipeline(pClipSh); r.setVertexBuffer(0, vbPatch); r.setVertexBuffer(1, bPatch); r.setIndexBuffer(ixPatch, 'uint16'); r.drawIndexed(PQ * PQ * 6, NPATCH);
     r.setPipeline(pSolidSh); r.setVertexBuffer(0, vbMesh); r.setVertexBuffer(1, ibMon); r.setIndexBuffer(ibMesh, 'uint32');
-    let hard = 0; for (let i = 0; i < MON.length; i++) { const b = BODIES[i + 1], dx = b.c[0] - cx, dz = b.c[2] - cz; if (dx * dx + dz * dz > (240 + b.r) * (240 + b.r)) continue; if (MON[i].hard) hard = 1; else { const m = meshes[MON[i].mi]; r.drawIndexed(m.ib.length, 1, m.i0, m.v0, i); } }
+    let hard = 0; for (let i = 0; i < MON.length; i++) { const b = BODIES[i + 1], dx = b.c[0] - cx, dz = b.c[2] - cz; if (dx * dx + dz * dz > (240 + b.r) * (240 + b.r)) continue; if (MON[i].hard) hard = 1; if (MON[i].mesh) { const m = meshes[MON[i].mi]; r.drawIndexed(m.ib.length, 1, m.i0, m.v0, i); } }
     if (hard) { r.setPipeline(pShipSh); for (let i = 0; i < MON.length; i++) { const h = MON[i].hard, b = BODIES[i + 1], dx = b.c[0] - cx, dz = b.c[2] - cz; if (h && dx * dx + dz * dz < (240 + b.r) * (240 + b.r)) { r.setVertexBuffer(0, h.vb); r.setVertexBuffer(1, inMon); r.setIndexBuffer(h.ib, 'uint32'); r.drawIndexed(h.to[0], 1, 0, 0, i); } } r.setPipeline(pSolidSh); r.setVertexBuffer(0, vbMesh); r.setIndexBuffer(ibMesh, 'uint32'); }
     r.setVertexBuffer(1, bOutR);
     for (let s = 0; s < NSLOT; s++) if (slotKey[s] !== -1) for (let k = 0; k < RT; k++) { const n = slotNR[s * RK + k]; if (n) { const m = k < RP ? meshes[RMESH[k]] : PROPM[k - RP][1]; r.drawIndexed(m.ib.length, n, m.i0, m.v0, (s * RK + k) * RCAP); } }
@@ -646,7 +647,7 @@ let render = () => {
   }
   if (inCaveZ) { drawCaves(r, cx, cy, cz); r.setPipeline(pSolid); r.setVertexBuffer(0, vbMesh); r.setIndexBuffer(ibMesh, 'uint32'); }
   r.setVertexBuffer(1, ibMon);
-  let hard = 0; if (sea) for (let i = 0; i < MON.length; i++) if (bodyVis(BODIES[i + 1], cx, cy, cz, 230)) { if (MON[i].hard) hard = 1; else { const m = meshes[MON[i].mi]; r.drawIndexed(m.ib.length, 1, m.i0, m.v0, i); } }
+  let hard = 0; if (sea) for (let i = 0; i < MON.length; i++) if (bodyVis(BODIES[i + 1], cx, cy, cz, 230)) { if (MON[i].hard) hard = 1; if (MON[i].mesh) { const m = meshes[MON[i].mi]; r.drawIndexed(m.ib.length, 1, m.i0, m.v0, i); } }
   if (hard) { // the detailed models (wrecks.js): fittings and insides only from close by, fine growth closer still
     r.setPipeline(pShip); for (let i = 0; i < MON.length; i++) { const h = MON[i].hard, b = BODIES[i + 1]; if (!h || !bodyVis(b, cx, cy, cz, 230)) continue; const a = bodyAway(b, cx, cy, cz); r.setVertexBuffer(0, h.vb); r.setVertexBuffer(1, inMon); r.setIndexBuffer(h.ib, 'uint32'); r.drawIndexed(a < 14 ? h.to[2] : a < h.near * (LV ? 0.7 : 1) ? h.to[1] : h.to[0], 1, 0, 0, i); }
     r.setPipeline(pSolid); r.setVertexBuffer(0, vbMesh); r.setIndexBuffer(ibMesh, 'uint32');
@@ -713,6 +714,7 @@ let render = () => {
     r.setPipeline(pWorm); r.setVertexBuffer(0, PZ.wb); r.draw(4, PZ.worms.length / 8);
     if (PZ.act === 1) { r.setPipeline(pBeam); r.setVertexBuffer(0, PZ.bb); r.draw(4, 8); }
   }
+  if (sea && hypot(VENTS_W[0][0] - cx, VENTS_W[0][2] - cz) < 190) { r.setPipeline(pPlume); r.setVertexBuffer(0, bPlume); r.draw(4, NPLUME * 4); } // black smoke over the vents
   r.setPipeline(pMark); r.setVertexBuffer(0, bMark); r.draw(4, NREL);
   if (litN || SKY.day < 0.4) { r.setPipeline(pGlow); r.setVertexBuffer(0, bGW); r.draw(4, GSP + GLI); }
   r.setPipeline(pSilt); r.setVertexBuffer(0, bPS); r.draw(4, NP);

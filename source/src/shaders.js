@@ -435,7 +435,7 @@ struct SO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
 @vertex fn vsShipS(i: SI) -> @builtin(position) vec4f { return g.vp * vec4f(i.a.xyz + qrot(i.q, i.p), 1.); }
 fn growHue(r: f32) -> vec3f { // barnacle, mussel, orange and yellow sponge, soft coral, purple sponge, bleached
   if (r < .35) { return vec3f(.25, .225, .18); } if (r < .5) { return vec3f(.05, .055, .070); } if (r < .62) { return vec3f(.33, .125, .04); } if (r < .72) { return vec3f(.26, .185, .055); }
-  if (r < .82) { return vec3f(.36, .10, .085); } if (r < .91) { return vec3f(.20, .095, .15); } return vec3f(.34, .32, .27);
+  if (r < .82) { return vec3f(.36, .10, .085); } if (r < .91) { return vec3f(.20, .095, .15); } if (r > .975) { return vec3f(.42, .022, .018); } return vec3f(.34, .32, .27); // (the last: the blood-red plume of a tube worm)
 }
 // what years under the sea lay over a surface; shared by everything man-made. b1, b2, b3 are the detail texture at about
 // 9 m, 2.7 m and 0.6 m; ex how much light and open water it gets, tk how readily it is overgrown
@@ -521,7 +521,7 @@ fn hueOf(r: f32) -> vec3f { // cloth, leather and book bindings
     case 20 { // weathered stone: pale limestone gone grey, pitted, dark where water ran and algae took hold, hairline cracks
       alb = mix(vec3f(.215, .205, .17), vec3f(.36, .34, .28), b2.b * .5 + g3.b * .5) * (.86 + .28 * rn); alb = mix(alb, vec3f(.30, .23, .145), ss(.52, .7, b1.a) * .5);
       let run = ss(.46, .64, rs1.a * .6 + rs2.a * .4) * (1. - abs(up)); alb = mix(alb, vec3f(.075, .085, .06), run * .55); alb *= 1. - .75 * crk; alb = mix(alb, vec3f(.10, .095, .075), ss(.40, .30, g3.b) * near * .6); gloss = .06; }
-    case 21 { alb = mix(vec3f(.055, .026, .018), vec3f(.30, .135, .045), ss(.3, .7, b3.b * .6 + g3.b * .4)); alb = mix(alb, vec3f(.36, .24, .10), ss(.58, .7, b2.a) * .6); gloss = .06; }
+    case 21 { alb = mix(vec3f(.055, .026, .018), vec3f(.30, .135, .045), ss(.3, .7, b3.b * .6 + g3.b * .4)); alb = mix(alb, vec3f(.36, .24, .10), ss(.58, .7, b2.a) * .6); alb *= .7 + .6 * ss(.36, .6, b3.a); if (rn > .96) { alb = mix(vec3f(.05, .045, .042), vec3f(.30, .25, .17), ss(.5, .68, b2.a * .5 + b3.b * .5)); } gloss = .06; }
     case 14 { alb = vec3f(.95, .36, .04); gloss = .35; } // the diver's own line
     default { alb = hueOf(rn) * (.75 + .5 * g3.b); gloss = .08; }
   }
@@ -709,12 +709,14 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
       alb = mix(vec3f(.42, .40, .34), vec3f(.56, .53, .46), C.h) * (1. - .45 * ss(.55, .8, B.c * .7 + sk.a * .4)) * vec3f(1., .97, .9);
       bump = .5; gloss = .2;
     } else {
-      alb = mix(vec3f(.035, .033, .032), vec3f(.09, .085, .08), B.h);
-      alb = mix(alb, vec3f(.40, .36, .24), ss(.6, .8, C.c * .6 + n0.y * .4) * .7);
-      alb = mix(alb, vec3f(.30, .12, .05), ss(.55, .75, big2) * .6);
-      bump = 1.2; gloss = .15;
+      // sulphide chimneys: laid down in bands, black, rust, ochre and chalky white, each running a little over the next
+      let ly = i.op.y * 1.9 + (A.c - .5) * 3.2 + (B.h - .5) * 1.5; let f0 = floor(ly); let k0 = hs(f0 * .37 + 1.3); let k1 = hs(f0 * .37 + 1.67);
+      let c0 = select(select(select(vec3f(.25, .23, .185), vec3f(.20, .125, .045), k0 < .86), vec3f(.20, .075, .030), k0 < .70), vec3f(.040, .036, .034), k0 < .44); let c1 = select(select(select(vec3f(.25, .23, .185), vec3f(.20, .125, .045), k1 < .86), vec3f(.20, .075, .030), k1 < .70), vec3f(.040, .036, .034), k1 < .44);
+      alb = mix(c0, c1, ss(.55, 1., fract(ly))) * (.6 + .8 * B.h) * (.75 + .5 * C.h); alb = mix(alb, vec3f(.045, .040, .038), ss(.5, .62, B.c * .6 + sk2.b * .4) * .75);
+      alb = mix(alb, vec3f(.42, .41, .36), ss(.56, .66, C.c * .5 + A.h * .5) * ss(-.2, .5, n0.y) * .5); // mats of bacteria
+      bump = 1.5; gloss = .15 + .3 * ss(.6, .75, C.h);
     }
-    alb = mix(alb, vec3f(.20, .19, .16) * (.8 + .3 * C.h), silt * select(.7, .45, mat == 7));
+    alb = mix(alb, vec3f(.20, .19, .16) * (.8 + .3 * C.h), silt * select(.7, .3, mat == 7 || mat == 9));
     alb = mix(alb, mix(vec3f(.30, .11, .10), vec3f(.32, .24, .16), ss(.4, .7, C.c)) * (.6 + .6 * B.h), grow * .6);
     vao = aoS * (.55 + .45 * aoS);
   } else if (mat == 14) {
@@ -1320,6 +1322,21 @@ fn quad(i: u32) -> vec2f { return vec2f(f32(i & 1u), f32(i >> 1u)) * 2. - 1.; }
   o.cp = g.vp * vec4f(w, 1.); o.uv = q; o.wp = p;
   o.pr = vec4f(fract(a.w * 37.3), ss(5., 1., t) * ss(0., .15, t) * ss(.4, 1.6, distance(p, g.cam.xyz)), shadow1(p + vec3f(0., .4, 0.)), step(b.w, 0.));
   return o;
+}
+// black smoke from the hydrothermal vents: puffs that leave the mouth fast and narrow, then slow, spread and lean with the
+// current. a = mouth, which puff; b: strength, vent, how many puffs
+@vertex fn vsPlume(@builtin(vertex_index) vi: u32, @location(0) a: vec4f, @location(1) b: vec4f) -> VO {
+  var o: VO; let q = quad(vi); let t = g.cam.w * .045 + b.y; let k = fract(t + a.w); let sd = fract(floor(t + a.w) * .618 + a.w * 7.3); let h = 27. * pow(k, .92) * b.x;
+  var p = a.xyz + vec3f(0., h - .5, 0.); let w1 = h * .16; p.x += (sin(t * 60. - h * .55 + b.y) * .3 + sin(h * .21 + b.y * 3.) * .5) * w1 + h * h * .012; p.z += (cos(t * 52. - h * .5 + b.y) * .3 + cos(h * .17 + b.y)) * w1 * .6;
+  let sz = (.40 + 4. / b.z * ss(0., .1, k) + 4.4 * pow(k, .85)) * (.8 + .5 * sd) * mix(.7, 1., b.x); let rt = (sd - .5) * 6. + k * (sd - .5) * 5.; let e = vec2f(q.x * cos(rt) - q.y * sin(rt), q.x * sin(rt) + q.y * cos(rt));
+  let w = p + (g.right.xyz * q.x + g.up.xyz * q.y) * sz; o.cp = g.vp * vec4f(w, 1.); o.uv = e; o.wp = w;
+  o.pr = vec4f(sd, ss(0., .02, k) * ss(1., .35, k) * ss(.5, 3., distance(p, g.cam.xyz)) * mix(1., .72, ss(20., 40., b.z)), 1. - .6 * ss(.1, .9, k), k); return o;
+}
+@fragment fn fsPlume(i: VO) -> @location(0) vec4f {
+  let n = textureSample(tD, sR, i.uv * mix(.10, .2, i.pr.w) + i.pr.x * 7. + vec2f(0., -g.cam.w * .012)); let m = textureSample(tD, sR, i.uv * .45 + i.pr.x * 3.).b; let r = length(i.uv); let d = n.a * .65 + m * .35;
+  let al = ss(1., .1, r + (d - .5) * mix(.5, 1.5, ss(0., .25, i.pr.w))) * i.pr.y * .78; if (al < .004) { discard; }
+  let lit = .55 + .45 * i.uv.y / max(r, .3) * r + (d - .5) * 1.4; let c = mix(vec3f(.030, .028, .027), vec3f(.115, .105, .092), ss(.0, .7, i.pr.w)) * (sunE(i.wp.y) * .5 * day(i.wp) + amb(i.wp, vec3f(0., 1., 0.), 1.) * day(i.wp) + torch(i.wp, normalize(g.cam.xyz - i.wp)) * .8) * max(lit, .15);
+  return vec4f(ok3(fog(c, i.wp)) * al, al);
 }
 @fragment fn fsSilt(i: VO) -> @location(0) vec4f {
   let n = textureSample(tD, sR, i.uv * .16 + i.pr.x * 7.).a; let r = length(i.uv);
