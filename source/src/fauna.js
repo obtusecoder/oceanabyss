@@ -20,7 +20,7 @@ const KIND = [
 function faunaInit(life, mantas) {
   const add = (k, d, i, seed, ph, flat, bob, bf) => ANIM.push({
     k, b: KIND[k].b ?? k, K: KIND[k], hx: d[i], hy: d[i + 1], hz: d[i + 2], R: d[i + 3], w: d[i + 5], len: d[i + 6], seed, ph, flat, bob, bf, cruise: abs(d[i + 5]) * d[i + 3] * 0.9,
-    x: 0, y: 0, z: 0, yaw: 0, pit: 0, rol: 0, yr: 0, sp: 0, tb: seed * 60, kx: 0, ky: 0, kz: 0, near: false, d: 1e9, flee: 0, look: 0, cd: 0, side: seed > 0.5 ? 1 : -1, br: 8 + seed * 30, tx: 0, ty: 0, tz: 0, bump: 0, ox: 0, oy: 0, oz: 0 });
+    x: 0, y: 0, z: 0, yaw: 0, pit: 0, rol: 0, yr: 0, sp: 0, tb: seed * 60, kx: 0, ky: 0, kz: 0, near: false, d: 1e9, flee: 0, look: 0, cd: 0, side: seed > 0.5 ? 1 : -1, br: 8 + seed * 30, tx: 0, ty: 0, tz: 0, bump: 0, ox: 0, oy: 0, oz: 0, lx: 0, ly: 0, lz: 0, blk: 0, wx: 0, wz: 0, wt: 0, esc: 0, ex: 0, ey: 0, ez: 0 });
   life.forEach((L, k) => { for (let i = 0; i < L.length; i += 8) add(k, L, i, L[i + 4], L[i + 4] * TAU, 0.8, k === 1 ? 2.2 : 1.5, k === 1 ? 7 : 2); });
   for (let i = 0; i < mantas.length; i += 8) add(4, mantas, i, mantas[i + 7], mantas[i + 4], 0.75, 2.5, 2);
   // seals over the shallower ground, squid in small hovering schools
@@ -36,6 +36,20 @@ function loopAt(a, ph) {
   a.tx = a.hx + a.R * cos(ph); a.tz = a.hz + a.R * a.flat * sin(ph); a.ty = min(max(a.hy + a.bob * sin(a.bf * ph + a.seed * 9), hAt(a.tx, a.tz) + a.K.clr + a.len * 0.35), -1.8);
   if (abs(a.tx) < 200 && abs(a.tz) < 200) for (let k = 0; k < 14 && a.ty < -3 && solidAt(a.tx, a.ty, a.tz) > -0.6; k++) a.ty += 1.2; // the garden's arches and pillars: over them
 }
+// the clearest of 36 directions for the next 9 m, sooner the one nearer to where it was going
+function wayOut(a, gx, gz) {
+  let best = -1e9; const w = a.len * (a.K.cap ? a.K.cap[2] : a.K.ell[0]) * 0.8;
+  for (let k = 0; k < 36; k++) {
+    const y = (k % 12) * TAU / 12 + a.seed, p = k < 12 ? 0 : k < 24 ? 0.45 : -0.4, x = sin(y) * cos(p), z = -cos(y) * cos(p), v = sin(p); let c = 0;
+    for (let d = 1.5; d < 9.5; d += 1.5) { const X = a.x + x * d, Y = a.y + v * d, Z = a.z + z * d; if (Y > -1.8 || Y < hAt(X, Z) + a.K.clr || solidAt(X, Y, Z) > -0.6 || solidAt(X - cos(y) * w, Y, Z - sin(y) * w) > -0.5 || solidAt(X + cos(y) * w, Y, Z + sin(y) * w) > -0.5) break; c++; }
+    const q = c + (x * gx + z * gz) * 0.8; if (q > best) { best = q; a.ex = x; a.ey = v; a.ez = z; }
+  }
+}
+// pushes an animal away from rock closer than r to a point of its body
+function offRock(a, ox, oy, oz, r, dt) {
+  const x = a.x + ox, y = a.y + oy, z = a.z + oz, s = solidAt(x, y, z); if (s <= -r) return; const e = 0.4, nx = solidAt(x + e, y, z) - solidAt(x - e, y, z), ny = solidAt(x, y + e, z) - solidAt(x, y - e, z), nz = solidAt(x, y, z + e) - solidAt(x, y, z - e), l = sqrt(nx * nx + ny * ny + nz * nz); if (l < 0.05) return;
+  const q = min(s + r, 0.5) / l * min(1, dt * 12); a.x -= nx * q; a.y -= ny * q; a.z -= nz * q;
+}
 function scare(a, t) { a.flee = max(a.flee, t); a.look = 0; a.cd = max(a.cd, 14 + a.seed * 16); }
 function fauna(dt) {
   if (F[CVK] >= 0.985 || dt <= 0) return;
@@ -47,7 +61,7 @@ function fauna(dt) {
   for (let i = 0; i < ANIM.length; i++) {
     const a = ANIM[i], K = a.K; let rx = a.x - px, ry = a.y - py, rz = a.z - pz; const hx = a.hx - px, hz = a.hz - pz;
     if (!(a.near ? rx * rx + rz * rz < 270 * 270 : hx * hx + hz * hz < (a.R + 240) * (a.R + 240))) { a.near = false; a.ph += a.w * dt; continue; }
-    if (!a.near) { a.ph = a.ph % TAU; loopAt(a, a.ph); for (let k = 0; k < 20 && solidAt(a.tx, a.ty, a.tz) > -0.6; k++) loopAt(a, a.ph += 0.3); a.x = a.tx; a.y = a.ty; a.z = a.tz; const sg = a.w > 0 ? 1 : -1; a.yaw = atan2(-sin(a.ph) * sg, -a.flat * cos(a.ph) * sg); a.pit = a.yr = a.rol = a.kx = a.ky = a.kz = 0; a.sp = a.cruise; a.flee = a.look = 0; a.near = true; rx = a.x - px; ry = a.y - py; rz = a.z - pz; }
+    if (!a.near) { a.ph = a.ph % TAU; loopAt(a, a.ph); for (let k = 0; k < 20 && solidAt(a.tx, a.ty, a.tz) > -0.6; k++) loopAt(a, a.ph += 0.3); a.x = a.lx = a.tx; a.y = a.ly = a.ty; a.z = a.lz = a.tz; a.blk = a.wt = a.esc = 0; a.wx = a.x; a.wz = a.z; const sg = a.w > 0 ? 1 : -1; a.yaw = atan2(-sin(a.ph) * sg, -a.flat * cos(a.ph) * sg); a.pit = a.yr = a.rol = a.kx = a.ky = a.kz = 0; a.sp = a.cruise; a.flee = a.look = 0; a.near = true; rx = a.x - px; ry = a.y - py; rz = a.z - pz; }
     const d = sqrt(rx * rx + ry * ry + rz * rz) || 1e-3, gap = d - a.len * (K.cap ? 0.3 : 0.4); a.d = d; NEARA[n++] = a;
     const clos = (vx * rx + vy * ry + vz * rz) / d, face = (lx * rx + ly * ry + lz * rz) / d; // closing speed, looked at
     if (a.flee > 0) a.flee -= dt; if (a.cd > 0) a.cd -= dt; if (a.look > 0 && (a.look -= dt) <= 0) a.cd = 30 + 40 * ihash(i, F[TIME] | 0, 3);
@@ -87,14 +101,22 @@ function fauna(dt) {
     }
     if (a.b === 1 && (a.br -= dt) < 0) a.br = 25 + 20 * a.seed; // up for a breath now and then
     { const l = sqrt(gx * gx + gy * gy + gz * gz) || 1; gx /= l; gy /= l; gz /= l; }
+    // held up by rock (hardly moved in 4 s): look round for a clear way out and take it for a while
+    if ((a.wt += dt) > 4) { if (a.look <= 0 && a.b !== 7 && hypot(a.x - a.wx, a.z - a.wz) < 1.2) { wayOut(a, gx, gz); a.esc = 4; a.ph += (a.w > 0 ? 1 : -1) * 0.5; } a.wt = 0; a.wx = a.x; a.wz = a.z; }
+    if (a.esc > 0) { a.esc -= dt; gx = a.ex; gy = a.ey; gz = a.ez; tr *= 1.5; }
     // ---- keep off the ground, the surface, rock and wrecks, one another
     const ct = cos(a.pit), sx = sin(a.yaw) * ct, sy = sin(a.pit), sz = -cos(a.yaw) * ct, la = a.len * 0.5 + a.sp * 0.9;
     const gr = max(hAt(a.x, a.z), hAt(a.x + sx * la, a.z + sz * la)) + K.clr + a.len * (K.cap ? K.cap[2] : 0.15), hi = a.b === 1 ? -0.7 : -1.2 - a.len * 0.1; let u = 0;
     if (a.y < gr + 1.5) gy += min((gr + 1.5 - a.y) * 0.7, 2.5); if (a.y > hi - 1) gy -= min((a.y - hi + 1) * 0.8, 2);
-    if (d < 75) {
-      const r0 = 0.35 + a.len * (K.cap ? K.cap[2] : K.ell[1]), qx = a.x + sx * la, qy = a.y + sy * la, qz = a.z + sz * la, s1 = solidAt(qx, qy, qz);
-      if (s1 > -1.4 - r0) { const e = 0.5; let nx = solidAt(qx + e, qy, qz) - solidAt(qx - e, qy, qz), ny = solidAt(qx, qy + e, qz) - solidAt(qx, qy - e, qz), nz = solidAt(qx, qy, qz + e) - solidAt(qx, qy, qz - e); const l = sqrt(nx * nx + ny * ny + nz * nz); if (l > 0.05) { u = min((s1 + 1.4 + r0) * 1.6, 3) / l; gx -= nx * u; gy -= ny * u; gz -= nz * u; } else { gy += 1.5; } tr *= 1.6; }
-      const s0 = solidAt(a.x, a.y, a.z); if (s0 > -r0) { const e = 0.4; let nx = solidAt(a.x + e, a.y, a.z) - solidAt(a.x - e, a.y, a.z), ny = solidAt(a.x, a.y + e, a.z) - solidAt(a.x, a.y - e, a.z), nz = solidAt(a.x, a.y, a.z + e) - solidAt(a.x, a.y, a.z - e); const l = sqrt(nx * nx + ny * ny + nz * nz); if (l > 0.05) { const q = min(s0 + r0, 0.5) / l * min(1, dt * 12); a.x -= nx * q; a.y -= ny * q; a.z -= nz * q; gx -= nx / l * 2; gy -= ny / l * 2; gz -= nz / l * 2; } }
+    { // at any distance: a ray that drifts into a pillar far away would still be in it when the diver gets there
+      const half = K.cap ? a.len * K.cap[2] : a.len * K.ell[1], r0 = 0.35 + half, qx = a.x + sx * la, qy = a.y + sy * la, qz = a.z + sz * la, s1 = solidAt(qx, qy, qz);
+      if (a.esc <= 0 && s1 > -1.4 - r0) { const e = 0.5; let nx = solidAt(qx + e, qy, qz) - solidAt(qx - e, qy, qz), ny = solidAt(qx, qy + e, qz) - solidAt(qx, qy - e, qz), nz = solidAt(qx, qy, qz + e) - solidAt(qx, qy, qz - e); const l = sqrt(nx * nx + ny * ny + nz * nz); if (l > 0.05) { u = min((s1 + 1.4 + r0) * 1.6, 3) / l; gx -= nx * u; gy -= ny * u; gz -= nz * u; tr *= 1.6; } else if (s1 > 0) { gx -= sx * 2; gz -= sz * 2; gy += 1.5; tr *= 1.6; } } // no slope to follow: deep in rock ahead (turn back), or open water in the garden, whose distances stop at 0.7 m
+      if (s1 > -2.9 || solidAt(a.x, a.y, a.z) > -2.9) { // open water: nothing to check
+        offRock(a, 0, 0, 0, min(r0, 0.62), dt);
+        if (!K.cap) { const w = a.len * K.ell[0] * 0.85, c = cos(a.rol) * w, h = sin(a.rol) * w, lx_ = -cos(a.yaw) * c, lz_ = -sin(a.yaw) * c; offRock(a, lx_, h, lz_, 0.35, dt); offRock(a, -lx_, -h, -lz_, 0.35, dt); } // wing tips
+        else if (a.len > 1.4) { const f = a.len * K.cap[1], b = a.len * K.cap[0]; offRock(a, sx * f, sy * f, sz * f, 0.15, dt); offRock(a, sx * b, sy * b, sz * b, 0.15, dt); } // nose and tail
+      }
+      if (a.blk > 0) gy += min(a.blk, 2);
     }
     for (let j = 0; j < n - 1; j++) { const b = NEARA[j], ex = a.x - b.x, ey = a.y - b.y, ez = a.z - b.z, r = (a.len + b.len) * 0.55 + 0.6, e2 = ex * ex + ey * ey + ez * ez; if (e2 < r * r) { const e = sqrt(e2) || 0.01, q = (1 - e / r) * 1.8 / e; if (a.len < b.len * 1.6 + 0.1) { gx += ex * q; gy += ey * q; gz += ez * q; } } }
     // ---- turn, lean, swim
@@ -109,6 +131,8 @@ function fauna(dt) {
     a.tb += dt * (K.t0 + K.t1 * a.sp / a.len); if (a.tb > TAU * 200) a.tb -= TAU * 200;
     if (a.b < 2 && d < preyD) { preyD = d; prey = i; }
     if (a.bump > 0) a.bump -= dt; if (here && d < a.len * 0.7 + 1.5) bumpA(a, wx, wy, wz, dt);
+    // the last word: never into rock. Back to the last clear spot, slower, and if something keeps blocking the way, up and on to a later point of the loop
+    if (solidAt(a.x, a.y, a.z) > -0.08) { if (solidAt(a.lx, a.ly, a.lz) <= -0.08) { a.x = a.lx; a.y = a.ly; a.z = a.lz; } a.sp *= 1 - min(dt * 4, 0.5); if ((a.blk += dt) > 3) { a.blk = 0; a.ph += (a.w > 0 ? 1 : -1) * 0.6; } } else { a.lx = a.x; a.ly = a.y; a.lz = a.z; a.blk = max(a.blk - dt * 0.5, 0); }
     const o = a.o; AND[o] = a.x; AND[o + 1] = a.y; AND[o + 2] = a.z; AND[o + 3] = a.tb; AND[o + 4] = a.yaw; AND[o + 5] = a.pit; AND[o + 6] = a.rol; AND[o + 7] = a.len; AND[o + 8] = a.seed; AND[o + 9] = a.k; AND[o + 10] = 0.75 + 0.5 * min(a.sp / (a.cruise * 2.5 + 0.1), 1); AND[o + 11] = 0;
   }
   nearN = n; if (n) Q.writeBuffer(ibAn, 0, AND);
