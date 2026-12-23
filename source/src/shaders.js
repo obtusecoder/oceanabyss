@@ -237,9 +237,13 @@ const WK = array<vec3f, 10>(vec3f(1., 2., 1.), vec3f(-2., 1., .9), vec3f(3., 1.,
 const S_G = /*wgsl*/`
 struct G { vp: mat4x4f, sm: mat4x4f, cam: vec4f, right: vec4f, up: vec4f, fwd: vec4f, sun: vec4f, res: vec4f, mis: vec4f, sm2: mat4x4f, dv: vec4f, cv: vec4f, lp: array<vec4f, 8>, pr: vec4f, md: vec4f, av: vec4f, dn: vec4f, sn: vec4f, sa: vec4f, wx: vec4f };
 // sky.js: dn skylight colour (1 by day), sn sun or moon colour + storm, sa its direction in the air + lightning, wx evening glow, rain, daylight, bearing of the bolt
-const SIG = vec3f(.058, .0235, .0195);
-const KD = vec3f(.056, .0245, .0170);
-const WCOL = vec3f(.13, .52, .78);
+// the water: SIG what a metre along the view takes away, KD how fast daylight fades going down, WCOL the colour it glows.
+// Red goes first, then green, so distance turns darker and bluer. KL is that same daylight as a colour-corrected dive
+// camera shows it falling on things: near ones keep most of their own colour
+const SIG = vec3f(.068, .0285, .0195);
+const KD = vec3f(.058, .0258, .0175);
+const KL = vec3f(.0320, .0230, .0190);
+const WCOL = vec3f(.035, .28, .55);
 const SUNC = vec3f(1.7, 1.6, 1.45);
 const TAU = 6.2831853;
 const LOW = ${LV > 1};
@@ -253,13 +257,14 @@ const TANH_ = .6;
 fn ok3(c: vec3f) -> vec3f { return select(c, vec3f(0.), (bitcast<vec3u>(c) & vec3u(0x7f800000u)) == vec3u(0x7f800000u)); }
 const DBGNAN = ${location.search.includes('dbg=nan')};
 fn fin(c: vec3f) -> vec4f { if (DBGNAN && any(ok3(c) != c)) { return vec4f(40., 0., 40., 1.); } return vec4f(min(max(ok3(c), vec3f(0.)), vec3f(40.)), 1.); }
+fn sgz() -> vec3f { return SIG * g.sun.w; } // g.sun.w: how hazy the water is here (main.js)
 fn fogIn(ro: vec3f, rd: vec3f, d: f32, sun: vec3f) -> vec3f {
   let k = KD;
-  let a = SIG - k * rd.y;
+  let a = sgz() - k * rd.y;
   let I = (1. - exp(-a * d)) / a;
   let mu = max(dot(rd, sun), 0.);
   let m2 = mu * mu;
-  return WCOL * g.dn.rgb * SIG * exp(k * ro.y) * I * (1.22 + .3 * m2 * m2);
+  return WCOL * g.dn.rgb * sgz() * exp(k * ro.y) * I * (1.22 + .3 * m2 * m2);
 }
 `;
 
@@ -336,26 +341,26 @@ fn lamps(p: vec3f, n: vec3f, v: vec3f, gl: f32) -> vec3f {
   if (g.cv.z > 500.) { return c + g.lp[6].rgb * (1.1 + .7 * n.y); }
   return c + vec3f(.030, .066, .076) * (.65 + .35 * n.y); // glow-worm light
 }
-fn sunE(y: f32) -> vec3f { return SUNC * g.sn.rgb * exp(KD * (min(y, 0.) / g.sun.y)) * (.5 + .5 * sat(-y / 30.)); }
+fn sunE(y: f32) -> vec3f { return SUNC * g.sn.rgb * exp(KL * (min(y, 0.) / g.sun.y)) * (.5 + .5 * sat(-y / 30.)); }
 // 0 in the garden, 1 at its edge: its light, sand and colours run into the open ocean's
 fn edgeK(p: vec3f) -> f32 { return ss(158., 187., max(abs(p.x), abs(p.z))); }
 fn vol(p: vec3f) -> vec4f { return select(vec4f(1., 1., 0., 0.), mix(textureSampleLevel(tV, sC, (p - vec3f(-192., -56., -192.)) / vec3f(384., 60., 384.), 0.), vec4f(1., 1., 0., 0.), edgeK(p)), inG(p)); }
 fn amb(p: vec3f, n: vec3f, sky: f32) -> vec3f {
   let up = n.y * .5 + .5;
-  return vec3f(.22, .60, .80) * g.dn.rgb * exp(KD * min(p.y, 0.) * 1.2) * (.3 + .7 * sky) * (.24 + .76 * up * up) * 1.3 * (.55 + .45 * sat(-p.y / 30.)) + vec3f(.003, .010, .016);
+  return vec3f(.33, .56, .70) * g.dn.rgb * exp(KL * min(p.y, 0.) * 1.2) * (.3 + .7 * sky) * (.24 + .76 * up * up) * 1.3 * (.55 + .45 * sat(-p.y / 30.)) + vec3f(.003, .010, .016);
 }
-fn side(p: vec3f, n: vec3f, open: f32) -> vec3f { return WCOL * g.dn.rgb * exp(KD * min(p.y, 0.)) * open * (1. - abs(n.y)) * .7; }
+fn side(p: vec3f, n: vec3f, open: f32) -> vec3f { return vec3f(.13, .40, .58) * g.dn.rgb * exp(KL * min(p.y, 0.)) * open * (1. - abs(n.y)) * .7; }
 // skylight at most 150 m along the ray: past that, terrain and the background behind it (vsB) get the same haze
 fn fog(c: vec3f, wp: vec3f) -> vec3f {
   let v = wp - g.cam.xyz; let d = length(v); let rd = v / d;
   let tc = 1. - dot(rd, g.fwd.xyz); let tb = vec3f(.80, .86, .84) * g.mis.w * (exp(-tc * 30.) * .55 + exp(-tc * 7.) * .3) * atan(min(d, 30.) * .5) * .0042;
   let w = wet(wp, d) * (1. - .45 * g.cv.x); let air = max(d - w, 0.);
   let hz = select(vec3f(0.), g.lp[6].rgb * (1. - exp(-w * .021)), g.cv.w > .5 && g.cv.z > 500.);
-  return hz + c * exp(-SIG * w - air * .006) * ss(500., 420., d) + fogIn(g.cam.xyz, rd, w, g.sun.xyz) * (.58 + .42 * vol(g.cam.xyz + rd * min(d, 150.)).g) * select(1., .35 * (1. - .985 * g.cv.x) + .65 * day(wp), g.cv.x > 0.) + tb * select(1. - .6 * g.cv.x, .12, g.cv.y > .5);
+  return hz + c * exp(-sgz() * w - air * .006) * ss(500., 420., d) + fogIn(g.cam.xyz, rd, w, g.sun.xyz) * (.58 + .42 * vol(g.cam.xyz + rd * min(d, 150.)).g) * select(1., .35 * (1. - .985 * g.cv.x) + .65 * day(wp), g.cv.x > 0.) + tb * select(1. - .6 * g.cv.x, .12, g.cv.y > .5);
 }
 fn qrot(q: vec4f, v: vec3f) -> vec3f { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 // diver's torch (strength g.mis.w): a spot held just below and right of the eye along the view; the water absorbs
-// it on the way out and back, red first, so it shows true colours only up close
+// it on the way out and back, red first (less than daylight: this is a warm light close by), so it shows true colours up close
 fn torch(p: vec3f, n: vec3f) -> vec3f {
   let k = g.mis.w;
   if (k <= 0.) { return vec3f(0.); }
@@ -363,7 +368,7 @@ fn torch(p: vec3f, n: vec3f) -> vec3f {
   let cs = dot(l, g.fwd.xyz);
   let cone = ss(.80, .965, cs) + ss(.45, .88, cs) * .1;
   // in the caves the water is clear and the walls throw light back: the beam carries further and a soft glow fills around it
-  let cv = g.cv.x; let f = sat(dot(n, -l) * .85 + .15) * exp(-SIG * wet(p, d) * (1.8 - 1.1 * cv));
+  let cv = g.cv.x; let f = sat(dot(n, -l) * .85 + .15) * exp(-vec3f(.038, .0285, .0235) * wet(p, d) * (1.8 - 1.1 * cv));
   return vec3f(1., .93, .82) * k * f * (cone / (1.5 + d2 * (.28 - .21 * cv)) * (1. + .5 * cv) + cv * .16 / (1. + d2 * .05));
 }
 `;
@@ -1226,7 +1231,7 @@ const W_RAYS = S_G + W_FS + /*wgsl*/`
   let zl = min(g.fwd.w / max(dp, 1e-6), 6e4); // stored in a 16-bit float: keep it finite
   var tm = min(zl * rl, 120.);
   if (rd.y > 1e-4) { tm = min(tm, -g.cam.y / rd.y); }
-  let ro = g.cam.xyz; let sx = g.sun.xyz; let k = KD; let sgz = SIG;
+  let ro = g.cam.xyz; let sx = g.sun.xyz; let k = KD; let sz = sgz();
   let dt = tm / ${RAYN}.;
   let j = ign(fc.xy);
   var acc = vec3f(0.);
@@ -1244,12 +1249,12 @@ const W_RAYS = S_G + W_FS + /*wgsl*/`
     let pat = ss(.3, .7, textureSampleLevel(tW, sR, q / 27., 2.5).g) * ss(.15, .6, textureSampleLevel(tW, sR, q.yx / 11. + .3, 2.).g);
     let o = select(1., textureSampleLevel(tV, sC, (p - vec3f(-192., -56., -192.)) / vec3f(384., 60., 384.), 0.).r, max(abs(p.x), abs(p.z)) < 191.);
     let mist = sat(1. - (o - .5) * 3.4);
-    acc += exp(-sgz * t + k * (p.y / sx.y)) * (vis * (.012 + pat * 6.) * (1. + 1.2 * mist * mist));
+    acc += exp(-sz * t + k * (p.y / sx.y)) * (vis * (.012 + pat * 6.) * (1. + 1.2 * mist * mist));
   }
   let mu = max(dot(rd, sx), 0.);
-  let ph = .2 + 2.0 * mu * mu * mu;
-  let wc = WCOL + vec3f(.04, .07, .05);
-  return vec4f((1. - g.cv.x) * min(acc * dt * sgz * wc * SUNC * g.sn.rgb * ph * g.mis.y, vec3f(20.)), zl);
+  let ph = .2 + 1.35 * mu * mu * mu;
+  let wc = WCOL + vec3f(.025, .09, .09);
+  return vec4f((1. - g.cv.x) * min(acc * dt * sz * wc * SUNC * g.sn.rgb * ph * g.mis.y, vec3f(20.)), zl);
 }
 `;
 // depth-aware 3x3 blur of the half-res shafts (hides the sampling dither)

@@ -580,8 +580,13 @@ let render = () => {
   m[36] = rx; m[37] = ry; m[38] = rz; m[39] = TANH * asp;
   m[40] = ux; m[41] = uy; m[42] = uz; m[43] = TANH;
   m[44] = fx; m[45] = fy; m[46] = fz; m[47] = NEAR;
+  // haze: clearer and murkier water every few hundred metres, a little thicker in the stirred-up top layer, clearest in the deep
+  { const n = sin(cx * 0.0071 + 1.7 * sin(cz * 0.0043)) * sin(cz * 0.0061 + 0.8 + sin(cx * 0.0029)), dp = clamp((-cy - 45) / 70, 0, 1);
+    m[51] = 1 + (1 - F[CVK]) * (0.2 * n + 0.16 * exp(min(cy, 0) / 7) - 0.16 * dp); }
   let ek = (-cy - 8) / 26; ek = ek < 0 ? 0 : ek > 1 ? 1 : ek;
   m[56] = EXPO * (0.6 + 0.4 * ek) * (1 + 0.5 * F[CVK]); { const x = 1 + (SKY.ex - 1) * (1 - F[CVK]); m[56] *= x; m[59] = F[TOR] / pow(x, 0.7); } m[57] = RAYS; if (cy > 0) m[56] = EXPO * 0.74 * (1 + 1.3 * (1 - SKY.day)); m[58] = det;
+  // like a dive camera, the picture darkens a little when it is pointed at the bright surface
+  if (cy < 0 && fy > 0) m[56] *= 1 - 0.42 * fy * fy * (3 - 2 * fy) * exp(cy / 60) * (1 - F[CVK]);
   m[76] = F[LGX]; m[77] = F[LGY]; m[78] = F[LGZ]; m[79] = F[SPD];
   // open-ocean shadow map: re-rendered around the camera after it has moved 40 m, or when new tiles have settled in
   let sh2 = false;
