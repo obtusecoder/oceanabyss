@@ -95,7 +95,7 @@ const ibSnow = { arrayStride: 16, stepMode: 'instance', attributes: [A(0, 0, 'fl
 
 const scenePipe = (m, vsE, fsE, buffers, o = {}) => device.createRenderPipeline({ layout: pl0,
   vertex: { module: m, entryPoint: vsE, buffers, constants: o.constants },
-  fragment: { module: m, entryPoint: fsE, targets: [{ format: HDR, blend: o.blend }] },
+  fragment: { module: m, constants: o.fc, entryPoint: fsE, targets: [{ format: HDR, blend: o.blend }] },
   primitive: { topology: o.strip ? 'triangle-strip' : 'triangle-list', cullMode: o.cull || 'none' },
   depthStencil: { format: DEPTH, depthWriteEnabled: !o.blend, depthCompare: 'greater' }, multisample: { count: AA } });
 const shadowPipe = (m, vsE, buffers, o = {}) => device.createRenderPipeline({ layout: pl0,
@@ -115,7 +115,8 @@ const pClip = scenePipe(mSolid, 'vsClip', 'fs', [vbGrid, ibPatch]), pClipSh = sh
 bOutL = device.createBuffer({ size: NSLOT * LCAP * 36, usage: BU.VERTEX | BU.COPY_DST }); bOutR = device.createBuffer({ size: NSLOT * RK * RCAP * 48, usage: BU.VERTEX | BU.COPY_DST });
 const PM = patchMesh(), vbPatch = buf(PM.v, BU.VERTEX), ixPatch = buf(PM.ix, BU.INDEX), bPatch = device.createBuffer({ size: PATCH.byteLength, usage: BU.VERTEX | BU.COPY_DST });
 const pSolid = scenePipe(mSolid, 'vs', 'fs', [vbSolid, ibSolid]);
-const pLeaf = scenePipe(mLeaf, 'vs', 'fs', [ibLeaf], { strip: true, constants: { ROWS: 9 } });
+const pLeaf = scenePipe(mLeaf, 'vs', 'fs', [ibLeaf], { strip: true, constants: HIQ ? { ROWS: 16, FL: 1 } : { ROWS: 9 }, fc: HIQ ? { FL: 1 } : undefined }), LEAFN = HIQ ? 32 : 18;
+const pLeaf9 = HIQ ? scenePipe(mLeaf, 'vs', 'fs', [ibLeaf], { strip: true, constants: { ROWS: 9 } }) : pLeaf;
 const pLeaf5 = scenePipe(mLeaf, 'vs', 'fs', [ibLeaf], { strip: true, constants: { ROWS: 5 } });
 const pLeafS = scenePipe(mLeaf, 'vs', 'fs', [ibLeaf], { strip: true, constants: { ROWS: 3, FAR: 70 } });
 const pLeafF = scenePipe(mLeaf, 'vs', 'fs', [ibLeaf], { strip: true, constants: { ROWS: 3 } });
@@ -663,7 +664,7 @@ let render = () => {
   if (sea) encDraw(r);
   // kelp and plants: 9-row blades up close, 5 rows mid-range, a decimated set far away
   if (!BARE && sea) {
-  r.setPipeline(pLeaf); r.setVertexBuffer(0, ibBig); drawCells(r, Wd.big.start, Wd.big.lo, Wd.big.hi, 5, false, 18, 0, 24);
+  r.setPipeline(pLeaf); r.setVertexBuffer(0, ibBig); drawCells(r, Wd.big.start, Wd.big.lo, Wd.big.hi, 5, false, LEAFN, 0, 24);
   r.setPipeline(pLeaf5); drawCells(r, Wd.big.start, Wd.big.lo, Wd.big.hi, 5, false, 10, 24, 58);
   r.setPipeline(pLeafF); r.setVertexBuffer(0, ibBigF); drawCells(r, Wd.bigF.start, Wd.bigF.lo, Wd.bigF.hi, 5, false, 6, 58, 150);
   r.setPipeline(pLeafS); r.setVertexBuffer(0, ibSmall); drawCells(r, Wd.small.start, Wd.small.lo, Wd.small.hi, 1.5, false, 6, 0, 70);
@@ -678,7 +679,7 @@ let render = () => {
   r.setVertexBuffer(0, bOutL);
   for (let s = 0; s < NSLOT; s++) {
     if (!sea || slotKey[s] === -1 || !slotNL[s] || !tileVis(s, cx, cy, cz, 150)) continue;
-    r.setPipeline(F[TD] < 30 ? pLeaf : F[TD] < 64 ? pLeaf5 : pLeafF); r.draw(F[TD] < 30 ? 18 : F[TD] < 64 ? 10 : 6, slotNL[s], 0, s * LCAP);
+    r.setPipeline(F[TD] < 10 ? pLeaf : F[TD] < 30 ? pLeaf9 : F[TD] < 64 ? pLeaf5 : pLeafF); r.draw(F[TD] < 10 ? LEAFN : F[TD] < 30 ? 18 : F[TD] < 64 ? 10 : 6, slotNL[s], 0, s * LCAP);
   }
   if (sea) { r.setPipeline(pSurf); r.draw(4); }
   if (DBG !== 'noback') { r.setPipeline(pBack); r.draw(4); }

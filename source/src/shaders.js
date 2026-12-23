@@ -779,6 +779,7 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
 const W_LEAF = S_B + /*wgsl*/`
 override ROWS: f32 = 7.;
 override FAR: f32 = 150.;
+override FL: f32 = 0.; // 1: blades close by on High, with gas floats, holes and torn edges
 struct LI { @location(0) a: vec4f, @location(1) b: vec4f, @location(2) c: vec4f };
 struct LO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n: vec3f, @location(2) uv: vec2f,
   @location(3) @interpolate(flat) col: vec3f, @location(4) @interpolate(flat) pr: vec4f,
@@ -797,8 +798,10 @@ fn pal(h: f32) -> vec3f {
 }
 @vertex fn vs(@builtin(vertex_index) vi: u32, i: LI) -> LO {
   var o: LO;
-  let u = f32(vi & 1u) * 2. - 1.; let v = sin(f32(vi >> 1u) / (ROWS - 1.) * 1.5708);
-  let ty = i32(i.c.x * 255. + .5); let s1 = i.c.y; let s2 = i.c.z;
+  let u = f32(vi & 1u) * 2. - 1.; let ty = i32(i.c.x * 255. + .5); let s1 = i.c.y; let s2 = i.c.z;
+  let kr = f32(vi >> 1u); var v = sin(kr / (ROWS - 1.) * 1.5708);
+  // kelp blades hang on a gas float: the first two rows are the float (it turns to the eye), the third its neck
+  let flo = FL > 0. && ty == 0 && s2 < .8; let vb = clamp((.05 + .03 * s1) / i.a.w, .03, .2); if (flo) { v = select(vb + (1. - vb) * sin((kr - 2.) / (ROWS - 3.) * 1.5708), vb * kr, kr < 1.5); }
   let t = g.cam.w;
   let len = i.a.w; let hA = i.b.w;
   let cy = cos(i.b.x); let sy = sin(i.b.x); let ct = cos(i.b.y); let st = sin(i.b.y);
@@ -836,8 +839,9 @@ fn pal(h: f32) -> vec3f {
   let cd = distance(i.a.xyz, g.cam.xyz); let far = FAR * g.mis.z;
   let nearK = select(1. - ss(26., 40., cd), 0., shp_);
   let farK = select((1. - ss(far * .8, far, cd)) * ss(.6, 2.2, distance(c, g.cam.xyz)) * ss(len * 1.1 + .5, len * 2.2 + 1.2, distance(i.a.xyz + d * (len * .5), g.cam.xyz)), 1., shp_);
-  let ruf = sin(v * 10. + s2 * 30. + t * .6) * i.b.z * .36 * u * shape2(v) * nearK;
-  var p = c + S * (u * farK * select(i.b.z * .5 * shape, select(max(i.b.z * .5, .09) * shape, 0., ty == 1), shp_));
+  let ruf = sin(v * 10. + s2 * 30. + t * .6) * i.b.z * select(.36, .20, FL > 0.) * u * shape2(v) * nearK;
+  var Sf = S; if (flo && kr < 1.5) { Sf = normalize(cross(T0, g.cam.xyz - c) + vec3f(1e-5, 0., 0.)); }
+  var p = c + Sf * (u * farK * select(select(i.b.z * .5 * shape, select(.026 + .012 * s1, .008, kr > 1.5), flo && kr < 2.5), select(max(i.b.z * .5, .09) * shape, 0., ty == 1), shp_));
   p += N2 * ruf;
   let sw = sway(i.a.xz, hA + (p.y - i.a.y), t);
   p.x += sw.x; p.z += sw.y;
@@ -847,6 +851,7 @@ fn pal(h: f32) -> vec3f {
     p.x += q.x / max(ql, .05) * push * rr * .75; p.z += q.y / max(ql, .05) * push * rr * .75; p.y -= push * .15;
   }
   o.cp = g.vp * vec4f(p, 1.); o.wp = p; o.n = normalize(N2 + S * u * .55 - T0 * cos(v * 10. + s2 * 30. + t * .6) * u * .7 * nearK); o.uv = vec2f(u, v);
+  if (flo) { pr.w = vb; if (kr < 1.5) { o.n = normalize(Sf * u * .9 + T0 * (kr * 2. - 1.) * .8 + normalize(g.cam.xyz - c) * .7); } }
   o.col = col; o.pr = pr; o.sd = vec2f(s1, s2); o.spc = spc;
   return o;
 }
@@ -882,6 +887,16 @@ struct GO { @builtin(position) cp: vec4f, @location(0) uv: vec2f, @location(1) @
   let E = sunE(i.wp.y) * shadow1(i.wp + L * .3);
   let ndl = dot(n, L);
   var alb = i.col * (.72 + .28 * ss(0., .25, abs(i.uv.x))) * mix(.5, 1.12, i.uv.y) * (1. - .45 * ss(30., 8., dist) * ss(.6, 1., sin(i.uv.y * 40. - abs(i.uv.x) * 7. + i.sd.x * 40.))) * (.58 + .42 * ss(0., .13, abs(i.uv.x))) * (.5 + 1.0 * lt.b) * (.65 + .7 * lt.a);
+  // age: old blades yellow, spot and get crusted over by white moss animals, most towards the tip
+  let age = fract(i.sd.x * 17.3 + i.sd.y * 5.1); let old = ss(.45, .95, age) * i.uv.y;
+  alb = mix(alb, vec3f(.17, .105, .035) * (.6 + .8 * lt.b), old * ss(.44, .60, lt.a) * .8);
+  if (FL > 0.) {
+    let l2 = textureSample(tD, sR, vec2f(i.uv.x * .31 + i.sd.y * 7.1, i.uv.y * 1.9 + i.sd.x * 2.3));
+    alb *= 1. + .13 * sin(i.uv.x * 26. + l2.a * 16. + lt.b * 5.) * ss(9., 2.5, dist); // wrinkled lengthwise
+    alb = mix(alb, vec3f(.30, .29, .245) * (.5 + .8 * l2.b), old * ss(.55, .62, l2.b) * .85);
+    if (i.pr.w > 0. && i.uv.y < i.pr.w) { let q = vec2f(i.uv.x, i.uv.y / i.pr.w * 2. - 1.); if (dot(q, q) > 1.) { discard; } alb = i.col * vec3f(1.35, 1.2, .8); }
+    else if (age > .4 && i.uv.y > i.pr.w + .1) { let ed = 1. - abs(i.uv.x); let tr = (l2.b - .5) * 1.4 + (lt.b - .5) * .9; if (ed < tr * age * i.uv.y || (age > .75 && l2.b < .30)) { discard; } } // torn edges, holes
+  }
   let ndv = sat(dot(n, V));
   let ir = .5 + .5 * cos(TAU * (vec3f(0., .33, .67) + ndv * 1.1 + i.sd.x * .22 + i.uv.y * .5 + .55));
   alb = mix(alb, alb * .5 + ir * vec3f(.15, .13, .30), i.pr.z * (1. - ndv) * .8);
@@ -893,7 +908,6 @@ struct GO { @builtin(position) cp: vec4f, @location(0) uv: vec2f, @location(1) @
   let H = normalize(V + L);
   c += E * (pow(sat(dot(n, H)), 40.) * (.45 + ir * i.pr.z * 2.) + pow(sat(dot(n, H)), 9.) * .07) + am * ir * i.pr.z * pow(1. - ndv, 3.) * 1.5;
   c += E * trc * i.pr.y * pow(sat(dot(-V, L)), 3.) * 1.2;
-  c += alb * i.pr.w * (.5 + 3. * dot(am + E * .3, vec3f(.1, .5, .5)));
   // sparkle: whole-leaf glints that twinkle slowly
   let tw = pow(.5 + .5 * sin(g.cam.w * (.5 + i.sd.y * 1.4) + i.sd.x * 90.), 5.);
   let m = ss(.2, .0, abs(i.uv.y - (.35 + .45 * i.sd.y))) * (1. - i.uv.x * i.uv.x);
