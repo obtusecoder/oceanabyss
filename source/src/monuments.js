@@ -42,27 +42,7 @@ fn SDF(q: vec3f) -> f32 {
 fn MAT(q: vec3f) -> bool { return false; }`],
   ['Fighter wreck', 1, 2.2, 7, [-6, -1, -6.5], [12, 4, 15], 0.08, W_FTR, meshFighter],
   ['Submarine', 2, -0.5, 7, [-32, -2.5, -8], [64, 14, 16], 0.2, W_SUB, meshSub],
-  ['Whale fall', 3, 1.1, 8, [-15, -1.5, -6], [29, 4.5, 12], 0.1, /*wgsl*/`
-fn SDF(q: vec3f) -> f32 {
-  let bend = sin(q.x * .18) * 1.2;
-  let s = vec3f(q.x, q.y - .55, q.z - bend);
-  var d = sdEll(s - vec3f(8., .1, 0.), vec3f(3.4, .75, 1.5));
-  d = min(d, sdCapsule(s, vec3f(6., -.35, .9), vec3f(12., -.5, 1.6), .2));
-  d = min(d, sdCapsule(s, vec3f(6., -.35, -.9), vec3f(12., -.6, -1.4), .2));
-  let vx = clamp(round(s.x / .6), -22., 7.);
-  let lv = vec3f(s.x - vx * .6, s.y, s.z);
-  let vs = mix(.12, .36, smoothstep(-13., 2., vx * .6));
-  d = min(d, sdBox(lv, vec3f(.2, vs, vs)) - .05);
-  d = min(d, sdBox(lv - vec3f(0., vs + .25, 0.), vec3f(.05, .3 * vs / .36, .06)));
-  let ri = clamp(round((s.x - 2.) / .75), -12., 0.);
-  let rx = s.x - 2. - ri * .75;
-  let rR = mix(1., 1.9, smoothstep(-12., -2., ri));
-  let rib = length(vec2f(length(vec2f(s.y + .2, abs(s.z) - .2)) - rR, rx)) - .07;
-  d = min(d, max(rib, s.y - .5));
-  d = min(d, sdCapsule(s, vec3f(3., -.2, 1.8), vec3f(1., -.4, 4.5), .14));
-  return d;
-}
-fn MAT(q: vec3f) -> bool { return false; }`],
+  ['Whale fall', 3, 1.1, 8, [-15, -1.5, -6], [29, 5, 12], 0.1, W_WHALE, meshWhale],
   ['Anchor field', 4, 0.3, 7, [-17, -1, -5], [40, 3.6, 30], 0.1, /*wgsl*/`
 fn cannon(q: vec3f, k: f32) -> f32 {
   let c = vec3f(hash11(k * 3.1 + .2) * 30. - 15., .25, hash11(k * 5.7 + .9) * 26. - 4.);

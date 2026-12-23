@@ -216,3 +216,76 @@ fn SDF(q0: vec3f) -> f32 {
   return d;
 }
 fn MAT(q: vec3f) -> bool { return true; }`;
+
+// ---- the whale fall: a large rorqual that came down on her side. The backbone lies along the bottom, the ribs of the
+// upper side arch over it, the skull has rolled free at the head end. x forward, y up
+const WBEND = (x) => sin(x * 0.18) * 1.2, WBN = [[2.6, 2.75, 1], [1.85, 2.9, 1], [1.1, 2.95, 1], [0.35, 2.9, 0.62], [-0.4, 2.85, 1], [-1.15, 2.75, 1], [-1.9, 2.6, 1], [-2.65, 2.45, 0.4], [-3.4, 2.25, 1], [-4.15, 2, 0.8], [-4.9, 1.75, 1], [-5.6, 1.5, 0.3]]; // ribs still standing: x, height, how much is left
+const wRib = ([x, h], t) => { const a = 0.12 + t * 2.75, k = h * 0.52, z = WBEND(x) + 0.12; return [x - 0.55 * sin(a * 0.9) - 0.2 * t, 0.42 + k * (sin(a) * 1.72 + 0.12 * (1 - cos(a))) - 0.35 * t * t, z - k * 0.86 * (1 - cos(a))]; };
+const WJAW = [[[5.2, 0.3, 2.35], [6.6, 0.42, 2.75], [8.4, 0.34, 2.85], [10.2, 0.24, 2.4], [11.7, 0.16, 1.5]], [[4.9, 0.28, -2.3], [6.4, 0.36, -3.0], [8.2, 0.3, -3.35], [10, 0.22, -3.1], [11.6, 0.14, -2.4]]];
+const SKM = (() => { const a = 0.22, c = cos(a), s = sin(a); return [1, 0.02, 0, 0, c, s, 0, -s, c, 0, 0.5, 0]; })(); // the skull: tipped a little
+const spl = (P, t) => { const n = P.length - 1, x = clamp(t, 0, 1) * n, i = min(floor(x), n - 1), f = x - i, q = (k) => P[clamp(k, 0, n)]; return [0, 1, 2].map((c) => 0.5 * (2 * q(i)[c] + (q(i + 1)[c] - q(i - 1)[c]) * f + (2 * q(i - 1)[c] - 5 * q(i)[c] + 4 * q(i + 1)[c] - q(i + 2)[c]) * f * f + (3 * q(i)[c] - q(i - 1)[c] - 3 * q(i + 1)[c] + q(i + 2)[c]) * f ** 3)); };
+// a bone along f(t): a tube whose thickness is r(t) one way and r(t) * flat the other, uneven, closed at both ends
+function bone(m, f, r, flat = 1, nu = 14, nv = 9, seed = 1, cut) {
+  let s = null; const F = Array.from({ length: nu + 1 }, (_, k) => { const t = k / nu, a = f(max(t - 0.02, 0)), b = f(min(t + 0.02, 1)), d = nrm3([b[0] - a[0], b[1] - a[1], b[2] - a[2]]); s = nrm3(crs3(s ? crs3(d, s) : abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], d)); return [f(t), s, crs3(d, s), d]; });
+  sheet(m, nu, nv, (u, v) => { const k = min(floor(u * nu), nu - 1), w = u * nu - k, A = F[k], B = F[k + 1], p = mix3(A[0], B[0], w), S = mix3(A[1], B[1], w), N = mix3(A[2], B[2], w), a = v * TAU, e = sqrt(max(1 - pow(abs(u * 2 - 1), flat < 0.45 ? 6 : 12), 0)), R = max(r(u) * e, 0.001) * (1 + 0.16 * (fbm(u * 9 + seed, cos(a), sin(a), 2) - 0.5)); return [p[0] + (S[0] * cos(a) + N[0] * sin(a) * flat) * R, p[1] + (S[1] * cos(a) + N[1] * sin(a) * flat) * R, p[2] + (S[2] * cos(a) + N[2] * sin(a) * flat) * R, u * nu * 0.2 + seed, a * 0.2, cut ? cut(u, a) : 9]; }, 1);
+}
+function meshWhale() {
+  const seed0 = _seed; rseed(5103); const m = new Hard(), EX = [], DE = [], FI = []; m.i = EX; m.set(BONE, 0.5);
+  // ribs: twin-headed at the spine, thickest a third along; some broken short, more lying about
+  WBN.forEach((B, k) => { m.set(BONE, rnd()); bone(m, (t) => wRib(B, t * B[2]), (t) => { const q = t * B[2]; return 0.125 * (0.72 + 0.5 * sin(PI * min(q * 1.15 + 0.08, 1))) * (1 - 0.45 * q); }, 0.66, 20, 8, k * 3.1, B[2] < 0.7 ? (u, a) => (0.93 - u) * 3 + 0.3 * sin(a * 3) : 0); const h = wRib(B, 0.015); bone(m, (t) => [h[0] - 0.12 * t, h[1] - 0.05 - 0.3 * t, h[2] + 0.1 - 0.12 * t], () => 0.07, 1, 4, 6, k); });
+  for (let k = 0; k < 15; k++) { const x = k < 7 ? rr(-5, 3.4) : rr(-9, 5), z = k < 7 ? WBEND(x) + rr(0.6, 2.2) : WBEND(x) - rr(1, 4.4), a = rr(-0.7, 0.7) + (k < 7 ? PI / 2 : 0), L = rr(1.2, 3), cu = rr(0.5, 1.1), y = rr(0.14, 0.2), g = rr(0.35, 1); if (hypot(x - 2.5, z - 4.8) < 1.4) continue; m.set(BONE, rnd()); bone(m, (t) => { const q = (t - 0.5) * cu, r = L / cu, p = sin(q) * r, o = (cos(q) - 0.9) * r * 0.9; return [x + cos(a) * p - sin(a) * o, y + 0.05 * sin(t * 5) - 0.12 * t * t, z + sin(a) * p + cos(a) * o]; }, (t) => 0.1 * (1 - 0.5 * t), 0.62, 14, 7, k * 2.3 + 40, g < 0.5 ? (u) => (0.7 - u) * 3 : 0); }
+  // backbone: a drum per vertebra with raised rims, the arch and blade on top (pointing sideways now), wings to both sides
+  for (let k = 0; k <= 31; k++) {
+    const t = k / 31, x = 4.4 - 17.6 * pow(t, 0.96), R = mix(0.3, 0.1, pow(t, 1.5)) * (k < 4 ? 0.85 : 1), L = R * (k < 6 ? 0.55 : 0.86), off = ihash(k, 3, 5), astray = k === 13 || k === 22 || k === 27; if (k === 17) continue;
+    const z = WBEND(x) + 0.12 + (off - 0.5) * 0.1 + (astray ? 0.75 * (k % 2 ? 1 : -1) : 0), y = max(R * 0.92, 0.3 - 0.12 * t) + 0.03, roll = (astray ? 2.4 : 1.32) + (off - 0.5) * 0.35, yaw = -atan2(WBEND(x + 0.1) - WBEND(x - 0.1), 0.2) + (ihash(k, 1, 2) - 0.5) * (astray ? 2 : 0.16);
+    m.at(x, y, z, yaw, astray ? 0.3 : 0, roll, 1, () => {
+      m.set(BONE, rnd()); sheet(m, 12, 16, (u, v) => { const a = v * TAU, q = u * 2 - 1, rm = abs(q) > 0.98 ? 0 : 0.82 + 0.18 * pow(abs(q), 4) + 0.05 * (fbm(k * 3 + q, cos(a) * 2, sin(a) * 2, 2) - 0.5), X = L * (abs(q) > 0.98 ? (q < 0 ? -1 : 1) * 0.97 : q); return [X, sin(a) * R * rm, cos(a) * R * rm * 1.08, a * R, X + k]; });
+      const S = R * (k < 26 ? mix(2.1, 1.0, t) : 0.5), sl = 0.35 + 0.3 * t; if (k < 28 && ihash(k, 8, 1) > 0.12) { for (const s of [-1, 1]) bone(m, (t) => [-0.05, R * 0.72 + t * R * 0.75, s * R * 0.42 * (1 - t * 0.85)], () => R * 0.2, 0.7, 5, 6, k); bone(m, (t) => [-sl * R * 1.1 * t, R * 1.35 + t * S, 0], (t) => R * (0.5 + 0.12 * t), 0.2, 8, 10, k + 5, ihash(k, 9, 1) < 0.25 ? (u, a) => (0.6 - u) * 2 + 0.2 * sin(a * 2) : 0); }
+      if (k > 5 && k < 27) for (const s of [-1, 1]) if (ihash(k, 6, s + 2) > 0.15) bone(m, (t) => [0.03 * R * t, R * 0.1 - 0.12 * R * t, s * (R * 0.85 + t * R * mix(1.75, 0.6, max(t * 0 + (k - 5) / 22, 0)))], (t) => R * (0.42 + 0.14 * t), 0.2, 8, 10, k + 9);
+      if (k > 19 && k < 29) bone(m, (t) => [0.6 * L, -R * 1.05 - t * R * 1.1, 0], (t) => R * 0.34 * (1 - 0.3 * t), 0.35, 5, 7, k + 11);
+    });
+  }
+  // the skull
+  m.M = SKM; m.set(BONE, 0.62); const nz = (a, b, c) => fbm(a, b, c, 3) - 0.5;
+  // the beak: broad at the root, long and flat, a groove down the middle, seams between its four long bones
+  sheet(m, 44, 36, (u, v) => { const x = 6.4 + 5.5 * u, a = v * TAU, w = 1.2 * pow(1 - u, 0.62) * (1 - 0.18 * sin(PI * u)) + 0.13 * sqrt(max(1 - u, 0)), top = 0.62 * (1 - u) + 0.1 + 0.16 * sin(PI * u), bot = 0.05 + 0.16 * (1 - u), z = w * cos(a), s = sin(a), g = z / 0.13, y0 = 0.25 - 0.42 * u, sm = 0.045 * exp(-(((abs(z) - w * 0.42) / 0.05) ** 2)), y = y0 + (s > 0 ? top * pow(s, 0.8) * (1 - 0.35 * pow(abs(z) / (w + 0.01), 1.6)) - 0.3 * exp(-g * g) * (0.35 + 0.65 * exp(-(((u - 0.13) / 0.16) ** 2))) - sm : -bot * pow(-s, 0.7)); return [x, y + 0.05 * nz(x, z * 2, 3), z, x, z + 5, u > 0.97 ? (1 - u) * 20 - 0.1 : 9]; });
+  // braincase: the back shield slopes up and forward to the crown, steep behind, with the opening for the cord
+  sheet(m, 36, 34, (u, v) => { const a = v * TAU, q = u, x0 = 4.55, L = 2.15, X = x0 + L * q, wd = 1.18 * pow(sin(PI * (0.16 + 0.66 * q)), 0.7) * (1 + 0.12 * cos(2 * a)), tp = 1.0 * pow(sin(PI * min(0.12 + 0.62 * q, 1)), 0.9), z = wd * cos(a) * (q < 0.01 ? 0 : 1), s = sin(a), rg = 0.07 * exp(-((z / 0.07) ** 2)) * (s > 0 ? 1 : 0); let y = 0.16 + (s > 0 ? tp * pow(s, 0.85) + rg : 0.42 * s) * (q < 0.01 ? 0 : 1); return [X + (q < 0.12 ? -0.05 * (1 - q / 0.12) : 0), y + 0.07 * nz(X * 1.5, z * 1.5, 9), z, X * 1.2, z + 3]; });
+  m.set(CLOTH, 0.99); m.lathe([[0.2, 0], [0.19, 0.03], [0, 0.035]], [4.5, 0.34, 0], nrm3([-1, 0.12, 0]), 14); m.set(BONE, 0.7); for (const s of [-1, 1]) bone(m, (t) => [4.6 - 0.26 * t, 0.16, s * 0.27], (t) => 0.21 * (1 - 0.2 * t), 1.1, 7, 10, s + 4); m.lathe([[0.27, 0], [0.26, 0.05], [0.2, 0.06]], [4.49, 0.34, 0], nrm3([-1, 0.12, 0]), 16);
+  for (const s of [-1, 1]) {
+    // the plate over the eye, thin and drooping at its end; the cheek's heavy corner; the bar between them, cut by the socket
+    sheet(m, 16, 18, (u, v) => { const a = v * TAU, o = u, z = 0.75 + 1.35 * o, w = 0.62 * (1 - 0.35 * o) * sqrt(max(1 - pow(o, 9), 0)), th = 0.17 * (1 - 0.55 * o) * sqrt(max(1 - pow(o, 9), 0)); return [6.35 + 0.35 * o + w * cos(a), 0.62 - 0.5 * o * o + th * sin(a) - (sin(a) < 0 ? 0.0 : 0) + 0.12 * (1 - o) * cos(a), s * z, z * 2, a * 0.4 + 7]; }, s > 0 ? 1 : 0);
+    bone(m, (t) => [5.05 + 0.95 * t, 0.2 - 0.32 * sin(PI * t * 0.8) - 0.1 * t, s * (1.05 + 0.72 * sin(PI * min(0.25 + t * 0.55, 1)))], (t) => 0.36 * (1 - 0.55 * t), 0.8, 12, 12, 20 + s); bone(m, (t) => [4.95 + 0.1 * t, 0.25 - 0.72 * t, s * (1.05 + 0.28 * t)], (t) => 0.3 * (1 - 0.3 * t), 0.75, 8, 10, 30 + s); m.set(BONE, 0.85); bone(m, (t) => [5.6 + 0.3 * t, -0.22, s * 0.62], () => 0.17, 0.8, 7, 9, 12 + s); m.set(BONE, 0.7);
+  }
+  m.M = null; // lower jaws: bowed outwards, the joint a round knob, a small hook of bone before it
+  WJAW.forEach((J, k) => { m.set(BONE, 0.3 + k * 0.3); bone(m, (t) => spl(J, t), (t) => 0.235 * (1 + 0.45 * exp(-((t / 0.06) ** 2))) * (1 - 0.42 * t), 0.72, 34, 12, 50 + k); const h = spl(J, 0.13); bone(m, (t) => [h[0] + 0.1 * t, h[1] + 0.1 + 0.34 * t, h[2] - (k ? -1 : 1) * 0.12 * t], (t) => 0.11 * (1 - 0.6 * t), 0.4, 5, 7, k); });
+  // shoulder blade and the flipper's bones in their old order on the sand
+  m.at(1.4, 0.2, 2.6, 0.5, 0.1, 0.12, 1, () => { m.set(BONE, 0.45); sheet(m, 14, 10, (u, v) => { const a = (u - 0.5) * 1.9, r = 0.18 + v * 0.95; return [cos(a) * r - 0.4, 0.06 * sin(PI * v) + 0.03 * cos(a * 6) * v, sin(a) * r * 1.1, r, a, 1 - v * 0.9 + 0.35 * sin(a * 7)]; }); });
+  { const O = [0.35, 0.2, 3.0], dir = (a) => [cos(a), sin(a)], seg = (a, r0, r1, w, th, n) => { const [c, d] = dir(a); m.set(BONE, rnd()); bone(m, (t) => [O[0] + c * mix(r0, r1, t) - d * w, O[1] - 0.02, O[2] + d * mix(r0, r1, t) + c * w], (t) => th * (0.72 + 0.4 * (2 * t - 1) ** 2), 0.7, 7, 8, n); }; seg(2.35, 0, 0.55, 0, 0.16, 1); seg(2.35, 0.62, 1.4, 0.13, 0.09, 2); seg(2.35, 0.62, 1.35, -0.13, 0.08, 3); for (let f = 0; f < 4; f++) for (let j = 0; j < 5 - (f === 0 || f === 3 ? 2 : 0); j++) if (rnd() > 0.12) seg(2.2 + f * 0.1 + rr(-0.02, 0.02), 1.6 + j * 0.3, 1.84 + j * 0.3, 0, 0.055 - j * 0.006, 4 + f * 5 + j); }
+  for (let k = 0; k < 46; k++) { const x = rr(-13, 11), z = WBEND(min(x, 5)) + rr(-1, 1) * 3.4; if (hypot(x - 2.5, z - 4.8) < 0.8) continue; m.set(BONE, rnd()); const a = rnd() * TAU, L = rr(0.06, 0.3); bone(m, (t) => [x + cos(a) * L * t, 0.16 + 0.02 * sin(t * 4), z + sin(a) * L * t], () => rr(0.02, 0.022) + L * 0.1, 0.7, 4, 6, k); }
+  // ---- what lives on it: tufts of bone worms, anemones, brittle stars, hagfish, mats round the bones
+  const bones = [...EX]; m.i = DE; const worms = (p, n, c) => { const [s, t] = frame3(n); for (let k = 0; k < c; k++) { const q = onP(p, s, t, n, rr(-0.07, 0.07), rr(-0.07, 0.07), -0.01), h = rr(0.035, 0.08), e = onP(q, s, t, n, rr(-0.02, 0.02), rr(-0.02, 0.02), h); m.set(GROW, GHUE.white); m.tube([q, e], 0.003, 4); m.set(GROW, GHUE.coral); for (let j = 0; j < 4; j++) { const a = j / 4 * TAU + k; m.tube([e, onP(e, s, t, n, cos(a) * 0.02, sin(a) * 0.02, 0.028)], (t) => 0.0035 * (1 - 0.6 * t), 3); } } };
+  overMesh(m, bones, round(420 * GAMT), (x, y) => y > 0.16, (p, n) => { if (n[1] < -0.5) return; const c = fbm(p[0] * 0.8, p[1] * 0.8, p[2] * 0.8, 2); m.i = FI; if (c > 0.46) worms(p, n, 5 + rnd() * 9 | 0); });
+  overMesh(m, bones, round(210 * GAMT), (x, y) => y > 0.12, (p, n) => { const u = rnd(); m.i = u < 0.4 ? FI : DE; if (u < 0.4) growBarnacles(m, p, n, 0.1, 7); else if (u < 0.75) growCushion(m, p, n, rr(0.03, 0.09), rnd() < 0.5 ? GHUE.white : GHUE.yellow); else if (n[1] > 0) growSponge(m, p, n, rr(0.08, 0.2), GHUE.white); });
+  const star = (p, n, r) => { const [s, t] = frame3(n); m.set(GROW, rnd() < 0.5 ? GHUE.orange : GHUE.white); growRings(m, p, n, [[r * 0.2, 0], [r * 0.18, r * 0.08], [r * 0.04, r * 0.1]], 8, 0.1, sd3()); for (let k = 0; k < 5; k++) { const a = k / 5 * TAU + rnd() * 0.3, w = rr(-1, 1); m.tube([0, 0.3, 0.6, 1].map((q) => { const b = a + w * q * 0.9; return onP(p, s, t, n, cos(b) * r * q, sin(b) * r * q, 0.012 + 0.03 * r * sin(q * 7 + k)); }), (q) => r * 0.05 * (1 - 0.8 * q), 5); } };
+  m.i = FI; overMesh(m, bones, round(60 * GAMT) + 6, (x, y) => y > 0.12, (p, n) => { if (n[1] > 0.2) star(p, n, rr(0.08, 0.2)); }); for (let k = 0; k < 30 * GAMT; k++) { const x = rr(-12, 11), z = WBEND(min(x, 5)) + rr(-3.6, 3); star([x, 0.165, z], [0, 1, 0], rr(0.08, 0.17)); }
+  for (const [x, z, w, y] of [[5.9, 1.7, 0.4, 0.5], [2.2, -0.4, 2, 0.24], [-2.6, 0.9, 4, 0.2], [7.4, -1.6, 1, 0.2]]) { m.i = DE; m.set(CLOTH, 0.16); m.tube(Array.from({ length: 12 }, (_, k) => { const t = k / 11; return [x + 0.5 * t + 0.1 * sin(t * 9 + w), y + 0.05 * sin(t * 5 + w), z + 0.16 * cos(t * 8 + w)]; }), (t) => 0.034 * sqrt(sin(PI * (0.08 + 0.9 * t))), 7); }
+  _seed = seed0; return { m, parts: [EX, DE, FI], in: 26 };
+}
+const wcaps = (L) => `array<vec4f, ${L.length * 2}>(${L.map(([a, b, r]) => wv4([...a, r, ...b, 0])).join(', ')})`;
+const W_WHALE = (() => {
+  const L = []; WBN.forEach((B) => { const n = B[2] < 0.7 ? 3 : 6; for (let k = 0; k < n; k++) L.push([wRib(B, k / n * B[2]), wRib(B, (k + 1) / n * B[2]), 0.1]); }); WJAW.forEach((J) => { for (let k = 0; k < 5; k++) L.push([spl(J, k / 5), spl(J, (k + 1) / 5), 0.2 - k * 0.02]); });
+  return `const NC = ${L.length}; const CP = ${wcaps(L)};` + /*wgsl*/`
+fn SDF(q: vec3f) -> f32 {
+  let bend = sin(q.x * .18) * 1.2 + .12; var d = 1e3;
+  let t = clamp((4.4 - q.x) / 17.6, 0., 1.); let R = mix(.3, .1, pow(t, 1.5));
+  d = sdBox(q - vec3f(clamp(q.x, -13.1, 4.6), max(R * .92, .3 - .12 * t), bend + R * .8), vec3f(.05, R * .9, R * 1.7)) - .04;
+  for (var k = 0; k < NC; k++) { let a = CP[k * 2]; let b = CP[k * 2 + 1]; if (q.x < min(a.x, b.x) - .9 || q.x > max(a.x, b.x) + .9) { continue; } d = min(d, sdCapsule(q, a.xyz, b.xyz, a.w)); }
+  var s = q - vec3f(0., .5, 0.); let r = rot2(.22) * s.zy; s = vec3f(s.x, r.y, r.x); // skull
+  let u = clamp((s.x - 6.4) / 5.5, 0., 1.);
+  d = min(d, sdEll(s - vec3f(5.75, .3, 0.), vec3f(1.2, .85, 1.15)));
+  d = min(d, sdBox(s - vec3f(clamp(s.x, 6.2, 11.7), .42 - .55 * u, 0.), vec3f(.05, .27 * (1. - u) + .06, 1.1 * pow(1. - u, .62) + .08)) - .05);
+  d = min(d, sdBox(vec3f(s.x - 6.5, s.y - .45, abs(s.z) - 1.4), vec3f(.4, .08, .6)) - .08); d = min(d, sdCapsule(vec3f(s.xy, abs(s.z)), vec3f(5.1, .1, 1.2), vec3f(5.9, -.15, 1.65), .27));
+  return d;
+}
+fn MAT(q: vec3f) -> bool { return false; }`; })();
