@@ -292,9 +292,10 @@ fn MAT(q: vec3f) -> bool { return false; }`; })();
 
 // ---- the temple: every course laid block by block, each block worn and chipped its own way. y up from the ground
 // a block with worn edges: rounded, bitten into by noise. o: { q: chip size, M: seen from below too }
+let STM = MARBLE; // what the next blocks are made of (land.js has its own materials)
 let STN = null; // the shade of the next block, when it is not left to chance
 function stone(m, x0, y0, z0, x1, y1, z1, chip = 0.05, faces = 'xXYzZ', lite = LV > 0) {
-  const lo = [x0, y0, z0], hi = [x1, y1, z1], sd = rnd() * 99, sz = [x1 - x0, y1 - y0, z1 - z0], cap = min(...sz) * 0.42; m.set(MARBLE, STN ?? rnd());
+  const lo = [x0, y0, z0], hi = [x1, y1, z1], sd = rnd() * 99, sz = [x1 - x0, y1 - y0, z1 - z0], cap = min(...sz) * 0.42; m.set(STM, STN ?? rnd());
   const T = sz.map((l) => { const e = min(0.13, l * 0.24), n = clamp(round((l - 2 * e) / (lite ? 1.2 : 0.62)), 1, 5), t = lite ? [0, e] : [0, e * 0.4, e]; for (let k = 1; k < n; k++) t.push(e + (l - 2 * e) * k / n); t.push(l - e); if (!lite) t.push(l - e * 0.4); t.push(l); return t; });
   for (const f of faces) {
     const ax = 'xyz'.indexOf(f.toLowerCase()), top = f < 'a', a = (ax + 1) % 3, b = (ax + 2) % 3, A = T[a], B = T[b], id = [];
