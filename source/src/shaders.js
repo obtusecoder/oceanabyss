@@ -483,6 +483,7 @@ fn hueOf(r: f32) -> vec3f { // cloth, leather and book bindings
   // steel: plates of 5.4 x 1.7 m with a weld bead round each, dished a little between the frames; x: the seam, y: relief in metres, z: which plate
   var plt = vec3f(0.);
   if (mt == 17) { let c = i.uv.y / 1.7; let w = vec2f(i.uv.x / 5.4 + fract(floor(c) * .5) + .13, c); let e = (.5 - abs(fract(w) - .5)) * vec2f(5.4, 1.7); let s = min(e.x, e.y); let bd = max(.03, px * 1.2); plt = vec3f(ss(bd, 0., s) * .03 / bd, ss(.035, .0, s) * .007 * (.7 + .6 * g3.b) * ss(18., 6., dist) + sin(i.uv.x * 5.7) * .006, dot(floor(w), vec2f(7., 31.))); }
+  if (mt == 18) { let e = (.5 - abs(fract(i.uv / vec2f(.86, .52)) - .5)) * vec2f(.86, .52); let s = min(e.x, e.y); let ln = max(.004, px * 1.2); let q = select(i.uv.x, i.uv.y, e.x < e.y); let rv = length(vec2f(s - .022, (fract(q / .045) - .5) * .045)); let nr = ss(5., 2., dist); plt = vec3f(ss(ln, 0., s) * .004 / ln + .35 * ss(.010, .006, rv) * nr, ss(.007, .003, rv) * .0012 * nr - ss(.004, 0., s) * .002 * nr, dot(floor(i.uv / vec2f(.86, .52)), vec2f(7., 31.))); } // panel lines and flush rivets
   // height in metres: fine relief close by, the coarse one (its texture is mip-mapped, so it stays calm) much further
   let H = h * select(.012, .009, wood) * near * (1. - .8 * silt) * (1. - sea.crust) + (sea.h + hol * (1. - silt) - seam * .010 + plt.y + select(0., .02 * b3.b, mt == 21)) * ss(85., 30., dist);
   let dx = dpdx(i.wp); let dy = dpdy(i.wp); let hx = dpdx(H); let hy = dpdy(H); let r1 = cross(dy, n0); let r2 = cross(n0, dx); let det = dot(dx, r1);
@@ -509,6 +510,9 @@ fn hueOf(r: f32) -> vec3f { // cloth, leather and book bindings
       let bare = ss(.40, .60, b2.b * .45 + b1.a * .3 + b3.a * .25 + (g3.b - .5) * .25); let run = ss(.46, .66, rs1.a * .6 + rs2.a * .4) * (1. - abs(up) * .7);
       alb = mix(vec3f(.085, .095, .095), vec3f(.15, .155, .15), g3.b) * (.8 + .4 * hs(plt.z)); alb = mix(alb, mix(vec3f(.075, .034, .020), vec3f(.26, .115, .040), b3.b), bare); alb = mix(alb, mix(vec3f(.10, .04, .017), vec3f(.30, .15, .055), rs2.b), run * .6);
       alb *= 1. - .55 * plt.x; gloss = mix(.32, .08, bare); }
+    case 18 { // aircraft skin: worn paint, bare aluminium gone dull, white bloom of corrosion; never rust
+      let bare = ss(.44, .58, b2.a * .4 + b3.b * .35 + g3.a * .25); alb = mix(select(vec3f(.075, .095, .085), vec3f(.20, .215, .21), rn > .85), vec3f(.21, .215, .21), bare * .8) * (.85 + .3 * g3.b) * (.9 + .2 * hs(plt.z)); alb = mix(alb, vec3f(.36, .36, .33), ss(.60, .72, b3.a) * .6);
+      alb *= 1. - .6 * plt.x; gloss = mix(.25, .5, bare * (1. - silt)); metal = bare * .35; }
     case 21 { alb = mix(vec3f(.055, .026, .018), vec3f(.30, .135, .045), ss(.3, .7, b3.b * .6 + g3.b * .4)); alb = mix(alb, vec3f(.36, .24, .10), ss(.58, .7, b2.a) * .6); gloss = .06; }
     case 14 { alb = vec3f(.95, .36, .04); gloss = .35; } // the diver's own line
     default { alb = hueOf(rn) * (.75 + .5 * g3.b); gloss = .08; }

@@ -147,3 +147,72 @@ fn SDF(q0: vec3f) -> f32 {
   return d;
 }
 fn MAT(q: vec3f) -> bool { return true; }`;
+
+// ---- the fighter: belly down where she slid to a stop, one wing broken off. Frame: x forward, y up her fin, z to port
+const FTM = (() => { const a = 0.1, b = 0.21, c = cos(a), S = sin(a), C = cos(b), s = sin(b); return [c, C * S, s * S, -S, C * c, s * c, 0, -s, C, 0, 0.55, 0]; })();
+const ftW = (x) => x > 2.9 ? 0.7 - 0.1 * pow(max(x - 3.4, 0) / 0.9, 2) : mix(0.1, 0.7, sstep(-5.6, 1.4, x)), ftH = (x) => x > 2.9 ? 0.74 - 0.12 * pow(max(x - 3.4, 0) / 0.9, 2) : mix(0.2, 0.78, sstep(-5.4, 1, x)); // half width and height of the fuselage
+const ftWing = (z) => { const t = clamp(z / 5.8, 0, 1), e = sqrt(max(1 - pow(max(t - 0.86, 0) / 0.14, 2), 0)), l = 2.15 - 0.95 * t, r = -0.15 + 0.25 * t, m = (l + r) / 2; return [m + (l - m) * e, m + (r - m) * e, -0.28 + 0.06 * z]; }; // leading edge, trailing edge, height
+function meshFighter() {
+  const seed0 = _seed; rseed(5102); const m = new Hard(), EX = [], DE = [], FI = [], up = [0, 1, 0]; m.M = FTM; const hole = (x, y, z, s) => (fbm(x * 0.9 + s, y * 1.1, z * 0.9, 3) - 0.40) * 3.2;
+  const fus = (x, a, o = 0) => [x, sin(a) * (ftH(x) + o), cos(a) * (ftW(x) + o)], well = (x, a) => { const q = [(x - 0.15) / 0.95, (a - PI / 2) / 0.62]; return a > 0 ? (hypot(q[0] ** 2, q[1] ** 2) ** 0.5 - 1) * 0.8 : 9; };
+  // skin: the cockpit cut out of the top, holes corroded through the tail
+  m.i = EX; m.set(ALU, 0.35); sheet(m, 80, 40, (u, v) => { const x = mix(-4.85, 3.15, u), a = v * TAU - PI / 2, p = fus(x, a); return [...p, x, a * 0.7, min(well(x, a), x < -0.9 ? hole(...p, 3) + (a > 1 && a < 2 ? 0.3 : 0) : 9)]; });
+  m.set(ALU, 0.6); sheet(m, 10, 36, (u, v) => { const x = mix(3.12, 4.32, u), a = v * TAU - PI / 2, p = fus(x, a, 0.03 - 0.12 * pow(u, 6)); return [...p, x, a * 0.7, a > 0.4 && a < 1.2 && u > 0.1 && u < 0.75 ? -0.8 + 2 * max(abs(a - 0.8) / 0.4, abs(u - 0.42) / 0.33) - 0.6 : 9]; }); sheet(m, 6, 36, (u, v) => { const x = mix(4.32, 3.5, u), a = v * TAU - PI / 2, p = fus(4.32, a, -0.06 - 0.03 * u); return [x, p[1], p[2], x, a * 0.6]; }); // cowling and its throat
+  // engine: crankcase and a ring of finned cylinders
+  m.i = DE; m.set(IRON, 0.7); m.lathe([[0, 0.95], [0.14, 0.93], [0.2, 0.75], [0.27, 0.6], [0.27, 0], [0, 0]], [3.4, 0, 0], [1, 0, 0], 18); for (let k = 0; k < 9; k++) { const a = k / 9 * TAU + 0.2, d = [0, cos(a), sin(a)]; m.set(ALU, 0.9); m.lathe([0.24, 0.3, 0.36, 0.42, 0.48].flatMap((h) => [[0.1, h], [0.1, h], [0.135, h + 0.01], [0.135, h + 0.025], [0.1, h + 0.035], [0.1, h + 0.035]]).concat([[0.08, 0.56], [0, 0.57]]), [3.85, 0, 0], d, 9); m.set(IRON); m.tube([[4.05, d[1] * 0.2, d[2] * 0.2], [3.98, d[1] * 0.55, d[2] * 0.55]], 0.014, 5); }
+  m.set(IRON, 0.6); for (const s of [-1, 1]) for (let k = 0; k < 4; k++) { const p = fus(2.95 - k * 0.12, s > 0 ? -0.25 - k * 0.13 : PI + 0.25 + k * 0.13, 0.0); m.tube([p, [p[0] - 0.1, p[1], p[2] + s * 0.06], [p[0] - 0.3, p[1] - 0.02, p[2] + s * 0.09]], 0.04, 7); }
+  // propeller: what hit the bottom first curled back
+  m.i = EX; m.set(ALU, 0.1); m.lathe([[0, 0.42], [0.09, 0.37], [0.17, 0.2], [0.19, 0], [0.19, -0.02], [0.1, -0.05]], [4.42, 0, 0], [1, 0, 0], 16); for (let k = 0; k < 3; k++) { const a = k * TAU / 3 + 0.4, cu = [0.15, 1.35, 1.05][k], c = cos(a), d = sin(a); m.set(IRON, 0.75); sheet(m, 5, 14, (u, v) => { const L = v * 1.42, b = cu * v, r = 0.12 + (cu > 0.01 ? sin(b) / cu * 1.42 : L), bx = -(1 - cos(b)) / cu * 1.42, w = 0.2 * pow(sin(PI * pow(0.1 + v * 0.88, 0.7)), 0.6), t = (u - 0.5) * w, tw = 1.0 - 0.75 * v; return [4.5 + bx + t * sin(tw), c * r - d * t * cos(tw), d * r + c * t * cos(tw), r, t]; }); }
+  // wings: aerofoil skins over ribs and two spars. Port is snapped off short, the ribs bare past the tear
+  const foil = (c) => 0.62 * (0.2969 * sqrt(max(c, 0)) - 0.126 * c - 0.3516 * c * c + 0.2843 * c ** 3 - 0.1036 * c ** 4), wing = (z, s, c, top, zs, dy = 0, th = 1) => { const [l, r, y] = ftWing(z); return [mix(l, r, c), y + dy + (top ? 1 : -0.55) * foil(c) * (l - r) * th * (1.15 - 0.09 * z), z * zs]; };
+  for (const s of [-1, 1]) {
+    const Z0 = 0.3, Z1 = s > 0 ? 3.75 : 5.8, flapAt = (z) => z < 3 ? 0.76 : 0.74; m.i = EX;
+    for (const top of [1, 0]) { m.set(ALU, top ? 0.35 : 0.9); sheet(m, s > 0 ? 34 : 56, 14, (u, v) => { const z = mix(Z0, Z1, u), c = pow(v, 1.6) * (z > 5.5 ? mix(flapAt(z), 1, (z - 5.5) / 0.3) : flapAt(z)), p = wing(z, 1, c, top, s); return [...p, z * 1.0 + 30, p[0] * 1.0, min(s > 0 ? 3.35 + 0.35 * sin(p[0] * 5) - z : 9, z > 0.9 ? hole(p[0], top, z * s, 11) + 0.35 : 9)]; }, (s > 0) === !!top ? 0 : 1); }
+    m.i = DE; for (let k = 0; k < (s > 0 ? 9 : 13); k++) { const z = 0.6 + k * 0.42; m.set(ALU, 0.8); sheet(m, 14, 2, (u, v) => { const a = wing(z, 1, u * 0.76, 1, s), b = wing(z, 1, u * 0.76, 0, s), y = mix(b[1], a[1], 0.03 + v * 0.94); return [a[0], y, a[2] + (s > 0 && k > 6 ? 0.05 * sin(u * 8 + k) : 0), a[0] * 2, y * 2, 0.9 - 4 * max(0, 0.17 - hypot((u - 0.3) * 0.9, (v - 0.5) * 0.35), 0.14 - hypot((u - 0.68) * 0.8, (v - 0.5) * 0.3))]; }); }
+    for (const c of [0.22, 0.7]) { m.set(ALU, 0.7); for (const t of [0.12, 0.88]) m.tube(Array.from({ length: 9 }, (_, k) => { const z = mix(0.2, s > 0 ? 4.05 : 5.5, k / 8), a = wing(z, 1, c, 1, s), b = wing(z, 1, c, 0, s); return [a[0], mix(b[1], a[1], t) - (s > 0 && k > 7 ? 0.16 : 0), a[2]]; }), 0.028, 5); }
+    // flap drooping; aileron: the cloth is gone, its frame is left
+    m.i = EX; m.set(ALU, 0.45); if (s < 0) for (const top of [1, 0]) sheet(m, 12, 3, (u, v) => { const z = mix(0.8, 2.95, u), [l, r, y] = ftWing(z), c = (l - r) * 0.24, a = 0.5; return [r + c - v * c * cos(a), y - v * c * sin(a) + (top ? 0.03 : -0.01) * (1 - v), z * s, z + 9, v, hole(z, 3, v * 2, 5) + 0.7]; }, top ? 1 : 0);
+    if (s < 0) { m.i = DE; m.set(ALU, 0.85); const q = (z, c, d) => { const [l, r, y] = ftWing(z); return [mix(l, r, c), y - (c - 0.76) * 0.7 + d, z * s]; }; m.tube([q(3.1, 0.77, 0), q(4.3, 0.77, 0), q(5.45, 0.77, 0)], 0.03, 6); m.tube([q(3.1, 1, 0), q(4.3, 1, -0.02), q(5.45, 1, 0)], 0.012, 5); for (let k = 0; k < 9; k++) { const z = 3.1 + k * 0.29; m.beam([q(z, 0.77, 0), q(z, 1, rr(-0.02, 0.01))], 0.012, 0.045, up, 0.002); } }
+    m.i = DE; m.set(IRON); for (const z of [2.1, 2.4, 2.7]) { const [l, , y] = ftWing(z); m.tube([[l - 0.05, y + 0.02, z * s], [l + 0.32, y + 0.02 + rr(-0.03, 0.01), z * s + rr(-0.02, 0.02)]], 0.022, 7); }
+  }
+  // the outer port wing where it came to rest, and tailplane, fin, rudder
+  m.i = EX; m.at(4.6, -0.42, 6.3, 0.35, 0.12, -0.2, 1, () => { for (const top of [1, 0]) { m.set(ALU, 0.5); sheet(m, 24, 10, (u, v) => { const z = mix(3.6, 5.8, u), p = wing(z, 1, pow(v, 1.6), top, 1); return [p[0] - 1, p[1], p[2] - 4.7, z + 30, p[0], min(z - 3.75 - 0.2 * sin(p[0] * 6), hole(p[0], top, z, 4) + 0.5)]; }, top ? 0 : 1); } m.i = DE; for (let k = 0; k < 4; k++) { const z = 3.7 + k * 0.45; m.set(ALU, 0.8); sheet(m, 8, 1, (u, v) => { const a = wing(z, 1, u, 1, 1), b = wing(z, 1, u, 0, 1); return [a[0] - 1, mix(b[1], a[1], v), a[2] - 4.7, u * 2, v]; }); } });
+  const plate = (f, nu, nv, rn, c) => { m.set(ALU, rn); for (const q of [1, -1]) sheet(m, nu, nv, (u, v) => { const p = f(u, v, q); return [p[0], p[1], p[2], p[0] + 3, p[1] + p[2], c ? c(u, v) : 9]; }, q > 0 ? 0 : 1); };
+  for (const s of [-1, 1]) { m.i = EX; plate((u, v, q) => { const z = u * 1.9, l = -3.75 - 0.32 * u, r = -4.42; return [mix(l, r, v), 0.08 + q * s * 0.05 * sin(PI * min(v + 0.12, 1)), s * (0.15 + z)]; }, 10, 5, 0.4, (u, v) => hole(u * 2, s, v, 8) + 0.7); m.i = DE; m.set(ALU, 0.85); m.tube([[-4.46, 0.08, s * 0.25], [-4.46, 0.08, s * 2]], 0.022, 5); m.tube([[-4.8, 0.02, s * 0.35], [-4.82, 0, s * 1.7], [-4.46, 0.08, s * 2]], 0.012, 5); for (let k = 0; k < 7; k++) m.beam([[-4.46, 0.08, s * (0.3 + k * 0.26)], [-4.8, 0.01, s * (0.35 + k * 0.23)]], 0.012, 0.035, up, 0.002); }
+  m.i = EX; plate((u, v, q) => { const y = 0.1 + u * 1.35, l = -3.5 - 0.6 * u * u, r = -4.42; return [mix(l, r, v), y, q * 0.06 * sin(PI * min(v + 0.12, 1)) * (1 - 0.4 * u)]; }, 10, 5, 0.4, (u, v) => hole(u * 2, 7, v, 2) + 0.75); m.i = DE; m.set(ALU, 0.85); m.tube([[-4.46, 0.0, 0], [-4.46, 1.45, 0]], 0.022, 5); m.tube([[-4.5, 1.45, 0.02], [-4.85, 1.3, 0.09], [-5.02, 0.7, 0.13], [-4.95, 0.1, 0.12]], 0.012, 5); for (let k = 0; k < 6; k++) m.beam([[-4.46, 0.1 + k * 0.25, 0], [-4.94 + (k > 4 ? 0.1 : 0), 0.12 + k * 0.23, 0.12]], 0.012, 0.035, up, 0.002);
+  // inside the tail: frames and stringers; the cockpit
+  for (let k = 0; k < 9; k++) { const x = -4.5 + k * 0.43; m.set(ALU, 0.7); sheet(m, 20, 1, (u, v) => { const p = fus(x, u * TAU, -0.015 - v * 0.05); return [...p, u * 3, v]; }); } for (let k = 0; k < 10; k++) { const a = k / 10 * TAU + 0.2; m.set(ALU, 0.75); m.tube([-4.6, -3, -1.8, -0.9].map((x) => fus(x, a, -0.03)), 0.011, 4); }
+  m.set(ALU, 0.95); m.box(-0.75, -0.5, -0.42, 1.05, -0.46, 0.42); m.set(ALU, 0.12); m.box(-0.62, -0.32, -0.22, -0.12, -0.26, 0.22, 0.01); m.beam([[-0.6, -0.3, 0], [-0.78, 0.42, 0]], 0.42, 0.04, [1, 0.2, 0], 0.01); m.set(IRON); m.box(-0.86, 0.1, -0.3, -0.83, 0.85, 0.3); m.tube([[0.35, -0.46, 0], [0.3, -0.05, 0.03], [0.24, 0.08, 0.03]], 0.018, 6); m.lathe([[0.03, 0], [0.035, 0.05], [0.025, 0.12], [0, 0.13]], [0.24, 0.07, 0.03], [-0.3, 1, 0], 7);
+  m.set(IRON, 0.1); m.box(0.93, 0.12, -0.5, 0.97, 0.6, 0.5); for (let k = 0; k < 9; k++) { const c = [0.92, 0.48 - (k / 3 | 0) * 0.14, -0.26 + (k % 3) * 0.26]; m.set(BRASS, 0.2); m.lathe([[0.055, 0], [0.055, 0.02], [0.045, 0.024], [0.045, 0.01], [0, 0.01]], c, [-1, 0, 0], 12); } for (const s of [-1, 1]) { m.set(IRON); m.box(-0.4, -0.05, s * 0.45 - 0.06, 0.7, 0.03, s * 0.45 + 0.06); m.tube([[0.1, 0.02, s * 0.42], [0.16, 0.16, s * 0.4]], 0.012, 5); }
+  // windscreen frame; the hood slid back, most of its glass gone
+  const arch = (x, h, w, y = 0.62) => Array.from({ length: 9 }, (_, k) => { const a = PI * k / 8; return [x, y + sin(a) * h, cos(a) * w]; }); m.i = EX; m.set(ALU, 0.3); const A0 = arch(1.28, 0.1, 0.36), A1 = arch(0.8, 0.4, 0.36), A2 = arch(-0.95, 0.4, 0.37, 0.58), A3 = arch(-1.5, 0.36, 0.35, 0.55), A4 = arch(-2.05, 0.2, 0.3, 0.52); for (const A of [A1, A2, A3, A4]) m.tube(A, 0.018, 5); for (const [P, Q, L] of [[A0, A1, [0, 3, 5, 8]], [A2, A4, [0, 2, 4, 6, 8]]]) for (const k of L) m.tube([P[k], Q[k]], 0.014, 5);
+  m.i = DE; m.set(GLASS); for (const [P, Q, k] of [[A0, A1, 3], [A0, A1, 6], [A2, A3, 1], [A3, A4, 5]]) sheet(m, 4, 4, (u, v) => { const a = mix3(P[k], P[k + 1], u), b = mix3(Q[k], Q[k + 1], u), p = mix3(a, b, v); return [...p, u, v, 0.5 - 1.6 * v + 0.6 * sin(u * 6 + k)]; });
+  m.set(IRON); m.tube([[-1.5, 0.6, 0], [-1.54, 1.35, 0]], (t) => 0.016 - 0.01 * t, 5); m.tube([[-1.54, 1.33, 0], [-3, 1.0, 0.1], [-4.3, 1.4, 0]], 0.004, 3);
+  // ---- on the bottom round her: a wheel, sheets of skin, the furrow's rim
+  const skinL = [...EX]; m.M = null; m.i = EX; m.at(3.2, 0.18, -4.1, 0.3, 0.12, 1.45, 1, () => { m.set(CLOTH, 0.45); m.lathe([[0.2, -0.09], [0.3, -0.1], [0.36, -0.06], [0.37, 0], [0.36, 0.06], [0.3, 0.1], [0.2, 0.09]], [0, 0, 0], [0, 0, 1], 24); m.set(ALU); m.lathe([[0.2, -0.07], [0.16, -0.03], [0.05, -0.03], [0.05, -0.08], [0, -0.08]], [0, 0, 0], [0, 0, 1], 18); m.lathe([[0, 0.08], [0.05, 0.08], [0.05, 0.03], [0.16, 0.03], [0.2, 0.07]], [0, 0, 0], [0, 0, 1], 18); });
+  for (let k = 0; k < 13; k++) { const x = rr(-5, 5.5), z = rr(2.4, 6), a = rnd() * TAU, w = rr(0.15, 0.4), l = rr(0.25, 0.8), bd = rr(0.05, 0.3); m.set(ALU, rnd()); sheet(m, 4, 3, (u, v) => { const p = (u - 0.5) * l, q = (v - 0.5) * w; return [x + cos(a) * p - sin(a) * q, 0.18 + bd * u * u * 0.5, z + sin(a) * p + cos(a) * q, p + k, q, 0.6 - 1.5 * max(abs(u - 0.5), abs(v - 0.5)) + 0.4 * ihash(k, round(u * 4), round(v * 3))]; }, 1); }
+  growDrift(m, [-1, 0, 1.4, 4.6, 0.3, 1.1, 0, 0], (x, y, z) => abs(z) > 0.6); growDrift(m, [4.4, 0, 0.2, 1.3, 0.34, 1.6, 0, 0]); growDrift(m, [-3, 0, -0.9, 3, 0.22, 0.8, 0, 0], (x, y, z) => abs(z) > 0.5);
+  growOver(m, skinL, DE, FI, 170, (x, y, z, t) => y > 0.1); _seed = seed0; return { m, parts: [EX, DE, FI], in: 30 };
+}
+const W_FTR = /*wgsl*/`
+fn SDF(q0: vec3f) -> f32 {
+  var q = q0 - vec3f(0., .55, 0.);
+  let r1 = rot2(.21) * q.zy; q = vec3f(q.x, r1.y, r1.x);
+  let r2 = rot2(-.1) * q.xy; q = vec3f(r2.x, r2.y, q.z);
+  let k = smoothstep(-5.6, 1.4, q.x); let h = mix(.2, .78, k); let w = mix(.1, .7, k);
+  var d = (length(vec2f(q.y / h, q.z / w)) - 1.) * w * .9;
+  d = max(d, max(q.x - 4.35, -4.85 - q.x));
+  d = max(d, -sdEll(q - vec3f(.15, .75, 0.), vec3f(.9, .75, .36)));
+  let az = abs(q.z); let mid = 1. - .06 * az; let ch = mix(1.15, .52, sat(az / 5.8));
+  var wing = sdBox(vec3f(q.x - mid, q.y + .24 - .06 * az, az - 2.9), vec3f(ch, .07, 2.9));
+  wing = max(wing, select(-1e3, q.z - 3.6, q.z > 0.));
+  d = min(d, wing - .03);
+  let o0 = rot2(-.35) * (q.xz - vec2f(4.6, 6.3)); d = min(d, sdBox(vec3f(o0.x + .1, q.y + .42, o0.y), vec3f(.55, .08, 1.05)) - .03);
+  d = min(d, sdBox(vec3f(q.x + 4.25, q.y - .07, az - 1.), vec3f(.5, .04, 1.)) - .02);
+  d = min(d, sdBox(vec3f(q.x + 4.3, q.y - .75, q.z), vec3f(.5, .68, .05)) - .02);
+  d = min(d, sdEll(q - vec3f(-1.5, .62, 0.), vec3f(.65, .36, .36)));
+  d = min(d, sdCapsule(q, vec3f(4.45, 0., 0.), vec3f(4.35, 1.4, .6), .08)); d = min(d, sdCapsule(q, vec3f(4.45, 0., 0.), vec3f(3.95, -.75, .5), .08)); d = min(d, sdCapsule(q, vec3f(4.45, 0., 0.), vec3f(3.95, -.1, -1.2), .08));
+  d = min(d, sdCyl(vec3f(q.x - 4.55, q.z, q.y).yxz, .18, .25));
+  return d;
+}
+fn MAT(q: vec3f) -> bool { return true; }`;

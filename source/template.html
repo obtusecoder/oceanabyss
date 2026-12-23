@@ -106,7 +106,7 @@ input[type=range]::-moz-range-thumb { width: 1em; height: 1em; border: 0; border
 #k h4, #kp h4, #kt h4 { grid-column: span 2; font-size: .85em; font-weight: 500; opacity: .6; margin: 0; }
 #k .w, #kp .w, #kt .w { grid-column: 1 / -1; margin-top: .9em; }
 #k i, #kp i { grid-column: span 2; }
-#k > p, #kp > p { grid-column: 1 / -1; margin: .9em 0 0; opacity: .6; font-size: .9em; line-height: 1.5; max-width: 34em; }
+#k > p, #kp > p, #kt > p { grid-column: 1 / -1; margin: .9em 0 0; opacity: .6; font-size: .9em; line-height: 1.5; max-width: 34em; }
 #k b, #kp b, #kt b { font-weight: 500; }
 #k span, #kp span, #kt span { opacity: .8; }
 /* a controller: its own list of buttons while it is in use, its settings while it is connected, no mouse pointer */
@@ -227,7 +227,7 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
 .touch #op, .touch #au, .touch #gp { row-gap: .3em; grid-template-columns: 9.5em 1fr 3em; }
 .touch #q button, .touch #au button, .touch #gp button, .touch #kt button { padding: .65em .3em; }
 .touch #kt { gap: .5em .9em; align-items: center; }
-.touch #kt b { display: flex; }
+.touch #kt b { display: flex; } .touch #kt .w, .touch #kt > p { margin-top: .4em; } #kt button { justify-self: start; }
 .touch #pn { padding: calc(4 * var(--vh)) 0; right: calc(var(--sr) + 2em); box-sizing: border-box; }
 @media (orientation: portrait) and (pointer: coarse) { .touch input[type=range] { touch-action: pan-x; } }
 </style>
@@ -324,11 +324,12 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
       <h4>In the water</h4><h4>On land and in air chambers</h4>
       <b>Left thumb</b><span>Swim</span><b>Left thumb</b><span>Walk</span>
       <b><svg><use href=#i-up /></svg><svg><use href=#i-down /></svg></b><span>Up, down</span><b><svg><use href=#i-up /></svg></b><span>Jump</span>
-      <b><svg><use href=#i-fast /></svg></b><span>Scooter. Tap twice to keep it on</span><b><svg><use href=#i-fast /></svg></b><span>Run</span>
+      <b><svg><use href=#i-fast /></svg></b><span>Scooter</span><b><svg><use href=#i-fast /></svg></b><span>Run</span>
       <h4 class=w>Everywhere</h4>
-      <b>Right thumb</b><span>Look</span><b>A white label</b><span>Tap to interact</span>
-      <b><svg><use href=#i-torch /></svg></b><span>Torch</span><b><svg><use href=#i-map /></svg></b><span>Map. Tap for a waypoint, pinch to zoom</span>
-      <b>Swap sides</b><p><button id=tw>Off</button></p>
+      <b>Right thumb</b><span>Look</span><b>White label</b><span>Interact</span>
+      <b><svg><use href=#i-torch /></svg></b><span>Torch</span><b><svg><use href=#i-map /></svg></b><span>Map</span>
+      <b>Swap sides</b><button id=tw>Off</button>
+      <p>Tap the scooter twice to keep it on. On the map, tap to set a waypoint and pinch to zoom.</p>
     </div>
   </div>
   <div id=fo><span id=ft></span><p id=f><a href=https://github.com/Noniv/abyssal-garden target=_blank>Inspired by Abyssal Garden</a><a href=https://ko-fi.com/noniv target=_blank>Support its author</a><span id=vs>Version __VERSION__</span></p></div>
