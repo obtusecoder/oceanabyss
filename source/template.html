@@ -73,7 +73,7 @@ button { border: 0; padding: 0; background: none; color: inherit; font: inherit;
 #fo { position: absolute; left: var(--x); right: max(calc(6.2 * var(--vw)), 2em); bottom: calc(5.9 * var(--vh)); display: flex; justify-content: space-between; gap: 2em; font-size: .92em; }
 #fo { pointer-events: none; } #fo a { pointer-events: auto; }
 #fo span { opacity: .75; }
-#f { display: flex; gap: 1.6em; }
+#f { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .2em 1.6em; }
 .l #f, .l #ft, .m:not(.f) #f, #m:has(#pn > :not([hidden])) #f { visibility: hidden; } /* the links: start screen only, with no page open */
 a { color: inherit; opacity: .6; text-decoration: none; }
 a:hover, a:focus-visible { opacity: 1; text-decoration: underline; text-underline-offset: .25em; }
@@ -329,7 +329,7 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
       <b>Swap sides</b><p><button id=tw>Off</button></p>
     </div>
   </div>
-  <div id=fo><span id=ft></span><p id=f><a href=https://github.com/Noniv/abyssal-garden target=_blank>Inspired by Abyssal Garden</a><a href=https://ko-fi.com/noniv target=_blank>Support its author</a></p></div>
+  <div id=fo><span id=ft></span><p id=f><a href=https://github.com/Noniv/abyssal-garden target=_blank>Inspired by Abyssal Garden</a><a href=https://ko-fi.com/noniv target=_blank>Support its author</a><span id=vs>Version __VERSION__</span></p></div>
 </div>
 <button id=o aria-label=Menu><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
 <pre id=i></pre>

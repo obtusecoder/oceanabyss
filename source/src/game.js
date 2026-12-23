@@ -58,7 +58,7 @@ function gameLoad() {
   let s; try { s = JSON.parse(localStorage.abyssDive || 'null'); } catch {}
   try { const o = JSON.parse(localStorage.abyssOpt || '{}'); setOpt('look', o.look ?? 1); setOpt('fov', o.fov ?? 1); setOpt('fx', o.fx ?? 1); setOpt('stick', o.stick ?? 1); setOpt('rum', o.rum ?? 0.6); setInv(o.inv); setSwap(o.swap); setSky(o.sky); setStorm(o.storm); for (const k in VOLS) setLevel(k, o.vol?.[k] ?? 1); } catch {}
   if (s && s.v === 1 && Array.isArray(s.p) && s.p.length === 5 && s.p.every(Number.isFinite)) {
-    F[CX] = clamp(s.p[0], -2500, 2500); F[CY] = clamp(s.p[1], -262, inLand(s.p[0], s.p[2]) && landAt(s.p[0], s.p[2]) > -2 ? 90 : -1); F[CZ] = clamp(s.p[2], -2500, 2500); F[YAW] = s.p[3]; F[PIT] = clamp(s.p[4], -1.5, 1.5);
+    F[CX] = clamp(s.p[0], -2500, 2500); F[CY] = clamp(s.p[1], -262, dryAt(s.p[0], s.p[2]) ? 90 : -1); F[CZ] = clamp(s.p[2], -2500, 2500); F[YAW] = s.p[3]; F[PIT] = clamp(s.p[4], -1.5, 1.5);
     PLACES.forEach((p, i) => { if ((s.f || []).includes(p[0])) { FOUND[i] = 1; foundN++; } if (p[0] === s.t) trackI = i; });
     if (Array.isArray(s.w) && s.w.length === 2 && s.w.every(Number.isFinite)) { trackI = WP; WPT[1] = clamp(s.w[0], -2500, 2500); WPT[2] = clamp(s.w[1], -2500, 2500); }
     for (const i of s.r || []) if (i >= 0 && i < NREL) takeRelic(i, true);
@@ -67,7 +67,7 @@ function gameLoad() {
   if (s && s.v === 1) { if (Number.isFinite(s.h)) SKY.h = clamp(s.h, 0, 23.99); if (Array.isArray(s.s)) for (let i = 0; i < 5; i++) if (s.s[i]) { DP.seen[i] = 1; seenN++; } FIN.done = s.e ? 1 : 0; SKY.told = s.k ? 1 : 0; LT.on = LT.k = s.l ? 1 : 0; } else if (!CAP) SKY.h = 9.5;
   if (CAP) SKY.next = 1e9;
   // a dive saved before the caves were dug anew may be inside the rock: up to the open water above it
-  if (solidAt(F[CX], F[CY], F[CZ]) > 0.1) F[CY] = hAt(F[CX], F[CZ]) > -2 ? hAt(F[CX], F[CZ]) + 1.8 : min(hAt(F[CX], F[CZ]) + 4, -2);
+  if (solidAt(F[CX], F[CY], F[CZ]) > 0.1) F[CY] = dryAt(F[CX], F[CZ]) ? landUp(F[CX], F[CY], F[CZ]) : min(hAt(F[CX], F[CZ]) + 4, -2);
   reelLoad(); F[LGX] = F[CX]; F[LGY] = F[CY]; F[LGZ] = F[CZ]; progress(); saveOff = false;
 }
 $g('nw').onclick = () => { try { localStorage.removeItem('abyssDive'); localStorage.removeItem('abyssLine'); } catch {} saveOff = true; location.reload(); };

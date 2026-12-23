@@ -46,7 +46,7 @@ fn cloudD(p: vec3f, fine: bool) -> f32 {
 // cumulus: rgb already lit, a = how much of the sky still shows
 fn clouds(rd: vec3f, j: f32) -> vec4f {
   if (rd.y < .035) { return vec4f(0., 0., 0., 1.); }
-  let N = select(40, 18, LOW); let t0 = 1300. / rd.y; let t1 = min(2500. / rd.y, t0 + 7500.); let st = (t1 - t0) / f32(N);
+  let N = select(40, 28, LOW); let t0 = 1300. / rd.y; let t1 = min(2500. / rd.y, t0 + 7500.); let st = (t1 - t0) / f32(N);
   var T = 1.; var c = vec3f(0.); let mu = dot(rd, g.sa.xyz); let clr = ss(.945, .995, mu) * (1. - g.sn.w); let ph = .55 + .9 * pow(max(mu, 0.), 5.) + .7 * pow(max(mu, 0.), 40.);
   for (var i = 0; i < N; i++) {
     let p = rd * (t0 + (f32(i) + j) * st) + vec3f(g.cam.x, 0., g.cam.z); let d = cloudD(p, true) - clr; if (d <= .004) { continue; }
@@ -124,22 +124,22 @@ fn gulls(ro: vec3f, rd: vec3f, c0: vec3f, tm: f32) -> vec3f {
     if (au < 1.) {
       let ly = ux * (fl * (1.4 * au - 1.1 * au * au) * .75) - hx * (.16 * au * au); let e = q - sx * u * .62 - ly; let ch = length(hx) * .10 * (1. - au * .75) + .016;
       let wing = ss(ch + .012, ch, length(e)); let body = ss(.075, .055, length(vec2f(length(q - hx * clamp(dot(q, hx), -.2, .22)), 0.)));
-      let k = max(wing, body); let col = mix(vec3f(.82, .84, .88), vec3f(.10, .11, .12), ss(.78, .9, au)) * (.55 + .6 * max(dot(up, g.sa.xyz), 0.)) * g.dn.rgb; c = mix(c, col, k * .95);
+      let k = max(wing, body); let col = mix(vec3f(.82, .84, .88), vec3f(.10, .11, .12), ss(.78, .9, au)) * (.55 + .6 * max(dot(up, g.sa.xyz), 0.)) * g.dn.rgb; c = mix(c, col, k * .95); if (k > .5) { tOut = L; }
     }
   }
   return c;
 }
 var<private> tOut: f32 = 1e6;
-fn ocean(ro: vec3f, rd: vec3f, t0: f32, j: f32, tl: f32) -> vec3f {
+fn ocean(ro: vec3f, rd: vec3f, t0: f32, j: f32) -> vec3f {
   var t = t0; let far = -(ro.y + wh() * .62) / rd.y;
   if (t0 < 700.) { let N = select(30, 16, LOW); for (var i = 0; i < N; i++) { let p = ro + rd * t; let d = p.y - sea(p.xz, 9); if (d < .002 * t || t > far * 2.6) { break; } t += d / (-rd.y + .42); } } t = mix(t, far, ss(350., 700., t));
-  if (tl > 0. && tl < t) { tOut = tl; return landShade(ro + rd * tl, tl); } tOut = t;
+  tOut = t;
   let p = ro + rd * t; let nf = select(26, 17, LOW); let e = max(.012, t * .0011); let h = sea(p.xz, nf); let oc = clamp(i32(27. - log2(1. + t * .16) * 2.6), 9, nf);
   let h0 = sea(p.xz, oc); let hx = sea(p.xz + vec2f(e, 0.), oc); let hz = sea(p.xz + vec2f(0., e), oc);
   let fl = ss(20., 2600., t); var n = normalize(vec3f((h0 - hx) / e, .62 + .5 * fl, (h0 - hz) / e));
   // a slope facing away from the eye is hidden behind the one in front
   let fa = dot(n, rd); if (fa > -.02) { n = normalize(n - rd * (fa + .02)); }
-  var R = reflect(rd, n); R.y = abs(R.y) + .012; R = normalize(R); let F = .02 + .98 * pow(1. - max(dot(n, -rd), 0.), 5.) * (1. - .35 * fl);
+  var R = reflect(rd, n); R.y = abs(R.y) + .012; R = normalize(R); let F = .02 + .98 * pow(1. - sat(dot(n, -rd)), 5.) * (1. - .35 * fl);
   var rf = dome(R); let cq = R.xz * (2000. / (R.y + .06)) + ro.xz + vec2f(4., 2.) * g.cam.w; rf = mix(rf, vec3f(1.15, 1.02, .9) * g.dn.rgb, (1. - g.sn.w) * ss(.44, .68, fb2(cq / 2900. + 3.7, 3)) * .55 * ss(.0, .2, R.y));
   let rs = max(dot(R, g.sa.xyz), 0.); let sp = vec3f(1., .80, .52) * g.sn.rgb * (1. - .9 * g.sn.w) * (pow(rs, mix(900., 60., sqrt(fl))) * mix(30., 3.4, sqrt(fl)) + pow(rs, 24.) * .30);
   let up = sat(1. + h / wh()); let mu = max(dot(rd, normalize(vec3f(g.sa.xyz.x, 0., g.sa.xyz.z))), 0.);
@@ -147,7 +147,7 @@ fn ocean(ro: vec3f, rd: vec3f, t0: f32, j: f32, tl: f32) -> vec3f {
   c *= g.dn.rgb; var dp = 99.;
   if (shoal && lin(p.xz)) { // the shallows: sand and stones showing through, turquoise over the shelf
     dp = max(p.y - lhB(p.xz), 0.); let q = p.xz + rd.xz * dp * .6 + n.xz * dp * .5; let b = mix(vec3f(.60, .51, .37), vec3f(.13, .13, .09), ss(.52, .75, vn2(q * .11) * .6 + vn2(q * .5) * .4) * ss(.8, 5., dp)) * (.8 + .4 * vn2(q * 1.7)); let k = dp * (1. + .55 / max(-rd.y, .3));
-    let ca = pow(1. - abs(vn2(q * .9 + g.cam.w * .35) - vn2(q * 1.1 - g.cam.w * .28 + 9.)) * 1.6, 7.) * ss(.2, 1.2, dp) * ss(9., 2., dp); let li = vec3f(2.4, 2.0, 1.5) * g.sn.rgb * max(g.sa.xyz.y, 0.) * (.75 + 1.1 * ca) + vec3f(.36, .48, .62) * g.dn.rgb;
+    let ca = pow(max(1. - abs(vn2(q * .9 + g.cam.w * .35) - vn2(q * 1.1 - g.cam.w * .28 + 9.)) * 1.6, 0.), 7.) * ss(.2, 1.2, dp) * ss(9., 2., dp); let li = vec3f(2.4, 2.0, 1.5) * g.sn.rgb * max(g.sa.xyz.y, 0.) * (.75 + 1.1 * ca) + vec3f(.36, .48, .62) * g.dn.rgb;
     c = c * (1. - exp(-k * vec3f(.10, .16, .20))) + vec3f(.02, .20, .19) * g.dn.rgb * (1. - exp(-k * .28)) * exp(-k * .09) + b * li * exp(-k * vec3f(.42, .085, .06)) * ss(420., 160., t);
   }
   c = c * (1. - F * ss(.0, .25, dp)) + rf * F * ss(.0, .25, dp) + sp;
@@ -161,20 +161,10 @@ fn ocean(ro: vec3f, rd: vec3f, t0: f32, j: f32, tl: f32) -> vec3f {
 }
 struct FO { @location(0) c: vec4f, @builtin(frag_depth) z: f32 };
 @fragment fn fs(i: VO) -> FO {
-  var wp = i.wp; let wet = g.av.w; let s = g.av.z;
-  // water on the mask: a sheet that runs off at once, then beads sliding down
-  if (wet > .003) {
-    let u = i.uv / g.up.w; var o = vec2f(vn2(u * vec2f(5., 1.6) + vec2f(0., s * 5.)) - .5, vn2(u * vec2f(4., 1.9) + vec2f(9., s * 6.)) - .5) * .34 * exp(-s * 4.2) * min(wet * 1.4, 1.);
-    for (var k = 0; k < 2; k++) {
-      let sc = select(5., 9.5, k == 1); let q0 = u * sc + vec2f(f32(k) * 3.7, 0.); let col = floor(q0.x); let q = vec2f(q0.x, q0.y + s * (.25 + .9 * ha(vec3f(col, 3., f32(k)))) ); let id = vec3f(col, floor(q.y), f32(k) + 5.); let r = ha(id);
-      if (r < wet * .36) { let ce = vec2f(.3 + .4 * ha(id + 9.), .3 + .4 * ha(id + 17.)); let d = (fract(q) - ce) * vec2f(1., .8); let rd2 = .10 + .16 * ha(id + 31.) * sat(wet * 1.5); let l = length(d); if (l < rd2) { o -= d / rd2 * (.10 + .30 * (l / rd2) * (l / rd2)); } }
-    }
-    wp += g.right.xyz * o.x + g.up.xyz * o.y;
-  }
-  let rd = normalize(wp); let ro = vec3f(g.cam.x, max(g.cam.y, .06), g.cam.z); let j = ign(i.cp.xy); let ts = select(1e6, ro.y / max(-rd.y, 1e-6), rd.y < 0.);
-  shoal = l.a.w > .5; let tl = landHit(ro, rd, select(5000., (ro.y + 1.9) / max(-rd.y, 1e-6), rd.y < 0.)); var c: vec3f;
-  if (tl > 0. && ro.y + rd.y * tl > .12) { c = landShade(ro + rd * tl, tl); tOut = tl; } else if (tl > 0. && rd.y < -.0004) { c = ocean(ro, rd, ts, j, tl); } else {
-    let L = islands(ro, rd, min(ts, 1.2e4)); if (L.w > 0.) { c = L.rgb; } else if (rd.y < -.0004) { c = ocean(ro, rd, ts, j, -1.); } else { c = sky(rd, j); } }
+  let rd = normalize(i.wp); let ro = vec3f(g.cam.x, max(g.cam.y, .06), g.cam.z); let j = ign(i.cp.xy); let ts = select(1e6, ro.y / max(-rd.y, 1e-6), rd.y < 0.);
+  shoal = l.a.w > .5; var c: vec3f;
+  if (shoal && rd.y < 0.) { let q = ro.xz + rd.xz * ts; if (lin(q) && lh0(q) > 2.) { var o: FO; o.c = vec4f(.1, .1, .08, 1.); o.z = 1e-7; return o; } } // the sea there lies under the island, whose ground covers this pixel
+  let L = islands(ro, rd, min(ts, 1.2e4)); if (L.w > 0.) { c = L.rgb; } else if (rd.y < -.0004) { c = ocean(ro, rd, ts, j); } else { c = sky(rd, j); }
   if (rd.y > -.05) { c = gulls(ro, rd, c, tOut); }
   let rn = g.wx.y; if (rn > .01) { // rain: a grey veil towards the horizon, streaks close by
     c = mix(c, dome(normalize(vec3f(rd.x, .03, rd.z))), rn * .5 * exp(-abs(rd.y) * 9.)); let u = i.uv / g.up.w;

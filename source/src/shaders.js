@@ -1339,6 +1339,24 @@ fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(.06711056
   return vec4f(c + g / 200., 1.);
 }
 `;
+// Low has no multisampling: smooth the stair-steps along edges in the finished picture (after FXAA)
+const W_FXAA = W_FS + /*wgsl*/`
+@group(0) @binding(0) var t: texture_2d<f32>;
+@group(0) @binding(1) var s: sampler;
+fn lu(c: vec3f) -> f32 { return dot(c, vec3f(.299, .587, .114)); }
+fn at(uv: vec2f) -> vec3f { return textureSampleLevel(t, s, uv, 0.).rgb; }
+@fragment fn fs(@builtin(position) fc: vec4f) -> @location(0) vec4f {
+  let e = 1. / vec2f(textureDimensions(t)); let uv = fc.xy * e; let c = at(uv); let m = lu(c); let n = lu(at(uv - vec2f(0., e.y))); let b = lu(at(uv + vec2f(0., e.y))); let w = lu(at(uv - vec2f(e.x, 0.))); let a = lu(at(uv + vec2f(e.x, 0.)));
+  let hi = max(m, max(max(n, b), max(w, a))); let lo = min(m, min(min(n, b), min(w, a))); let k = hi - lo; if (k < max(.035, hi * .11)) { return vec4f(c, 1.); }
+  let nw = lu(at(uv - e)); let ne = lu(at(uv + vec2f(e.x, -e.y))); let sw = lu(at(uv + vec2f(-e.x, e.y))); let se = lu(at(uv + e));
+  let hz = abs(nw + sw - 2. * w) + 2. * abs(n + b - 2. * m) + abs(ne + se - 2. * a) >= abs(nw + ne - 2. * n) + 2. * abs(w + a - 2. * m) + abs(sw + se - 2. * b);
+  let l1 = select(w, n, hz); let l2 = select(a, b, hz); let g1 = abs(l1 - m); let g2 = abs(l2 - m); var st = select(e.x, e.y, hz); let first = g1 >= g2; if (first) { st = -st; } let av = .5 * (m + select(l2, l1, first)); let gs = max(g1, g2) * .25;
+  var q = uv; if (hz) { q.y += st * .5; } else { q.x += st * .5; } let d = select(vec2f(0., e.y), vec2f(e.x, 0.), hz); var p1 = q - d; var p2 = q + d; var e1 = lu(at(p1)) - av; var e2 = lu(at(p2)) - av; var d1 = abs(e1) >= gs; var d2 = abs(e2) >= gs;
+  for (var i = 0; i < 7; i++) { if (d1 && d2) { break; } let f = select(1.5, 3., i > 2); if (!d1) { p1 -= d * f; e1 = lu(at(p1)) - av; d1 = abs(e1) >= gs; } if (!d2) { p2 += d * f; e2 = lu(at(p2)) - av; d2 = abs(e2) >= gs; } }
+  let r1 = select(uv.y - p1.y, uv.x - p1.x, hz); let r2 = select(p2.y - uv.y, p2.x - uv.x, hz); let near1 = r1 < r2; let ok = (select(e2, e1, near1) < 0.) != (m < av); let po = select(0., .5 - min(r1, r2) / (r1 + r2), ok);
+  let sa = clamp(abs((2. * (n + b + w + a) + nw + ne + sw + se) / 12. - m) / k, 0., 1.); let sb = sa * sa * (3. - 2. * sa); let f = max(po, sb * sb * .6); var u = uv; if (hz) { u.y += f * st; } else { u.x += f * st; } return vec4f(at(u), 1.);
+}
+`;
 const W_POST = S_G + W_FS + /*wgsl*/`
 @group(0) @binding(0) var<uniform> g: G;
 @group(0) @binding(1) var sC: sampler;
@@ -1349,12 +1367,24 @@ const W_POST = S_G + W_FS + /*wgsl*/`
 @group(0) @binding(6) var tA: texture_2d<f32>;
 fn tmap(x: vec3f) -> vec3f { return sat3((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14)); }
 fn sat3(x: vec3f) -> vec3f { return clamp(x, vec3f(0.), vec3f(1.)); }
-@fragment fn fs(@builtin(position) fc: vec4f) -> @location(0) vec4f {
-  let px = vec2i(fc.xy);
-  let uv = fc.xy * g.res.zw;
+fn ha(p: vec3f) -> f32 { var q = fract(p * vec3f(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+fn vn2(p: vec2f) -> f32 { let i = floor(p); let f = fract(p); let u = f * f * (3. - 2. * f); let e = vec2f(0., 1.); return mix(mix(ha(vec3f(i, 7.)), ha(vec3f(i + e.yx, 7.)), u.x), mix(ha(vec3f(i + e.xy, 7.)), ha(vec3f(i + 1., 7.)), u.x), u.y); }
+// water on the mask after surfacing: a sheet that runs off at once, then beads sliding down. Bends the whole picture
+fn lens(uv0: vec2f) -> vec2f {
+  let wet = g.av.w; let s = g.av.z; let u = (uv0 * 2. - 1.) * vec2f(g.right.w / g.up.w, -1.); var o = vec2f(vn2(u * vec2f(5., 1.6) + vec2f(0., s * 5.)) - .5, vn2(u * vec2f(4., 1.9) + vec2f(9., s * 6.)) - .5) * .34 * exp(-s * 4.2) * min(wet * 1.4, 1.);
+  for (var k = 0; k < 2; k++) {
+    let sc = select(5., 9.5, k == 1); let q0 = u * sc + vec2f(f32(k) * 3.7, 0.); let col = floor(q0.x); let q = vec2f(q0.x, q0.y + s * (.25 + .9 * ha(vec3f(col, 3., f32(k)))) ); let id = vec3f(col, floor(q.y), f32(k) + 5.); let r = ha(id);
+    if (r < wet * .36) { let ce = vec2f(.3 + .4 * ha(id + 9.), .3 + .4 * ha(id + 17.)); let d = (fract(q) - ce) * vec2f(1., .8); let rd2 = .10 + .16 * ha(id + 31.) * clamp(wet * 1.5, 0., 1.); let l = length(d); if (l < rd2) { o -= d / rd2 * (.10 + .30 * (l / rd2) * (l / rd2)); } }
+  }
+  return o * vec2f(.5 / g.right.w, -.5 / g.up.w);
+}
+@fragment fn fs(@builtin(position) fc0: vec4f) -> @location(0) vec4f {
+  var fc = fc0.xy; if (g.cam.y > 0. && g.av.w > .003) { fc = clamp(fc + lens(fc * g.res.zw) * g.res.xy, vec2f(.5), g.res.xy - .5); }
+  let px = vec2i(fc);
+  let uv = fc * g.res.zw;
   let zf = min(g.fwd.w / max(textureLoad(tDp, px, 0), 1e-6), 6e4);
   // depth-aware upsample of the half-res shafts
-  let h = fc.xy * .5 - .5; let b = floor(h); let f = h - b; let bi = vec2i(b);
+  let h = fc * .5 - .5; let b = floor(h); let f = h - b; let bi = vec2i(b);
   let mx = vec2i(textureDimensions(tR)) - 1;
   var acc = vec3f(0.); var ws = 0.; var ao = 0.; var aw = 0.;
   for (var k = 0; k < 4; k++) {

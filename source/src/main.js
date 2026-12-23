@@ -140,7 +140,7 @@ const pPB = scenePipe(mSpr, 'vsPB', 'fsBub', [ibBub], { strip: true, blend: ALPH
 const pWorm = scenePipe(mSpr, 'vsWorm', 'fsWorm', [ibBub], { strip: true, blend: ADD }), pBeam = scenePipe(mSpr, 'vsBeam', 'fsBeam', [ibBub], { strip: true, blend: ADD }), pPool = scenePipe(mSolid, 'vsPool', 'fsPool', [ibSnow], { strip: true, blend: ALPHA });
 const mRays = mod(W_RAYS), mPost = mod(W_POST), mRB = mod(W_RBLUR);
 const full = (code, format) => { const m = mod(code); return device.createRenderPipeline({ layout: 'auto', vertex: { module: m, entryPoint: 'vs' }, fragment: { module: m, entryPoint: 'fs', targets: [{ format }] } }); };
-const pAO = full(W_AO, 'rg16float'), pAOB = full(W_AOB, 'rg16float'), pUp2 = full(W_UP, FMT);
+const pAO = full(W_AO, 'rg16float'), pAOB = full(W_AOB, 'rg16float'), pUp2 = full(W_UP, FMT), pFx = LV > 1 ? full(W_FXAA, LDR) : null;
 const UPU = new Float32Array(4), uboU = device.createBuffer({ size: 16, usage: BU.UNIFORM | BU.COPY_DST });
 const pRB = device.createRenderPipeline({ layout: 'auto', vertex: { module: mRB, entryPoint: 'vs' }, fragment: { module: mRB, entryPoint: 'fs', targets: [{ format: HDR }] } });
 const pRays = device.createRenderPipeline({ layout: 'auto', vertex: { module: mRays, entryPoint: 'vs' }, fragment: { module: mRays, entryPoint: 'fs', targets: [{ format: HDR }] } });
@@ -397,6 +397,7 @@ Wd.glints = Wd.volD = Wd.gm = T.vb = T.ib = T.wp = T.wn = 0;
 // The scene is drawn at `pix` pixels and scaled up to the window. frame() tunes it and the draw distance scale `det`
 // for 60 fps; both start where the last visit left them.
 const PIXMAX = 2560 * 1440, PIXMIN = mob ? 25e4 : 5e5, DETMIN = 0.4;
+let passFx, bgFx;
 let W = 0, H = 0, DW = 0, DH = 0, pix = +SV[1] || (LV > 1 ? 41e4 : mob ? 1280 * 720 : PIXMAX), det = +SV[2] || 1, dynN = 0, dynT = 0, dynG = 0, dynGN = 0, dynBad = 0, dynOk = 0, dynWait = 3;
 let capT, capV, capB;
 let passUp, bgUp, passAO, passAOB, bgAO, bgAOB, passScene, passRays, passBlur, bgBlur, passPost, bgRays, bgPost, bloomPass = [], bloomBG = [], targets = [];
@@ -415,7 +416,8 @@ function resize() {
   const tMS = tex(AA > 1 ? W : 1, H, HDR, TU.RENDER_ATTACHMENT, { samples: AA }), tDp = tex(W, H, DEPTH, TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING, { samples: AA });
   const tRes = tex(W, H, HDR, TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING), tRay = tex(W / 2, H / 2, HDR, TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING), tRay2 = tex(W / 2, H / 2, HDR, TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING);
   const tL = tex(W, H, LDR, TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING), tAO = tex(W / 2, H / 2, 'rg16float', TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING), tAO2 = tex(W / 2, H / 2, 'rg16float', TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING);
-  targets = [tMS, tDp, tRes, tRay, tRay2, tL, tAO, tAO2];
+  targets = [tMS, tDp, tRes, tRay, tRay2, tL, tAO, tAO2]; let vUp = tL.createView();
+  if (pFx) { const t = tex(W, H, LDR, TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING); targets.push(t); bgFx = device.createBindGroup({ layout: pFx.getBindGroupLayout(0), entries: [{ binding: 0, resource: vUp }, { binding: 1, resource: sClamp }] }); vUp = t.createView(); passFx = { colorAttachments: [colorAtt(vUp, true)] }; }
   const bl = [];
   for (let i = 0; i < NB; i++) { const t = tex(max(1, W >> (i + 1)), max(1, H >> (i + 1)), HDR, TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING); bl.push(t); targets.push(t); }
   const vDp = tDp.createView(), vRes = tRes.createView(), vRay = tRay.createView(), vRay2 = tRay2.createView(), vBl = bl.map((t) => t.createView());
@@ -427,7 +429,7 @@ function resize() {
   bgBlur = device.createBindGroup({ layout: pRB.getBindGroupLayout(0), entries: [{ binding: 0, resource: vRay }] });
   passPost = { colorAttachments: [colorAtt(tL.createView(), true)] };
   passUp = { colorAttachments: [{ view: null, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] };
-  bgUp = device.createBindGroup({ layout: pUp2.getBindGroupLayout(0), entries: [{ binding: 0, resource: tL.createView() }, { binding: 1, resource: sClamp }, { binding: 2, resource: { buffer: uboU } }] });
+  bgUp = device.createBindGroup({ layout: pUp2.getBindGroupLayout(0), entries: [{ binding: 0, resource: vUp }, { binding: 1, resource: sClamp }, { binding: 2, resource: { buffer: uboU } }] });
   UPU[0] = 1 / DW; UPU[1] = 1 / DH; UPU[2] = W / DW;
   passAO = { colorAttachments: [colorAtt(tAO.createView(), true)] }; passAOB = { colorAttachments: [colorAtt(tAO2.createView(), true)] };
   bgAO = device.createBindGroup({ layout: pAO.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ubo } }, { binding: 1, resource: vDp }] });
@@ -702,6 +704,7 @@ let render = () => {
   }
   // composite
   r = e.beginRenderPass(passPost); r.setPipeline(pPost); r.setBindGroup(0, bgPost); r.draw(3); r.end();
+  if (pFx) { r = e.beginRenderPass(passFx); r.setPipeline(pFx); r.setBindGroup(0, bgFx); r.draw(3); r.end(); }
   UPU[3] = F[TIME]; Q.writeBuffer(uboU, 0, UPU);
   passUp.colorAttachments[0].view = CAP ? capV : ctx.getCurrentTexture().createView();
   r = e.beginRenderPass(passUp); r.setPipeline(pUp2); r.setBindGroup(0, bgUp); r.draw(3); r.end();
@@ -772,8 +775,9 @@ function swim(dt, turn, mf, mr, mu, bst) {
 // out of the water in an air chamber: weight, footing, a jump; partly afloat while wading. The body is two spheres, eyes
 // and feet, 1.2 m apart
 function walk(dt, ax, ay, az, sub, mu, run) {
-  const air = 1 - sub, g = F[GRD], sp = (run ? (LAND.zone ? 7.4 : 5.6) : LAND.zone ? 3.9 : 3.3) * (1 - 0.45 * sub), k = 1 - exp(-dt * (g ? 13 : 2.2 + 3 * sub));
-  F[VX] += (ax * sp - F[VX]) * k; F[VZ] += (az * sp - F[VZ]) * k; F[VY] -= 9.8 * air * dt; F[VY] *= 1 / (1 + 2.2 * sub * dt); F[VY] += mu * sub * sub * 16 * dt;
+  if (LAND.zone && F[CY] < landAt(F[CX], F[CZ]) + 0.5) { F[CY] = landUp(F[CX], F[CY], F[CZ]); F[VY] = 0; } // never inside the island
+  const air = 1 - sub, g = F[GRD], sp = (run ? (LAND.zone ? 7.4 : 5.6) : LAND.zone ? 3.9 : 3.3) * (1 - 0.45 * sub) * (LAND.zone ? landSlope(ax, az, dt) : 1), k = 1 - exp(-dt * (g ? 13 : 2.2 + 3 * sub));
+  if (LS.on) { landSlide(ax, az, dt); mu = 0; } else { F[VX] += (ax * sp - F[VX]) * k; F[VZ] += (az * sp - F[VZ]) * k; } F[VY] -= 9.8 * air * dt; F[VY] *= 1 / (1 + 2.2 * sub * dt); F[VY] += mu * sub * sub * 16 * dt;
   if (mu > 0 && g && !jumpHeld) { F[VY] = 4.1; F[GRD] = 0; sfx |= 32; } jumpHeld = mu > 0;
   F[MX] = F[VX] * dt; F[MY] = F[VY] * dt; F[MZ] = F[VZ] * dt; hitV = 0; collide(); if (PZ.act >= 0) puzzleBlock();
   F[CY] -= 1.2; let up = 0; for (let k = 0; k < 3; k++) { sd(0); const s = CS[0] + CR; if (s <= 0) break; for (let j = 1; j < 7; j++) sd(j); let gx = CS[1] - CS[2], gy = CS[3] - CS[4], gz = CS[5] - CS[6]; const l = sqrt(gx * gx + gy * gy + gz * gz); if (l < 0.075) break; gx /= l; gy /= l; gz /= l;
@@ -935,7 +939,7 @@ const frontPose = (dt) => {
   F[VX] = F[VY] = F[VZ] = F[SPD] = F[FEX] = F[FEY] = 0; F[ROL] = 0.008 * sin(front * 0.3); F[FOV] = 0.6 * fovK; F[LGX] = F[CX]; F[LGY] = F[CY]; F[LGZ] = F[CZ];
 };
 const jump = () => { F[S2X] = 1e9; F[VX] = F[VY] = F[VZ] = 0; F[LGX] = F[CX]; F[LGY] = F[CY]; F[LGZ] = F[CZ]; cmpYaw = 1e9; };
-const toFront = () => { HOME[0] = F[CX]; HOME[1] = LAND.zone ? F[CY] : min(F[CY], -1); HOME[2] = F[CZ]; HOME[3] = F[YAW]; HOME[4] = F[PIT]; F[AIR] = 0; front = 1e-3; frontPose(0); jump(); };
+const toFront = () => { HOME[0] = F[CX]; HOME[1] = dryAt(F[CX], F[CZ]) ? landUp(F[CX], F[CY], F[CZ]) : min(F[CY], -1); HOME[2] = F[CZ]; HOME[3] = F[YAW]; HOME[4] = F[PIT]; F[AIR] = 0; front = 1e-3; frontPose(0); jump(); };
 const ui = (m) => {
   if (dead) return;
   menu = m; body.className = m ? (front ? 'm f' : 'm') : document.pointerLockElement ? 'g p' : 'g';
@@ -999,7 +1003,7 @@ if (CAP) {
   window.__levels = async (on) => { sound(); for (const k in VOLS) setLevel(k, k === 'all' || on.includes(k) ? 1 : 0); menu = false; F[SPD] = 1; const an = new AnalyserNode(AC, { fftSize: 2048 }); OUT.connect(an); await new Promise((r) => setTimeout(r, 900)); let e = 0, n = 0; const d = new Float32Array(2048); for (let i = 0; i < 30; i++) { if (i === 3) for (const k in VOLS) if (k !== 'all') preview(k); F[BST] = 1; await new Promise((r) => setTimeout(r, 60)); an.getFloatTimeDomainData(d); for (const v of d) { e += v * v; n++; } } OUT.disconnect(an); return sqrt(e / n); };
   window.__audio = async () => { sound(); for (let i = 0; i < 40; i++) { step(50); sfx |= i === 20 ? 30 : 0; await new Promise((r) => setTimeout(r, 50)); } return AC.state; };
   window.__bench = async (n) => { menu = false; window.__nodraw = 1; dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB' })); for (let i = 0; i < n; i++) { F[LAST] += 200; step(200); } return info.textContent; };
-  window.__sky = (h, s = 0, fl = 0) => { SKY.h = h; SKY.s = s; skySet(h, s, fl); }; window.__S = SKY; window.__D = DP; window.__come = deepCome; window.__fin = FIN; window.__take = (i) => takeRelic(i); window.__bell = BELL; window.__use = puzzleUse; window.__clue = clue; window.__land = LAND; window.__lt = LT; window.__at = (x, z) => landAt(x, z); window.__pos = () => [F[CX], F[CY], F[CZ]]; window.__rel = (i) => !!RELGOT[i]; window.__use2 = () => { const u = landUse(); return u && u.label; }; window.__air1 = () => [F[AIR], F[GRD], F[SUB], AR.dive]; window.__wc = WCO; window.__wp = (t) => { whalePos(t); return WP3.slice(); }; window.__log = LOG; window.__PG = PGD; window.__sfx = () => sfx;
+  window.__sky = (h, s = 0, fl = 0) => { SKY.h = h; SKY.s = s; skySet(h, s, fl); }; window.__S = SKY; window.__D = DP; window.__come = deepCome; window.__fin = FIN; window.__take = (i) => takeRelic(i); window.__bell = BELL; window.__use = puzzleUse; window.__clue = clue; window.__land = LAND; window.__lt = LT; window.__at = (x, z) => landAt(x, z); window.__home1 = () => { toFront(); return [HOME[0], HOME[1], HOME[2]]; }; window.__ls = LS; window.__pos = () => [F[CX], F[CY], F[CZ]]; window.__rel = (i) => !!RELGOT[i]; window.__use2 = () => { const u = landUse(); return u && u.label; }; window.__air1 = () => [F[AIR], F[GRD], F[SUB], AR.dive]; window.__wc = WCO; window.__wp = (t) => { whalePos(t); return WP3.slice(); }; window.__log = LOG; window.__PG = PGD; window.__sfx = () => sfx;
   window.__poses = () => POSES.map((p) => p.slice());
   window.__h = (x, z) => hAt(x, z);
   window.__ship = () => [SHIP.c, SHIP.q, GAL.nv, GAL.ib.length / 3, GAL.nExt / 3];

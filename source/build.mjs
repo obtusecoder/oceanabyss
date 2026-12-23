@@ -14,7 +14,9 @@ const dev = process.argv.includes('--dev'), readable = dev || process.argv.inclu
 const out = dev ? 'dev.html' : 'index.html';
 
 let js = FILES.map((f) => readFileSync(path.join(here, 'src', f), 'utf8')).join('\n');
-const tpl = readFileSync(path.join(here, 'template.html'), 'utf8');
+// the version on the start screen: raise it in package.json with every update that is pushed
+const version = JSON.parse(readFileSync(path.join(here, 'package.json'), 'utf8')).version.replace(/\.0$/, '');
+const tpl = readFileSync(path.join(here, 'template.html'), 'utf8').replace('__VERSION__', version);
 // everything runs inside one async function; startup errors are shown on screen
 const wrap = (body) => `(async()=>{${body}\n})().catch(e=>{console.error(e);document.body.className='l e';document.getElementById('s').textContent=(e.cause?'':'Failed to start: ')+e.message});`;
 
