@@ -13,7 +13,7 @@ const MV = { x: MW0, z: MW0, w: MWW };
 // trail of where you have been: one point every 15 m, oldest overwritten
 const TRN = 4096, TRAIL = new Float32Array(TRN * 2); let trN = 0, trK = 0;
 // depth colour ramp: shallow sand-turquoise, mid teal, deep navy, abyss near-black blue
-const RAMP = [[-6, 168, 214, 205], [-25, 92, 178, 190], [-50, 40, 128, 162], [-80, 22, 84, 128], [-120, 12, 46, 86], [-160, 6, 20, 46]];
+const RAMP = [[66, 176, 162, 138], [38, 128, 132, 96], [14, 104, 138, 78], [4, 142, 164, 98], [2, 236, 220, 172], [-0.5, 214, 226, 204], [-6, 168, 214, 205], [-25, 92, 178, 190], [-50, 40, 128, 162], [-80, 22, 84, 128], [-120, 12, 46, 86], [-160, 6, 20, 46]];
 function rampAt(h, o) {
   let i = 0; while (i < RAMP.length - 2 && h < RAMP[i + 1][0]) i++;
   const a = RAMP[i], b = RAMP[i + 1], t = clamp((h - a[0]) / (b[0] - a[0]), 0, 1);
@@ -41,7 +41,7 @@ function relief(x0, z0, w, n, px) {
   return b;
 }
 const ICON = { wreck: '#e8b04a', ruin: '#d8c9a0', nature: '#5fd0a8', deep: '#7aa8ff', cave: '#c9a6ff' };
-const kindOf = (name) => /Galleon|wreck|Submarine|Anchor/.test(name) ? 'wreck' : /ruins|fluke|arch|Window pillar|Tunnel/i.test(name) ? 'ruin' : /Deep|vents/i.test(name) ? 'deep' : /chamber$|cave|pillars$|chasm|forest|Buried|terraces/.test(name) ? 'cave' : /Sinkhole|hole|mouth|Chimney|Well|Rift|Gullet|Drop|Shaft/.test(name) ? 'cave' : 'nature';
+const kindOf = (name) => /Galleon|wreck|Submarine|Anchor/.test(name) ? 'wreck' : /Lantern|ruins|fluke|arch|Window pillar|Tunnel/i.test(name) ? 'ruin' : /Deep|vents/i.test(name) ? 'deep' : /chamber$|cave|pillars$|chasm|forest|Buried|terraces/.test(name) ? 'cave' : /Sinkhole|hole|mouth|Chimney|Well|Rift|Gullet|Drop|Shaft/.test(name) ? 'cave' : 'nature';
 function icon(c, kind, x, y, s) {
   c.save(); c.translate(x, y);
   c.shadowColor = '#000a'; c.shadowBlur = 6 * s;
@@ -129,7 +129,7 @@ function mapDraw() {
   }
   mapLabel();
   // side list in the order set when the map was opened (nearest first): distance and which way to turn
-  let h = `<div class=mh><b>${max(0, -F[CY]).toFixed(0)} m deep</b><span>${foundN}/${PLACES.length} places · ${nRel}/${NREL} relics</span></div>`;
+  let h = `<div class=mh><b>${LAND.zone && F[CY] > 1.9 ? `${(F[CY] - 1.7).toFixed(0)} m up` : `${max(0, -F[CY]).toFixed(0)} m deep`}</b><span>${foundN}/${PLACES.length} places · ${nRel}/${NREL} relics</span></div>`;
   if (trackI === WP) { const dx = WPT[1] - cx, dz = WPT[2] - cz, d = hypot(dx, dz); h += `<div class="mr on" data-i=${WP}><i style="transform:rotate(${atan2(dx, -dz) - yaw - PI / 2}rad)">➤</i><span>Waypoint</span><em>${d >= 1000 ? (d / 1000).toFixed(1) + ' km' : d.toFixed(0) + ' m'}</em></div>`; }
   for (const i of mapOrd) {
     const p = PLACES[i], dx = p[1] - cx, dz = p[2] - cz, d = hypot(dx, dz); let rt = 0, rg = 0; for (let k = 0; k < NREL; k++) if (RELICS[k].place === p[0]) { rt++; rg += RELGOT[k]; }
@@ -155,7 +155,7 @@ function mapMove(e, locked) {
 // what is under the pointer: the place, or position and depth
 const placeAt = (bd = 0.02) => { let b = -1; PLACES.forEach((p, i) => { const d = hypot((p[1] - MV.x) / MV.w - MC.x, (p[2] - MV.z) / MV.w - MC.y); if (d < bd) { bd = d; b = i; } }); return b; };
 function mapLabel() {
-  let t = ''; if (MC.in) { const i = placeAt(), x = clamp(MV.x + MC.x * MV.w, -2500, 2500), z = clamp(MV.z + MC.y * MV.w, -2500, 2500); t = i >= 0 ? PLACES[i][0] : `${round(-hAt(x, z))} m deep · ${round(hypot(x - F[CX], z - F[CZ]))} m away`; } if (labEl.textContent !== t) labEl.textContent = t;
+  let t = ''; if (MC.in) { const i = placeAt(), x = clamp(MV.x + MC.x * MV.w, -2500, 2500), z = clamp(MV.z + MC.y * MV.w, -2500, 2500); t = i >= 0 ? PLACES[i][0] : `${hAt(x, z) > 0 ? `${round(hAt(x, z))} m high` : `${round(-hAt(x, z))} m deep`} · ${round(hypot(x - F[CX], z - F[CZ]))} m away`; } if (labEl.textContent !== t) labEl.textContent = t;
 }
 const track = (i) => { trackI = i; cmpYaw = 1e9; sfx |= 16; mapDraw(); gameSave(); };
 // set the waypoint under the pointer, or take it away by a click on its pin

@@ -8,12 +8,13 @@ This version is built on **[Abyssal Garden](https://github.com/Noniv/abyssal-gar
 - **An enterable galleon.** You can swim through the hatches, along the gun deck and hold, into the great cabin and out of the gun ports.
 - **Caves under the whole map:** 40 km of winding passages, tall, low or round, with dead ends and ten sinkholes leading in. They open into seven great caverns: crystals, giant pillars, a chasm with rock bridges, a cathedral lit through its fallen roof, a forest of stone, a buried temple and terraces. Four chambers hold air: climb out, walk around and solve a puzzle to free a relic.
 - **The surface:** race up with the scooter and leap clear of the water like a dolphin, or hold `Space` at the surface to lift your head out. Above it: rolling swell with the low sun on it, clouds, gulls and islands on the horizon.
+- **A mountain you can climb:** Lantern Mountain stands out of the water over the plain, 1.5 km east of the galleon. Leap or wade out on its west beach and walk: palms, a ruined hut, a path up to an old lamp tower, and a plank on the east cliff to dive back in, 18 m down.
 - **A line reel:** clip on at the stake beside a sinkhole and an orange line pays out behind you. Follow it back to get out.
 - **Animals that notice you:** sharks circle and back off when you swim at them, dolphins race the scooter and play around a still diver, whales slow down to look, turtles and rays flee if rushed and come close if you stay calm, and rays gather over your torch. All of them are solid, and small fish part around you and around hunters.
 - **Sound levels** for the ocean, wildlife, diver, effects and music in the menu.
 - **Monuments** out in the open: temple ruins with a fallen colossal head, a fighter-plane wreck, a submarine, a whale fall, an anchor and cannon field, and hydrothermal vents in the deep basin.
 - **Wildlife:** sharks, dolphin pods, humpback whales, seals, sea turtles, eagle rays, mantas, squid, jellyfish and fish schools; octopuses, moray eels and crabs around rocky dens; blind fish in the caves. Octopuses and squid leave a cloud of ink when crowded. Fish scatter as you come near and kelp bends around you.
-- **A story to put together:** 39 places to discover and 28 relics to recover. Each relic is a page of one log, kept in the logbook with a clue to the next. When the last page is in, go back to the galleon and ring her bell. Your dive is saved in the browser.
+- **A story to put together:** 41 places to discover and 30 relics to recover. Each relic is a page of one log, kept in the logbook with a clue to the next. When the last page is in, go back to the galleon and ring her bell. Your dive is saved in the browser.
 - **Day, night and storms:** a day lasts about 18 minutes. The light changes above and below the water, plankton flashes around you in the dark, and now and then a storm crosses with rain, swell and lightning. Time of day and storms can be set under View in the menu.
 - **Rare meetings in the deep:** five animals come up out of the dark over the deepest ground. The logbook keeps the ones you have met.
 - **Swimming with weight:** thrust against water drag, glide, drift and swell, a scooter that spools up, and solid collision with rock, wrecks and the galleon's decks.
@@ -32,9 +33,10 @@ Download `index.html`, open it in Chrome or Edge (WebGPU), wait for the world to
 | Look | Mouse |
 | Swim | `W` `A` `S` `D` |
 | Up / down | `E` / `Q` |
+| On land: walk, run, jump | `W` `A` `S` `D`, hold `Shift`, `Space` |
 | Scooter (faster) | Hold `Shift` |
 | Viewpoints (garden) | `1` to `6` |
-| Clip on or unclip your line, use things in the air chambers | `R` |
+| Clip on or unclip your line, use things in the air chambers and on land | `R` |
 | Close the map or the menu | `Esc` |
 | Torch on / off | `F` |
 | Logbook | `L` |
@@ -74,7 +76,7 @@ Connect an Xbox, PlayStation or Switch Pro controller and press any button. It w
 | Swim / look | Left stick / right stick |
 | Up / down | `A` or `RB` / `B` or `LB` |
 | Scooter (faster) | Hold `RT` |
-| Clip on or unclip your line, use things in the air chambers | `X` |
+| Clip on or unclip your line, use things in the air chambers and on land | `X` |
 | Torch on / off | D-pad up |
 | Logbook | D-pad down |
 | Map | `Y` or View. Left stick moves the pointer, right stick the chart, `LT` / `RT` zoom, `X` waypoint, `A` track a place, D-pad picks from the list, `B` closes |

@@ -27,6 +27,7 @@ function faunaInit(life, mantas) {
   rseed(58); const spot = (lo, hi, r0, r1) => { let x, z, h; for (let q = 0; q < 200; q++) { const a = rnd() * TAU, r = rr(r0, r1); x = cos(a) * r; z = sin(a) * r; h = hAt(x, z); if (h > lo && h < hi) break; } return [x, h, z]; }, D = [];
   for (let g = 0; g < 8; g++) { const [x, h, z] = spot(-45, -10, 250, g < 3 ? 500 : 2200), R = rr(16, 34), w = rr(1.8, 2.6) * (rnd() < 0.5 ? -1 : 1) / R, s = rnd(); for (let i = 0; i < 4; i++) { D[0] = x + rr(-4, 4); D[1] = max(h * rr(0.25, 0.7), -16); D[2] = z + rr(-4, 4); D[3] = R + rr(-4, 4); D[5] = w; D[6] = rr(1.5, 2); add(5, D, 0, rnd(), s * TAU + i * 0.35, 0.8, 2.5, 3); } }
   for (let g = 0; g < 10; g++) { const [x, h, z] = spot(-80, -9, 250, g < 3 ? 520 : 2200), R = rr(9, 18), w = 0.55 * (rnd() < 0.5 ? -1 : 1) / R, s = rnd(), y = h + rr(3, 7); for (let i = 0; i < 9; i++) { D[0] = x + rr(-1.5, 1.5); D[1] = y + rr(-0.8, 0.8); D[2] = z + rr(-1.5, 1.5); D[3] = R + rr(-1.2, 1.2); D[5] = w; D[6] = rr(0.35, 0.6); add(6, D, 0, rnd(), s * TAU + i * 0.07, 0.8, 0.5, 2); } }
+  for (const a of ANIM) { const x = a.hx - LX, z = a.hz - LZ, d = hypot(x, z) || 1, n = 215 + a.R; if (d < n) { a.hx = LX + x / d * n; a.hz = LZ + z / d * n; a.hy = max(a.hy, hAt(a.hx, a.hz) + 5); } } // no loops through the mountain
   AND = new Float32Array(ANIM.length * 12); let o = 0; for (const a of ANIM) a.o = 12 * o++; ibAn = buf(AND, BU.VERTEX);
 }
 const wrapA = (a) => a - TAU * round(a / TAU);
@@ -103,6 +104,7 @@ function fauna(dt) {
     a.rol += (clamp(a.yr * K.bank, -0.9, 0.9) + rollTo - a.rol) * (1 - exp(-dt * (a.b === 2 ? 0.5 : 2.5)));
     const c2 = cos(a.pit), wx = sin(a.yaw) * c2, wy = sin(a.pit), wz = -cos(a.yaw) * c2, kd = exp(-dt * 1.6); a.ox = a.x; a.oy = a.y; a.oz = a.z;
     a.x += (wx * a.sp + a.kx) * dt; a.y += (wy * a.sp + a.ky) * dt; a.z += (wz * a.sp + a.kz) * dt; a.kx *= kd; a.ky *= kd; a.kz *= kd;
+    if (inLand(a.x, a.z) && landAt(a.x, a.z) > -5 - a.len * 0.3) { const x = a.x - LX, z = a.z - LZ, d = hypot(x, z) || 1; a.x += x / d * dt * (a.sp + 3); a.z += z / d * dt * (a.sp + 3); } // off the beach
     if (a.y > hi) a.y = hi; const fl = hAt(a.x, a.z) + a.len * (K.cap ? K.cap[2] : 0.12) + 0.15; if (a.y < fl) a.y = min(a.y + dt * 6, fl);
     a.tb += dt * (K.t0 + K.t1 * a.sp / a.len); if (a.tb > TAU * 200) a.tb -= TAU * 200;
     if (a.b < 2 && d < preyD) { preyD = d; prey = i; }

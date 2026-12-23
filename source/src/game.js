@@ -5,7 +5,7 @@
 const $g = (id) => document.getElementById(id);
 const hudEl = $g('hd'), cmpCv = $g('cp'), cmpX = cmpCv.getContext('2d'), toastEl = $g('ts'), hintEl = $g('ht'), dEl = $g('dp'), pEl = $g('pg');
 let benching = false; // the scripted flight is running: no pickups, discoveries or saves
-let wasDry = false;
+let wasDry = false, hudUp = false;
 let sfx = 0;          // sound cues for audio.js: 1 breathe out, 2 discovery, 4 relic, 8 knock, 16 torch click
 let foundN = 0, nRel = 0, trackI = -1, camFx = 1, lookK = 1, fovK = 1, saveT = 0, hudT = 0, toastT = 0, bubT = 0, bubN = 0, siltT = 0, lastTrk = '';
 const FOUND = new Uint8Array(64);
@@ -14,7 +14,7 @@ let AC, OUT, chimeNow, setVol, preview, muted = false;
 // volumes from the menu, 0 to 1.5: everything, then each group
 const VOLS = { all: 1, sea: 1, music: 1, life: 1, diver: 1, fx: 1 };
 // ---- relics: [place it belongs to, position]. In a set piece's own frame (body index), or on open ground
-const RELICS = [], NREL = 28; // 24 in the open, then one in each air chamber
+const RELICS = [], NREL = 30; // 24 in the open, one in each air chamber, two on the mountain
 const RELD = new Float32Array(NREL * 12), RELM = new Float32Array(NREL * 8), RELP = new Float32Array(NREL * 3), RELGOT = new Uint8Array(NREL);
 function placeRelics() {
   const inB = (i, x, y, z) => { const b = BODIES[i], p = bodyW(b, x, y, z); RELICS.push({ p, place: i ? MONS[i - 1][0] : 'Galleon' }); };
@@ -28,13 +28,14 @@ function placeRelics() {
   on('Whale fluke', -10, 3); on('Kelp basin', 12, -80); on('Great arch', 4, -30); on('Sponge canyon', -60, 12); on('Coral grotto', 2, 78);
   on('Reef plateau', -1440, 1286); on('Reef plateau', -1380, 1330); on('Deep basin', 1476, -1390);
   CAVE.ch.forEach((c, i) => RELICS.push({ p: chW(i, 16, 0, 1.0), place: c.name }));
+  RELICS.push({ p: hutW(HTAB[0], 0.78, HTAB[2]), place: 'Lantern Mountain' }, { p: [LAND.tw[0] - 1.5, LAND.tw[1] + TWH + 0.56, LAND.tw[2] + 1.3], place: 'Lantern Mountain' });
   RELICS.forEach((r, i) => {
     // monuments stand on ground that isn't perfectly level: nothing floats or sinks (7 lies on the temple's floor)
     if (i < 24 && r.place !== 'Galleon' && i !== 7) r.p[1] = hAt(r.p[0], r.p[2]) - 0.02;
     r.k = i; const slot = (i & 1) * NREL / 2 + (i >> 1), o = slot * 12, a = i * 2.4, q = qMul(qAxis(0, 1, 0, a), qAxis(1, 0, 0, i % 3 ? 0.18 : 1.35));
     r.slot = slot; const up = i % 3 ? 0 : 0.14;
     RELD.set([r.p[0], r.p[1] + up, r.p[2], 1, q[0], q[1], q[2], q[3], 10, 0.1 * i, 1, 0], o);
-    RELP.set([r.p[0], r.p[1] + 0.3, r.p[2]], i * 3); RELM.set([r.p[0], r.p[1] + 0.35, r.p[2], i < 24 ? 1 : 0, i * 0.37, 0, 0, 0], i * 8);
+    RELP.set([r.p[0], r.p[1] + 0.3, r.p[2]], i * 3); RELM.set([r.p[0], r.p[1] + 0.35, r.p[2], i < 24 || i > 27 ? 1 : 0, i * 0.37, 0, 0, 0], i * 8);
   });
 }
 // the cage around a chamber's relic is down: it shows its glint and can be taken
@@ -51,22 +52,22 @@ function gameSave() {
   if (front) return; // the front page looks at the ship, not from where the diver is
   reelSave();
   const f = [], r = []; PLACES.forEach((p, i) => { if (FOUND[i]) f.push(p[0]); }); for (let i = 0; i < NREL; i++) if (RELGOT[i]) r.push(i);
-  keep('abyssDive', JSON.stringify({ v: 1, p: [F[CX], F[CY], F[CZ], F[YAW], F[PIT]].map((x) => +x.toFixed(2)), f, r, z: PZ.open.map((o) => +(o >= 1)), t: trackI < 0 ? '' : dest()[0], w: trackI === WP ? [round(WPT[1]), round(WPT[2])] : 0, h: +SKY.h.toFixed(2), s: [...DP.seen], e: FIN.done, k: SKY.told }));
+  keep('abyssDive', JSON.stringify({ v: 1, p: [F[CX], F[CY], F[CZ], F[YAW], F[PIT]].map((x) => +x.toFixed(2)), f, r, z: PZ.open.map((o) => +(o >= 1)), t: trackI < 0 ? '' : dest()[0], w: trackI === WP ? [round(WPT[1]), round(WPT[2])] : 0, h: +SKY.h.toFixed(2), s: [...DP.seen], e: FIN.done, k: SKY.told, l: LT.on }));
 }
 function gameLoad() {
   let s; try { s = JSON.parse(localStorage.abyssDive || 'null'); } catch {}
   try { const o = JSON.parse(localStorage.abyssOpt || '{}'); setOpt('look', o.look ?? 1); setOpt('fov', o.fov ?? 1); setOpt('fx', o.fx ?? 1); setOpt('stick', o.stick ?? 1); setOpt('rum', o.rum ?? 0.6); setInv(o.inv); setSwap(o.swap); setSky(o.sky); setStorm(o.storm); for (const k in VOLS) setLevel(k, o.vol?.[k] ?? 1); } catch {}
   if (s && s.v === 1 && Array.isArray(s.p) && s.p.length === 5 && s.p.every(Number.isFinite)) {
-    F[CX] = clamp(s.p[0], -2500, 2500); F[CY] = clamp(s.p[1], -262, -1); F[CZ] = clamp(s.p[2], -2500, 2500); F[YAW] = s.p[3]; F[PIT] = clamp(s.p[4], -1.5, 1.5);
+    F[CX] = clamp(s.p[0], -2500, 2500); F[CY] = clamp(s.p[1], -262, inLand(s.p[0], s.p[2]) && landAt(s.p[0], s.p[2]) > -2 ? 90 : -1); F[CZ] = clamp(s.p[2], -2500, 2500); F[YAW] = s.p[3]; F[PIT] = clamp(s.p[4], -1.5, 1.5);
     PLACES.forEach((p, i) => { if ((s.f || []).includes(p[0])) { FOUND[i] = 1; foundN++; } if (p[0] === s.t) trackI = i; });
     if (Array.isArray(s.w) && s.w.length === 2 && s.w.every(Number.isFinite)) { trackI = WP; WPT[1] = clamp(s.w[0], -2500, 2500); WPT[2] = clamp(s.w[1], -2500, 2500); }
     for (const i of s.r || []) if (i >= 0 && i < NREL) takeRelic(i, true);
     (s.z || []).forEach((o, c) => { if (o && c < 4) { puzzleRestore(c); relicFree(24 + c); } });
   }
-  if (s && s.v === 1) { if (Number.isFinite(s.h)) SKY.h = clamp(s.h, 0, 23.99); if (Array.isArray(s.s)) for (let i = 0; i < 5; i++) if (s.s[i]) { DP.seen[i] = 1; seenN++; } FIN.done = s.e ? 1 : 0; SKY.told = s.k ? 1 : 0; } else if (!CAP) SKY.h = 9.5;
+  if (s && s.v === 1) { if (Number.isFinite(s.h)) SKY.h = clamp(s.h, 0, 23.99); if (Array.isArray(s.s)) for (let i = 0; i < 5; i++) if (s.s[i]) { DP.seen[i] = 1; seenN++; } FIN.done = s.e ? 1 : 0; SKY.told = s.k ? 1 : 0; LT.on = LT.k = s.l ? 1 : 0; } else if (!CAP) SKY.h = 9.5;
   if (CAP) SKY.next = 1e9;
   // a dive saved before the caves were dug anew may be inside the rock: up to the open water above it
-  if (solidAt(F[CX], F[CY], F[CZ]) > 0.1) F[CY] = min(hAt(F[CX], F[CZ]) + 4, -2);
+  if (solidAt(F[CX], F[CY], F[CZ]) > 0.1) F[CY] = hAt(F[CX], F[CZ]) > -2 ? hAt(F[CX], F[CZ]) + 1.8 : min(hAt(F[CX], F[CZ]) + 4, -2);
   reelLoad(); F[LGX] = F[CX]; F[LGY] = F[CY]; F[LGZ] = F[CZ]; progress(); saveOff = false;
 }
 $g('nw').onclick = () => { try { localStorage.removeItem('abyssDive'); localStorage.removeItem('abyssLine'); } catch {} saveOff = true; location.reload(); };
@@ -135,16 +136,16 @@ function gameTick(dt) {
   if ((siltT -= dt) <= 0 && F[SUB] >= 1 && gr > 0 && gr < 2 && F[SPD] > 0.1) { siltT = 0.07; silt(F[CX] - F[VX] * 0.08, F[CY] - gr, F[CZ] - F[VZ] * 0.08, 1, 0.6 + F[SPD] * 2, 0.7); }
   if (hitV > 3.5) { sfx |= 8; silt(F[CX] + F[FX] * 0.3, F[CY] - 0.3, F[CZ] + F[FZ] * 0.3, 5, min(hitV * 0.25, 3), 0.6); }
   // relics are picked up by reaching them, places are discovered by coming near
-  for (let i = 0; i < NREL; i++) if (!RELGOT[i] && (i < 24 || PZ.open[i - 24] >= 1)) { const x = RELP[i * 3] - F[CX], y = RELP[i * 3 + 1] - F[CY], z = RELP[i * 3 + 2] - F[CZ]; if (x * x + y * y + z * z < (i < 24 ? 3.2 : 4.4)) takeRelic(i); }
+  for (let i = 0; i < NREL; i++) if (!RELGOT[i] && (i < 24 || i > 27 || PZ.open[i - 24] >= 1)) { const x = RELP[i * 3] - F[CX], y = RELP[i * 3 + 1] - F[CY], z = RELP[i * 3 + 2] - F[CZ]; if (x * x + y * y + z * z < (i < 24 ? 3.2 : i > 27 ? 3.6 : 4.4)) takeRelic(i); }
   for (let i = 0; i < PLACES.length; i++) if (!FOUND[i]) {
     const x = PLACES[i][1] - F[CX], z = PLACES[i][2] - F[CZ], r = PLACES[i][3] || 28, Y = PLACES[i][4];
     if (x * x + z * z < r * r && (Y === undefined ? F[CVK] < 0.9 : abs(F[CY] - Y) < 20)) { FOUND[i] = 1; foundN++; sfx |= 2; toast(PLACES[i][0], foundN === PLACES.length ? 'Every place in the ocean charted' : `Discovered · ${foundN} of ${PLACES.length}`); progress(); if (trackI === i) trackI = -1; gameSave(); }
   }
   if (trackI === WP && hypot(WPT[1] - F[CX], WPT[2] - F[CZ]) < 10) { trackI = -1; cmpYaw = 1e9; sfx |= 16; toast('Waypoint reached', ''); }
-  reelTick(dt); storyTick(dt);
+  reelTick(dt); storyTick(dt); landTick(dt);
   if (toastT > 0 && (toastT -= dt) <= 0) toastEl.className = '';
   compass();
-  if ((hudT += dt) > 0.2) { hudT = 0; const s = `${max(0, -F[CY]).toFixed(0)}`; if (dEl.textContent !== s) dEl.textContent = s; }
+  if ((hudT += dt) > 0.2) { hudT = 0; const up = LAND.zone && F[CY] > 1.9, s = `${max(0, up ? F[CY] - 1.7 : -F[CY]).toFixed(0)}`; if (dEl.textContent !== s) dEl.textContent = s; if (up !== hudUp) { hudUp = up; dEl.nextElementSibling.textContent = up ? 'm up' : 'm deep'; } }
   if ((saveT += dt) > 10) { saveT = 0; if (!CAP) gameSave(); }
 }
 // first dive: the controls, one line at a time

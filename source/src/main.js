@@ -103,7 +103,7 @@ const shadowPipe = (m, vsE, buffers, o = {}) => device.createRenderPipeline({ la
 
 const LDR = 'rgb10a2unorm'; // graded image before the final upscale
 await say('Compiling shaders…', 0.05, 300);
-planCaves();
+planCaves(); landInit();
 const mSolid = mod(W_SOLID.replace('/*ENT*/', `const NENT = ${CAVE.ents.length}; const ENT = array<vec3f, ${CAVE.ents.length}>(${CAVE.ents.map((e) => `vec3f(${e.x.toFixed(2)}, ${e.z.toFixed(2)}, ${(e.r + 5).toFixed(2)})`).join(', ')});\n`)), mLeaf = mod(W_LEAF), mAnim = mod(W_ANIM), mSurf = mod(W_SURF), mSpr = mod(W_SPR);
 const pTerrain = scenePipe(mSolid, 'vs', 'fs', [vbSolid, ibSolid], { cull: 'back' });
 const vbGrid = { arrayStride: 4, attributes: [A(0, 0, 'uint16x2')] }, ibPatch = { arrayStride: 32, stepMode: 'instance', attributes: [A(1, 0, 'float32x4'), A(2, 16, 'float32x4')] };
@@ -119,7 +119,7 @@ const pLeafS = scenePipe(mLeaf, 'vs', 'fs', [ibLeaf], { strip: true, constants: 
 const pLeafF = scenePipe(mLeaf, 'vs', 'fs', [ibLeaf], { strip: true, constants: { ROWS: 3 } });
 const pFish = scenePipe(mAnim, 'vsFish', 'fsFish', [vbSolid, ibAnim]);
 const pManta = scenePipe(mAnim, 'vsManta', 'fsManta', [vbSolid, ibSwim]), pSwim = scenePipe(mAnim, 'vsSwim', 'fsSwim', [vbSolid, ibSwim]);
-const pAir = scenePipe(mod(W_AIR), 'vs', 'fs', [], { strip: true });
+landGpu();
 const pSurf = scenePipe(mSurf, 'vs', 'fs', [], { strip: true }), pBack = scenePipe(mSurf, 'vsB', 'fsB', [], { strip: true });
 const pBub = scenePipe(mSpr, 'vsBub', 'fsBub', [ibBub], { strip: true, blend: { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } });
 const ADD = { color: { srcFactor: 'one', dstFactor: 'one' }, alpha: { srcFactor: 'one', dstFactor: 'one' } };
@@ -306,7 +306,7 @@ await say('Growing kelp…', 0.73, 2500);
 const Wd = makeWorld(D, T, flyPts, POSES);
 for (const p of POSES) p[1] += Wd.gy(p[0], p[2]);
 PLACES.unshift(['Galleon', SHIP.c[0], SHIP.c[2]]);
-PLACES.push(['Deep basin', 1500, -1350, 160], ['Reef plateau', -1450, 1300, 120]);
+PLACES.push(['Deep basin', 1500, -1350, 160], ['Reef plateau', -1450, 1300, 120]); PLACES.push(['Lantern Mountain', LAND.tw[0], LAND.tw[2], 145], ['Diving plank', LAND.edge[0], LAND.edge[2], 7]);
 // the map reads the garden's own seabed in the middle
 for (let j = 0; j < WN; j++) { const z = W0 + (j + 0.5) * WC; if (abs(z) < 186) for (let i = 0; i < WN; i++) { const x = W0 + (i + 0.5) * WC; if (abs(x) < 186) HM[(i + j * WN) * 2] = Wd.gy(x, z); } }
 D = Wd.gy = T.smp = null; // with gy goes the generator's working memory (about 200 MB)
@@ -537,6 +537,7 @@ function caveTick(dt) {
   if (c < 2.9 && below > 1) k = clamp((below - 1) / 14, 0.02, 1); else for (const e of CAVE.ents) if (hypot(e.x - x, e.z - z) < ENTR) k = 0.001;
   F[CVK] = k; PZ.act = -1; for (let i = 0; i < 4; i++) { const C = CAVE.ch[i]; if (hypot(C.x - x, C.z - z) < 46 && abs(y - C.W) < 26) PZ.act = i; }
   const C = PZ.act < 0 ? null : CAVE.ch[PZ.act], inC = C && hypot(C.x - x, C.z - z) < 24; F[SUB] = inC ? clamp((C.W - y + 1.45) / 1.35, 0, 1) : 1;
+  LAND.zone = !inC && inLand(x, z) && y > -2.5 && landAt(x, z) > -2 ? 1 : 0; if (LAND.zone) F[SUB] = clamp((1.9 - y) / 1.6, 0, 0.62);
   UB[80] = k; UB[81] = inC && y > C.W ? 1 : 0; UB[82] = C ? C.W : -1e3; UB[83] = C ? 1 : 0; if (C) puzzleTick(dt); else if (PZ.prompt && !PZ.prompt.reel) { PZ.prompt = null; $g('pr').className = ''; } greatTick(x, y, z); for (let i = 0; i < 32; i++) UB[84 + i] = LAMP[i];
 }
 // in or near a great cavern: its lights and the haze that shows its size, coming up as you enter
@@ -603,12 +604,12 @@ let render = () => {
   let r = e.beginRenderPass(waterPass[0]); r.setPipeline(pWater); r.setBindGroup(0, bgWater); r.draw(3); r.end();
   for (let i = 1; i < 5; i++) { r = e.beginRenderPass(waterPass[i]); r.setPipeline(pMip16); r.setBindGroup(0, waterBG[i - 1]); r.draw(3); r.end(); }
   if (sh2) shadow2(e, cx, cz);
-  const above = cy > 0;
+  const above = cy > 0; if (above) landFrame(e, cx, cy, cz);
   // ambient occlusion, shafts and the scene. Garden content is skipped once the camera is far outside it
   const inGarden = max(abs(cx), abs(cz)) < 420 && F[CVK] < 0.985, sea = F[CVK] < 0.985, inCaveZ = F[CVK] > 0;
   r = e.beginRenderPass(passScene);
   r.setBindGroup(0, bg0);
-  if (above) { r.setPipeline(pAir); r.draw(4); } else {
+  if (above) landDraw(r); else {
   r.setPipeline(pTerrain); r.setVertexBuffer(0, vbTerrain); r.setVertexBuffer(1, ibSolids); r.setIndexBuffer(ibTerrain, 'uint32');
   if (sea) drawCells(r, T.start, T.lo, T.hi, 1.5, 1, 0, 0, 240);
   r.setPipeline(pClip); r.setVertexBuffer(0, vbPatch); r.setVertexBuffer(1, bPatch); r.setIndexBuffer(ixPatch, 'uint16');
@@ -719,7 +720,7 @@ function solidAt(wx, wy, wz) {
   // out in the open ocean: height above the seabed (scaled for slopes up to ~45 degrees)
   const cd = wy < hAt(wx, wz) + 9 ? caveD(wx, wy, wz) : 3;
   let w = -3; for (let k = 0; k < BODIES.length; k++) { const d = bodyD(BODIES[k], wx, wy, wz); if (d > w) w = d; }
-  w = hardD(wx, wy, wz, w);
+  w = hardD(wx, wy, wz, w); if (inLand(wx, wz)) return landD(wx, wy, wz, w);
   if (cd < 3 || wy < -57) { let t = (hAt(wx, wz) - wy) * 0.75; t = (cd < t ? cd : t) + 0.3; return t > w ? t : w; } // in or beside a cave: rock where both the seabed and the cave wall say so
   if (abs(wx) > 187 || abs(wz) > 187) { const t = (hAt(wx, wz) - wy) * 0.75 + 0.3; return t > w ? t : w; }
   const x = (wx - OX) / VS - CO, y = (wy - OY) / VS, z = (wz - OZ) / VS - CO;
@@ -752,7 +753,8 @@ function swim(dt, turn, mf, mr, mu, bst) {
   const sw = inWreck ? 0 : (0.55 + 1.15 * SKY.s) * exp(F[CY] / (7 + 5 * SKY.s)), dr = inWreck ? 0 : 0.16;
   const wx = dr * sin(t * 0.05 + F[CZ] * 0.004) + sw * sin(t * 0.9 + F[CX] * 0.09), wz = dr * cos(t * 0.041 + F[CX] * 0.003) + sw * 0.4 * cos(t * 0.9 + F[CX] * 0.09);
   const wy = sw * 0.6 * cos(t * 0.9 + F[CX] * 0.09) + 0.05 * sin(F[BRE] * TAU); // lungs: rise a little breathing in
-  if (air > 0.02) { walk(dt, ax, ay, az, sub, mu, bst); return camera(dt, turn, mr, on, 0, 0); }
+  if (!F[AIR] && sub > 0.99 && F[CY] > 1.6) { F[AIR] = 1; AR.auto = 1; AR.dive = F[CY]; } // off a cliff or a ledge
+  if (air > 0.02 && !F[AIR]) { walk(dt, ax, ay, az, sub, mu, bst); return camera(dt, turn, mr, on, 0, 0); }
   if (F[AIR] > 0) return fly(dt, turn, mr, sy * mf + cw * mr, -cw * mf + sy * mr);
   let vx = F[VX] - wx, vy = F[VY] - wy, vz = F[VZ] - wz; const v0 = sqrt(vx * vx + vy * vy + vz * vz), q = 1 / (1 + (k1 + k2 * v0) * dt);
   vx = (vx + ax * T * dt) * q + wx; vy = (vy + ay * T * dt) * q + wy; vz = (vz + az * T * dt) * q + wz;
@@ -770,7 +772,7 @@ function swim(dt, turn, mf, mr, mu, bst) {
 // out of the water in an air chamber: weight, footing, a jump; partly afloat while wading. The body is two spheres, eyes
 // and feet, 1.2 m apart
 function walk(dt, ax, ay, az, sub, mu, run) {
-  const air = 1 - sub, g = F[GRD], sp = (run ? 5.6 : 3.3) * (1 - 0.45 * sub), k = 1 - exp(-dt * (g ? 13 : 2.2 + 3 * sub));
+  const air = 1 - sub, g = F[GRD], sp = (run ? (LAND.zone ? 7.4 : 5.6) : LAND.zone ? 3.9 : 3.3) * (1 - 0.45 * sub), k = 1 - exp(-dt * (g ? 13 : 2.2 + 3 * sub));
   F[VX] += (ax * sp - F[VX]) * k; F[VZ] += (az * sp - F[VZ]) * k; F[VY] -= 9.8 * air * dt; F[VY] *= 1 / (1 + 2.2 * sub * dt); F[VY] += mu * sub * sub * 16 * dt;
   if (mu > 0 && g && !jumpHeld) { F[VY] = 4.1; F[GRD] = 0; sfx |= 32; } jumpHeld = mu > 0;
   F[MX] = F[VX] * dt; F[MY] = F[VY] * dt; F[MZ] = F[VZ] * dt; hitV = 0; collide(); if (PZ.act >= 0) puzzleBlock();
@@ -853,7 +855,7 @@ function step(dtr) {
     // torch: brighter the deeper it gets and inside the wreck, faint in the sunlit shallows
     shipL(F[CX], F[CY], F[CZ], _sl);
     inWreck = F[CVK] > 0.5 ? 0 : shullOuter(_sl[0], _sl[1], _sl[2]) < 0 && _sl[1] < stopY(_sl[0]) - 0.3 ? 1 : 0;
-    let dk = (-F[CY] - 20) / 22; dk = dk < 0 ? 0 : dk > 1 ? 1 : dk; if (inWreck > dk) dk = inWreck; if (F[CVK] > dk) dk = F[CVK]; if (F[CY] < 0 && 0.75 * (1 - SKY.day) > dk) dk = 0.75 * (1 - SKY.day);
+    let dk = (-F[CY] - 20) / 22; dk = dk < 0 ? 0 : dk > 1 ? 1 : dk; if (inWreck > dk) dk = inWreck; if (F[CVK] > dk) dk = F[CVK]; if ((F[CY] < 0 || LAND.zone) && 0.75 * (1 - SKY.day) > dk) dk = 0.75 * (1 - SKY.day);
     F[TOR] += ((torchOn ? 6.5 * (0.12 + 0.88 * dk) + 7 * clamp((-F[CY] - 60) / 60, 0, 1) * (F[CVK] > 0.5 ? 0.85 : 1) : 0) - F[TOR]) * (1 - exp(-dt * 5));
   }
   skyTick(dt); fauna(dt); critters(dt); gameTick(dt);
@@ -919,6 +921,7 @@ addEventListener('keydown', (e) => { // arrows walk the list
 });
 const whereAmI = () => {
   const y = F[CY], d = max(0, round(-y)); let n = null, m = 260; for (const p of PLACES) { const h = hypot(p[1] - F[CX], p[2] - F[CZ]) + (p[4] === undefined ? 0 : abs(p[4] - y)); if (h < m) { m = h; n = p[0].replace(/^The /, ''); } }
+  if (LAND.zone) return ['On dry land,', y > 40 ? 'near the top of Lantern Mountain' : 'on Lantern Mountain'];
   return [y > -1.5 ? 'At the surface,' : `${d} m down,`, n ? `near the ${n}` : F[CVK] > 0.5 ? 'deep in the caves' : 'in open water'];
 };
 const words = () => {
@@ -932,7 +935,7 @@ const frontPose = (dt) => {
   F[VX] = F[VY] = F[VZ] = F[SPD] = F[FEX] = F[FEY] = 0; F[ROL] = 0.008 * sin(front * 0.3); F[FOV] = 0.6 * fovK; F[LGX] = F[CX]; F[LGY] = F[CY]; F[LGZ] = F[CZ];
 };
 const jump = () => { F[S2X] = 1e9; F[VX] = F[VY] = F[VZ] = 0; F[LGX] = F[CX]; F[LGY] = F[CY]; F[LGZ] = F[CZ]; cmpYaw = 1e9; };
-const toFront = () => { HOME[0] = F[CX]; HOME[1] = min(F[CY], -1); HOME[2] = F[CZ]; HOME[3] = F[YAW]; HOME[4] = F[PIT]; F[AIR] = 0; front = 1e-3; frontPose(0); jump(); };
+const toFront = () => { HOME[0] = F[CX]; HOME[1] = LAND.zone ? F[CY] : min(F[CY], -1); HOME[2] = F[CZ]; HOME[3] = F[YAW]; HOME[4] = F[PIT]; F[AIR] = 0; front = 1e-3; frontPose(0); jump(); };
 const ui = (m) => {
   if (dead) return;
   menu = m; body.className = m ? (front ? 'm f' : 'm') : document.pointerLockElement ? 'g p' : 'g';
@@ -996,7 +999,7 @@ if (CAP) {
   window.__levels = async (on) => { sound(); for (const k in VOLS) setLevel(k, k === 'all' || on.includes(k) ? 1 : 0); menu = false; F[SPD] = 1; const an = new AnalyserNode(AC, { fftSize: 2048 }); OUT.connect(an); await new Promise((r) => setTimeout(r, 900)); let e = 0, n = 0; const d = new Float32Array(2048); for (let i = 0; i < 30; i++) { if (i === 3) for (const k in VOLS) if (k !== 'all') preview(k); F[BST] = 1; await new Promise((r) => setTimeout(r, 60)); an.getFloatTimeDomainData(d); for (const v of d) { e += v * v; n++; } } OUT.disconnect(an); return sqrt(e / n); };
   window.__audio = async () => { sound(); for (let i = 0; i < 40; i++) { step(50); sfx |= i === 20 ? 30 : 0; await new Promise((r) => setTimeout(r, 50)); } return AC.state; };
   window.__bench = async (n) => { menu = false; window.__nodraw = 1; dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB' })); for (let i = 0; i < n; i++) { F[LAST] += 200; step(200); } return info.textContent; };
-  window.__sky = (h, s = 0, fl = 0) => { SKY.h = h; SKY.s = s; skySet(h, s, fl); }; window.__S = SKY; window.__D = DP; window.__come = deepCome; window.__fin = FIN; window.__take = (i) => takeRelic(i); window.__bell = BELL; window.__use = puzzleUse; window.__clue = clue; window.__wc = WCO; window.__wp = (t) => { whalePos(t); return WP3.slice(); }; window.__log = LOG; window.__PG = PGD; window.__sfx = () => sfx;
+  window.__sky = (h, s = 0, fl = 0) => { SKY.h = h; SKY.s = s; skySet(h, s, fl); }; window.__S = SKY; window.__D = DP; window.__come = deepCome; window.__fin = FIN; window.__take = (i) => takeRelic(i); window.__bell = BELL; window.__use = puzzleUse; window.__clue = clue; window.__land = LAND; window.__lt = LT; window.__at = (x, z) => landAt(x, z); window.__pos = () => [F[CX], F[CY], F[CZ]]; window.__rel = (i) => !!RELGOT[i]; window.__use2 = () => { const u = landUse(); return u && u.label; }; window.__air1 = () => [F[AIR], F[GRD], F[SUB], AR.dive]; window.__wc = WCO; window.__wp = (t) => { whalePos(t); return WP3.slice(); }; window.__log = LOG; window.__PG = PGD; window.__sfx = () => sfx;
   window.__poses = () => POSES.map((p) => p.slice());
   window.__h = (x, z) => hAt(x, z);
   window.__ship = () => [SHIP.c, SHIP.q, GAL.nv, GAL.ib.length / 3, GAL.nExt / 3];

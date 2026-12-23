@@ -31,14 +31,16 @@ const LOG = [
   ['First keeper', 'On the plinth, Bell chamber', 'I keep the note. Without me it is only bronze.'],
   ['Second keeper', 'On the plinth, Mirror chamber', 'I keep the light, so that the lost can see who is calling.'],
   ['Third keeper', 'On the plinth, Column chamber', 'I keep the weight, so that what is raised may stay risen.'],
-  ['Fourth keeper', 'On the plinth, Animal chamber', 'I keep the door. They have waited a long time, and they have been patient. Open it gently.']];
-const CHAPS = [['The Merrow', [0, 1, 2, 3, 4, 5, 6]], ['The shallows', [16, 17, 18, 19, 20]], ['Those who followed', [9, 10, 11, 12, 13, 14, 7, 8]], ['The far ends', [21, 22, 15, 23]], ['Under the rock', [24, 25, 26, 27]], ['Sightings', []]];
+  ['Fourth keeper', 'On the plinth, Animal chamber', 'I keep the door. They have waited a long time, and they have been patient. Open it gently.'],
+  ['The one who stayed', 'Tomas, ship\'s surgeon · 1705', 'We made this rock at dawn in the last boat. The others went on for home. I carried two of her things up the beach and told the men I would stay one night. Somebody should keep a light.'],
+  ['Forty winters', 'Tomas, keeper of the light · 1744', 'Every night I lit it, and every night, far out, she answered. My hands are done now. There is oil below in the hut. If you have climbed this far, light it once for me, and watch the water.']];
+const CHAPS = [['The Merrow', [0, 1, 2, 3, 4, 5, 6]], ['The shallows', [16, 17, 18, 19, 20]], ['Those who followed', [9, 10, 11, 12, 13, 14, 7, 8]], ['The far ends', [21, 22, 15, 23]], ['The keeper', [28, 29]], ['Under the rock', [24, 25, 26, 27]], ['Sightings', []]];
 // a clue per place
 const CLUES = {
   Galleon: 'Pages of the master\'s log are still aboard the galleon. Try her cabins at the stern, the gun deck and the hold.', 'Whale fluke': 'Someone left a page beside the great stone tail.', 'Kelp basin': 'Where the kelp stands tallest, a glint on the sand.',
   'Great arch': 'Swim under the Great arch and look down.', 'Sponge canyon': 'Between the walls of Sponge canyon.', 'Coral grotto': 'The grotto keeps a warning about what lies under the rock.', 'Temple ruins': 'The bell came from a temple. Look on its floor and at the foot of its columns.',
   'Fighter wreck': 'An aircraft came down looking at a ship with its lamps lit.', Submarine: 'A submarine stopped its engines to listen. Search the seabed along its hull.', 'Whale fall': 'An old listener lies on the bottom, facing the bell.', 'Anchor field': 'The boats cut their cables here and rowed for home.',
-  'Hydrothermal vents': 'The water hums where it comes up hot, deep in the basin.', 'Reef plateau': 'High ground in the far south-west, bright enough to see the sun.', 'Deep basin': 'Down past the reach of daylight. Things live there.',
+  'Lantern Mountain': 'One boat never went home. A mountain stands out of the water over the eastern plain: wade out on its west beach and take the path.', 'Hydrothermal vents': 'The water hums where it comes up hot, deep in the basin.', 'Reef plateau': 'High ground in the far south-west, bright enough to see the sun.', 'Deep basin': 'Down past the reach of daylight. Things live there.',
   'Bell chamber': 'The first keeper sits in air, under the rock, and wants to hear a tune.', 'Mirror chamber': 'The second keeper wants light, sent the right way round.', 'Column chamber': 'The third keeper weighs what you give it.', 'Animal chamber': 'The fourth keeper knows the animals by their order.' };
 const BELL = [0, 0, 0], FIN = { t: -1, done: 0, st: 0, told: 0, y0: 0 }; let logCh = 0, logSel = -1, logWant = 0, cardT = 0, clueT = 0;
 const cardEl = $g('en'), logEl = $g('lg');

@@ -71,13 +71,14 @@ fn sky(rd: vec3f, j: f32) -> vec3f {
 }
 // the swell: sharp-crested trains from all quarters, each pushed along by the ones before; 0 at the highest crest
 fn wh() -> f32 { return 1.9 + 2.3 * g.sn.w; }
+var<private> shoal: bool = false; // near enough to the island for its shallows to matter
 fn sea(p0: vec2f, n: i32) -> f32 {
   var p = p0; var a = 1.; var k = .155; var th = .6; var s = 0.; var w = 0.;
   for (var i = 0; i < n; i++) {
     let d = vec2f(cos(th), sin(th)); let x = dot(d, p) * k + g.cam.w * sqrt(9.8 * k) * .9 + f32(i) * 1.9; let e = exp(sin(x) - 1.);
     p -= d * (e * cos(x) * a * .34 / k); s += e * a; w += a; a *= .825; k *= 1.2; th += 2.17;
   }
-  return (s / w - 1.) * wh();
+  s = (s / w - 1.) * wh(); if (shoal && lin(p0)) { s = mix(s, s * .13 - .05, ss(-18., -1.5, lh0(p0))); } return s;
 }
 struct IL { c: vec2f, r: f32, h: f32 };
 const ISL = array<IL, 8>(IL(vec2f(3300., -5200.), 1900., 760.), IL(vec2f(6900., -2500.), 1200., 300.), IL(vec2f(1300., -6300.), 1300., 380.), IL(vec2f(-4700., -4200.), 1500., 470.),
@@ -109,11 +110,11 @@ fn islands(ro: vec3f, rd: vec3f, tm: f32) -> vec4f {
   return vec4f(c, select(-1., best, best < tm));
 }
 // gulls wheeling over the place where the diver came up
-fn gulls(ro: vec3f, rd: vec3f, c0: vec3f) -> vec3f {
+fn gulls(ro: vec3f, rd: vec3f, c0: vec3f, tm: f32) -> vec3f {
   var c = c0; let t = g.cam.w; if (g.wx.z < .3 || g.sn.w > .6) { return c; } // gulls roost at night and sit out a storm
   for (var i = 0; i < 9; i++) {
     let f = f32(i); let w = .16 + .05 * fract(f * .618); let a = t * w * select(1., -1., i > 5) + f * 2.4; let R = 24. + 9. * f; let y = 13. + 5. * fract(f * .73) * 4. + 2. * sin(t * .3 + f);
-    let b = vec3f(g.av.x + cos(a) * R, y, g.av.y + sin(a) * R) - ro; let L = dot(b, rd); if (L < 2.) { continue; }
+    let b = vec3f(g.av.x + cos(a) * R, y, g.av.y + sin(a) * R) - ro; let L = dot(b, rd); if (L < 2. || L > tm) { continue; }
     let q = rd * L - b; if (dot(q, q) > 1.) { continue; }
     let hd = vec3f(-sin(a), 0., cos(a)) * select(1., -1., i > 5); let sd = normalize(cross(hd, vec3f(0., 1., 0.)) + vec3f(0., .35, 0.)); let up = cross(sd, hd);
     let gl = ss(-.2, .5, sin(t * .5 + f * 1.9)); let fl = sin(t * (7. + f * .3) + f) * gl * .5 + .12;
@@ -128,9 +129,11 @@ fn gulls(ro: vec3f, rd: vec3f, c0: vec3f) -> vec3f {
   }
   return c;
 }
-fn ocean(ro: vec3f, rd: vec3f, t0: f32, j: f32) -> vec3f {
+var<private> tOut: f32 = 1e6;
+fn ocean(ro: vec3f, rd: vec3f, t0: f32, j: f32, tl: f32) -> vec3f {
   var t = t0; let far = -(ro.y + wh() * .62) / rd.y;
   if (t0 < 700.) { let N = select(30, 16, LOW); for (var i = 0; i < N; i++) { let p = ro + rd * t; let d = p.y - sea(p.xz, 9); if (d < .002 * t || t > far * 2.6) { break; } t += d / (-rd.y + .42); } } t = mix(t, far, ss(350., 700., t));
+  if (tl > 0. && tl < t) { tOut = tl; return landShade(ro + rd * tl, tl); } tOut = t;
   let p = ro + rd * t; let nf = select(26, 17, LOW); let e = max(.012, t * .0011); let h = sea(p.xz, nf); let oc = clamp(i32(27. - log2(1. + t * .16) * 2.6), 9, nf);
   let h0 = sea(p.xz, oc); let hx = sea(p.xz + vec2f(e, 0.), oc); let hz = sea(p.xz + vec2f(0., e), oc);
   let fl = ss(20., 2600., t); var n = normalize(vec3f((h0 - hx) / e, .62 + .5 * fl, (h0 - hz) / e));
@@ -141,16 +144,23 @@ fn ocean(ro: vec3f, rd: vec3f, t0: f32, j: f32) -> vec3f {
   let rs = max(dot(R, g.sa.xyz), 0.); let sp = vec3f(1., .80, .52) * g.sn.rgb * (1. - .9 * g.sn.w) * (pow(rs, mix(900., 60., sqrt(fl))) * mix(30., 3.4, sqrt(fl)) + pow(rs, 24.) * .30);
   let up = sat(1. + h / wh()); let mu = max(dot(rd, normalize(vec3f(g.sa.xyz.x, 0., g.sa.xyz.z))), 0.);
   var c = vec3f(.006, .082, .135) + vec3f(.016, .24, .225) * (up * up * (.35 + 1.2 * pow(mu, 3.)) * ss(420., 0., t)) + vec3f(.01, .055, .06) * max(dot(n, g.sa.xyz), 0.) * .8;
-  c *= g.dn.rgb;
-  c = c * (1. - F) + rf * F + sp;
+  c *= g.dn.rgb; var dp = 99.;
+  if (shoal && lin(p.xz)) { // the shallows: sand and stones showing through, turquoise over the shelf
+    dp = max(p.y - lhB(p.xz), 0.); let q = p.xz + rd.xz * dp * .6 + n.xz * dp * .5; let b = mix(vec3f(.60, .51, .37), vec3f(.13, .13, .09), ss(.52, .75, vn2(q * .11) * .6 + vn2(q * .5) * .4) * ss(.8, 5., dp)) * (.8 + .4 * vn2(q * 1.7)); let k = dp * (1. + .55 / max(-rd.y, .3));
+    let ca = pow(1. - abs(vn2(q * .9 + g.cam.w * .35) - vn2(q * 1.1 - g.cam.w * .28 + 9.)) * 1.6, 7.) * ss(.2, 1.2, dp) * ss(9., 2., dp); let li = vec3f(2.4, 2.0, 1.5) * g.sn.rgb * max(g.sa.xyz.y, 0.) * (.75 + 1.1 * ca) + vec3f(.36, .48, .62) * g.dn.rgb;
+    c = c * (1. - exp(-k * vec3f(.10, .16, .20))) + vec3f(.02, .20, .19) * g.dn.rgb * (1. - exp(-k * .28)) * exp(-k * .09) + b * li * exp(-k * vec3f(.42, .085, .06)) * ss(420., 160., t);
+  }
+  c = c * (1. - F * ss(.0, .25, dp)) + rf * F * ss(.0, .25, dp) + sp;
   // whitecaps, and the ring of foam left by the jump
   let fq = p.xz + vec2f(1.1, .5) * g.cam.w * .3; let fn1 = fb2(fq * 2.6 + .5 * vn2(fq * 1.1), 6);
   var fm = ss(.60 - .22 * g.sn.w, .80 - .16 * g.sn.w, up) * ss(.42, .66, fn1) * ss(.50, .72, vn2(fq / 21.)) * .8 * ss(600., 60., t);
   let dq = p.xz - g.av.xy; let r = length(dq); let s = g.av.z; let R1 = 1.2 + 3.4 * sqrt(s); fm = max(fm, (ss(1.6, 0., abs(r - R1)) * .9 + ss(R1, 0., r) * .6) * ss(.36, .60, fn1 + .22 * exp(-s)) * exp(-s * .22));
+  if (dp < 6.) { let w = vn2(p.xz * .13) * 5.; let s1 = sin(dp * 2.1 + g.cam.w * .75 + w); fm = max(fm, ss(.80, .99, s1) * ss(3.2, .5, dp) * ss(.30, .56, fn1) * .85); fm = max(fm, ss(.26 + .16 * sin(g.cam.w * .75 + w), .02, dp) * ss(.24, .5, fn1) * .95); }
   c = mix(c, vec3f(1.0, .96, .90) * (.55 * g.dn.rgb + .6 * g.sn.rgb * max(dot(n, g.sa.xyz), 0.)), sat(fm));
   let hz2 = dome(normalize(vec3f(rd.x, .004, rd.z))); return mix(c, hz2, 1. - exp(-pow(t / 9000., 1.3)));
 }
-@fragment fn fs(i: VO) -> @location(0) vec4f {
+struct FO { @location(0) c: vec4f, @builtin(frag_depth) z: f32 };
+@fragment fn fs(i: VO) -> FO {
   var wp = i.wp; let wet = g.av.w; let s = g.av.z;
   // water on the mask: a sheet that runs off at once, then beads sliding down
   if (wet > .003) {
@@ -162,28 +172,32 @@ fn ocean(ro: vec3f, rd: vec3f, t0: f32, j: f32) -> vec3f {
     wp += g.right.xyz * o.x + g.up.xyz * o.y;
   }
   let rd = normalize(wp); let ro = vec3f(g.cam.x, max(g.cam.y, .06), g.cam.z); let j = ign(i.cp.xy); let ts = select(1e6, ro.y / max(-rd.y, 1e-6), rd.y < 0.);
-  let L = islands(ro, rd, min(ts, 1.2e4)); var c: vec3f;
-  if (L.w > 0.) { c = L.rgb; } else if (rd.y < -.0004) { c = ocean(ro, rd, ts, j); } else { c = sky(rd, j); }
-  if (rd.y > -.05) { c = gulls(ro, rd, c); }
+  shoal = l.a.w > .5; let tl = landHit(ro, rd, select(5000., (ro.y + 1.9) / max(-rd.y, 1e-6), rd.y < 0.)); var c: vec3f;
+  if (tl > 0. && ro.y + rd.y * tl > .12) { c = landShade(ro + rd * tl, tl); tOut = tl; } else if (tl > 0. && rd.y < -.0004) { c = ocean(ro, rd, ts, j, tl); } else {
+    let L = islands(ro, rd, min(ts, 1.2e4)); if (L.w > 0.) { c = L.rgb; } else if (rd.y < -.0004) { c = ocean(ro, rd, ts, j, -1.); } else { c = sky(rd, j); } }
+  if (rd.y > -.05) { c = gulls(ro, rd, c, tOut); }
   let rn = g.wx.y; if (rn > .01) { // rain: a grey veil towards the horizon, streaks close by
     c = mix(c, dome(normalize(vec3f(rd.x, .03, rd.z))), rn * .5 * exp(-abs(rd.y) * 9.)); let u = i.uv / g.up.w;
     for (var k = 0; k < 3; k++) { let f = f32(k); let sc = 16. + 15. * f; let x = (u.x + u.y * (.10 + .03 * f)) * sc + f * 5.3; let id = floor(x); let y = u.y * (1.1 + .5 * f) + g.cam.w * (3.1 - .5 * f) + ha(vec3f(id, f, 1.)) * 9.;
       let on = step(.45, ha(vec3f(id, floor(y), f + 3.))); c += (g.dn.rgb * .30 + .012) * on * ss(.10, .0, abs(fract(x) - .5)) * ss(.0, .5, fract(y)) * ss(1., .8, fract(y)) * rn * (.42 - .1 * f) * ss(.9, .5, abs(rd.y)); }
   }
-  return fin(c);
+  var o: FO; o.c = fin(c); o.z = select(1e-7, g.fwd.w / max(tOut * dot(rd, g.fwd.xyz), 1e-3), tOut < 9e5); return o;
 }
 `;
 // ---------------------------------------------------------------- leaving the water and coming back
-const AR = { was: 0, t: 9, wet: 0, top: 0, best: 0, auto: 0 };
+const AR = { dive: 0, was: 0, t: 9, wet: 0, top: 0, best: 0, auto: 0 };
 // breaking the surface at speed: the scooter's push is gone, what is left carries the diver up and over
 function leapOff(vx, vy, vz) { F[AIR] = 1; AR.top = 0; AR.auto = 1; F[VX] = vx * 0.72; F[VY] = 6 + (vy - 6) * 0.34; F[VZ] = vz * 0.72; }
 function fly(dt, turn, mr, ax, az) {
   F[VX] += ax * 5 * dt; F[VZ] += az * 5 * dt; F[VY] -= 9.8 * dt; const k = 1 - 0.04 * dt; F[VX] *= k; F[VZ] *= k;
-  F[CX] = clamp(F[CX] + F[VX] * dt, -2500, 2500); F[CZ] = clamp(F[CZ] + F[VZ] * dt, -2500, 2500); F[CY] += F[VY] * dt; if (F[CY] > AR.top) AR.top = F[CY];
+  if (inLand(F[CX], F[CZ])) { F[MX] = F[VX] * dt; F[MY] = F[VY] * dt; F[MZ] = F[VZ] * dt; hitV = 0; collide(); } else { F[CX] = clamp(F[CX] + F[VX] * dt, -2500, 2500); F[CZ] = clamp(F[CZ] + F[VZ] * dt, -2500, 2500); F[CY] += F[VY] * dt; }
+  if (F[CY] > AR.top) AR.top = F[CY];
   // like a leaping fish the view levels at the top and tips over towards the water, until the mouse says otherwise
   const h = hypot(F[VX], F[VZ]), p = clamp(atan2(F[VY], h + 5), -0.75, 0.3) * (F[VY] < 0 ? 0.75 : 0.4) - 0.04; F[PIT] += (p - F[PIT]) * (1 - exp(-dt * 2.6 * AR.auto));
-  hitV = 0; F[NEARD] = -3; F[GRD] = 0; F[MX] = F[MY] = F[MZ] = 0; F[BST] *= exp(-dt * 0.35);
-  if (F[CY] < -0.9 && F[VY] < 0) { F[AIR] = 0; F[SHK] = 0.55; bubN = 46; bubT = 0; if (AR.top > AR.best + 0.05 && AR.top > 2) { AR.best = AR.top; toast(`${AR.top.toFixed(1)} m jump`, 'Your highest yet'); } }
+  if (!inLand(F[CX], F[CZ])) hitV = 0; F[NEARD] = -3; F[GRD] = 0; F[MX] = F[MY] = F[MZ] = 0; F[BST] *= exp(-dt * 0.35);
+  // down on dry land: on foot from here
+  if (inLand(F[CX], F[CZ]) && (F[CY] - 1.75 < landAt(F[CX], F[CZ]) || landSolid(F[CX], F[CY] - 1.45, F[CZ]) > 0) && landAt(F[CX], F[CZ]) > -2) { F[AIR] = 0; AR.dive = 0; F[SHK] = min(max(-F[VY], 0) * 0.05, 0.6); sfx |= 64; return camera(dt, turn, mr, 1, 0, 0); }
+  if (F[CY] < -0.9 && F[VY] < 0) { F[AIR] = 0; if (AR.dive) { if (AR.dive > 6) toast(`${AR.dive.toFixed(0)} m dive`, 'Back in the water'); AR.top = 0; AR.dive = 0; } F[SHK] = 0.55; bubN = 46; bubT = 0; if (AR.top > AR.best + 0.05 && AR.top > 2) { AR.best = AR.top; toast(`${AR.top.toFixed(1)} m jump`, 'Your highest yet'); } }
   camera(dt, turn, mr, 1, F[BST], 0);
 }
 function airTick(dt) {

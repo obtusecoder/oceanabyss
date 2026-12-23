@@ -40,6 +40,7 @@ async function genHeightGPU() {
 }
 // bilinear height (allocation-free)
 function hAt(x, z) {
+  if (LAND.on && x > LX - 296 && x < LX + 296 && z > LZ - 296 && z < LZ + 296) return landAt(x, z);
   let u = (x - W0) / WC - 0.5, v = (z - W0) / WC - 0.5;
   u = u < 0 ? 0 : u > WN - 1.001 ? WN - 1.001 : u; v = v < 0 ? 0 : v > WN - 1.001 ? WN - 1.001 : v;
   const i = u | 0, j = v | 0, fu = u - i, fv = v - j, k = (i + j * WN) * 2;
@@ -94,7 +95,7 @@ function tRock(slot, k, x, y, z, sc, ts) {
 }
 // keep out of the garden (it has its own) and off the set-piece sites
 function tFree(x, z) {
-  if (abs(x) < 194 && abs(z) < 194) return false;
+  if (abs(x) < 194 && abs(z) < 194 || hAt(x, z) > -3) return false;
   for (const { p } of RELICS) { const dx = p[0] - x, dz = p[2] - z; if (dx * dx + dz * dz < 25) return false; }
   for (const e of CAVE.ents) { const dx = x - e.x, dz = z - e.z; if (dx * dx + dz * dz < (e.r + 7) * (e.r + 7)) return false; }
   for (let i = 0; i < SITES.length; i++) { const s = SITES[i], dx = x - s[0], dz = z - s[1]; if (dx * dx + dz * dz < s[2] * s[2] * 1.3) return false; }
