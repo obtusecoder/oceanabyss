@@ -807,7 +807,7 @@ function swim(dt, turn, mf, mr, mu, bst) {
 function walk(dt, ax, ay, az, sub, mu, run) {
   if (LAND.zone && F[CY] < landAt(F[CX], F[CZ]) + 0.5) { F[CY] = landUp(F[CX], F[CY], F[CZ]); F[VY] = 0; } // never inside the island
   const air = 1 - sub, g = F[GRD], sp = (run ? (LAND.zone ? 7.4 : 5.6) : LAND.zone ? 3.9 : 3.3) * (1 - 0.45 * sub) * (LAND.zone ? landSlope(ax, az, dt) : 1), k = 1 - exp(-dt * (g ? 32 - 24 * sub : 6)); // firm footing: up to speed and stopped within a tenth of a second, softer the deeper you wade
-  if (LS.on) { landSlide(ax, az, dt); mu = 0; } else { F[VX] += (ax * sp - F[VX]) * k; F[VZ] += (az * sp - F[VZ]) * k; } F[VY] -= 9.8 * air * dt; F[VY] *= 1 / (1 + 2.2 * sub * dt); F[VY] += mu * sub * sub * 16 * dt;
+  if (!LAND.zone) LS.on = 0; if (LS.on) { landSlide(ax, az, dt); mu = 0; } else { F[VX] += (ax * sp - F[VX]) * k; F[VZ] += (az * sp - F[VZ]) * k; } F[VY] -= 9.8 * air * dt; F[VY] *= 1 / (1 + 2.2 * sub * dt); F[VY] += mu * sub * sub * 16 * dt;
   if (mu > 0 && g && !jumpHeld) { F[VY] = 4.1; F[GRD] = 0; sfx |= 32; } jumpHeld = mu > 0;
   F[MX] = F[VX] * dt; F[MY] = F[VY] * dt; F[MZ] = F[VZ] * dt; if (F[GRD] === 1) F[MY] -= min(hypot(F[MX], F[MZ]) * 0.95, 0.16); // feet follow the ground downhill instead of skipping down it
   hitV = 0; collide(); if (PZ.act >= 0) puzzleBlock();
