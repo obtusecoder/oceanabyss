@@ -165,9 +165,12 @@ fn shipSDF(q: vec3f) -> f32 {
   cut = min(cut, sdBox(vec3f(q.x + 28.5, q.y - 4.75, q.z), vec3f(1.4, .6, .5)));         // and of the poop cabin
   cut = min(cut, sdBox(vec3f(q.x + 28., q.y + 1.9, az - 1.6), vec3f(1.2, .4, .45)));     // stern chasers
   cut = min(cut, max(bx(q, vec3f(-30., -6.2, -8.), vec3f(-26., -3.6, 8.)), az - hb(q.x, q.y) + .3)); // planking gone below the transom: a way into the hold
-  let cutP = cut; // ports and windows, clear of frames
+  var cutP = cut; // ports and windows, clear of frames
   cut = min(cut, sdEll(q - vec3f(5., -4.7, -5.8), vec3f(3.1, 2.3, 3.)));
   cut = min(cut, sdEll(q - vec3f(20.5, -1.4, 3.6), vec3f(2.3, 1.8, 2.8)));
+  cut = min(cut, sdEll(q - vec3f(-16.6, -4.7, 4.2), vec3f(2.5, 1.5, 3.)));
+  let rail = min(sdEll(q - vec3f(-3.9, 1.25, 6.6), vec3f(1.8, .95, 2.)), sdEll(q - vec3f(10.2, 1.3, -6.1), vec3f(1.7, .9, 2.)));
+  cut = min(cut, rail); cutP = min(cutP, rail);
   var d = max(max(ho, -hi), -cut);
   // frames survive in the breaches
   let rx = rep(q.x + 27.3, 1.4, 0., 38.);
@@ -194,11 +197,13 @@ fn shipSDF(q: vec3f) -> f32 {
   hatch = min(hatch, bx(q, vec3f(-24.6, 1.4, -1.), vec3f(-22.4, 5., 1.)));          // skylight over the great cabin
   hatch = min(hatch, sdEll(q - vec3f(20., 2.8, 2.2), vec3f(2.3, 2.2, 1.9)));  // collapsed forecastle deck
   hatch = min(hatch, sdEll(q - vec3f(-4., 0., -3.4), vec3f(2.1, 2., 1.5))); // rotted weather deck
+  // the deck droops round the rotted holes (droop() in galleon.js)
+  let dr0 = -.26 * sst(1.9, .95, length((q.xz - vec2f(-4., -3.4)) / vec2f(2.1, 1.5))); let dr1 = -.26 * sst(1.9, .95, length((q.xz - vec2f(20., 2.2)) / vec2f(2.3, 1.9)));
   var decks = 1e3;
   decks = min(decks, abs(q.y + 6.3) - .12);
   decks = min(decks, abs(q.y + 3.3) - .12);
-  decks = min(decks, abs(q.y) - .12);
-  decks = min(decks, max(abs(q.y - 2.8) - .12, 14. - q.x));
+  decks = min(decks, abs(q.y - dr0) - .12);
+  decks = min(decks, max(abs(q.y - 2.8 - dr1) - .12, 14. - q.x));
   decks = min(decks, max(abs(q.y - 3.2) - .12, q.x + 12.));
   decks = min(decks, max(abs(q.y - 6.1) - .12, q.x + 20.));
   var beams = 1e3;

@@ -11,8 +11,12 @@ const OAK = 0, DECK = 1, IRON = 2, ROPE = 3, CANVAS = 4, GILT = 5, FINE = 6, GLA
 const SIDEPORTS = [...[-9.5, -6, -2.5, 1, 4.5, 8, 11.5].map((x) => [x, 0.45, -2.3, -1.5]), ...[-23.5, -17.5].map((x) => [x, 0.4, -2.25, -1.55]), ...[-24.5, -22.3].map((x) => [x, 0.6, 1.1, 2.3]), ...[-25, -23.1, -21.2].map((x) => [x, 0.5, 4.25, 5.35])];
 // stern windows: z centre, half width, y from, y to, leaded (closed) or broken out (open)
 const STERNW = [[-3.2, 0.5, 0.9, 2.4, 1], [-1.6, 0.5, 0.9, 2.4, 0], [0, 0.5, 0.9, 2.4, 1], [1.6, 0.5, 0.9, 2.4, 0], [3.2, 0.5, 0.9, 2.4, 1], [-1.7, 0.5, 4.15, 5.35, 1], [0, 0.5, 4.15, 5.35, 0], [1.7, 0.5, 4.15, 5.35, 1], [-1.6, 0.45, -2.3, -1.5, 0], [1.6, 0.45, -2.3, -1.5, 0]];
-// breaches: side, x, y, half length, half height
-const BREACH = [[-1, 5, -4.7, 3.1, 2.3], [1, 20.5, -1.4, 2.3, 1.8]];
+// breaches: side, x, y, half length, half height. ship.js cuts the same ones into the collision shape: two holes in the
+// hull, the planking gone from the ribs on the port quarter, and two places where the bulwark and its rail are smashed
+const BREACH = [[-1, 5, -4.7, 3.1, 2.3], [1, 20.5, -1.4, 2.3, 1.8], [1, -16.6, -4.7, 2.5, 1.5], [1, -3.9, 1.25, 1.8, 0.95], [-1, 10.2, 1.3, 1.7, 0.9]];
+const inBreach = (x, y, sd, k = 1) => BREACH.some(([s, a, b, c, d]) => s === sd && ((x - a) / (c * k)) ** 2 + ((y - b) / (d * k)) ** 2 < 1);
+// the deck droops towards the places where it has rotted through (the same in ship.js)
+const droop = (x, y, z) => { let d = 0; for (const [a, b, c, e, f] of DECKROT) if (f === y) d = min(d, -0.26 * sstep(1.9, 0.95, hypot((x - a) / c, (z - b) / e))); return d; };
 const GUNX = [-9.5, -2.5, 4.5, 11.5]; // ports that still have their gun run out
 const HATCHES = [[2.5, 6.5, 1.7, 0], [9.4, 12, 1.3, 0], [9.4, 12, 1.3, -3.3], [-10.6, -8.2, 1.2, 0], [-10.6, -8.2, 1.2, -3.3], [2.8, 6.2, 1.5, -3.3], [-24.6, -22.4, 1, 3.2]]; // x from, x to, half width, deck
 const DECKROT = [[-4, -3.4, 2.1, 1.5, 0], [20, 2.2, 2.3, 1.9, 2.8]]; // rotted through: x, z, rx, rz, deck
@@ -99,6 +103,9 @@ function meshGalleon() {
   // ---- side planking, outside and in
   let xs = []; for (let x = -28; x <= 28.8; x += 0.72) xs.push(x); for (const [x, w] of SIDEPORTS) xs.push(x - w, x + w); xs.sort((a, b) => a - b); xs = xs.filter((x, i) => !i || x - xs[i - 1] > 0.06 || SIDEPORTS.some(([c, w]) => abs(abs(x - c) - w) < 1e-6));
   const RH = 0.29, gaps = Array.from({ length: 26 }, () => [rr(-26, 24), rnd() * 40 | 0, rr(0.7, 2.6), rnd() < 0.5 ? 1 : -1]);
+  // planks sprung from the frames at one end: middle of the bay they leave open, row, half its length, side, which end is loose
+  const loose = []; for (let k = 0; k < 30; k++) { const h = (n) => ihash(k, n, 71), sd = k & 1 ? 1 : -1, len = 1.1 + 1.3 * h(1), x = mix(-23, 20, (k + h(2)) / 30), row = 11 + floor(h(3) * 25), y = -8.4 + (row + 0.5) * 0.29 + sheer(x);
+    if (abs(y + 0.75) < 0.45 || abs(y + 3.05) < 0.45 || y > stopY(x) - 0.5 || inBreach(x, y, sd, 1.4) || SIDEPORTS.some((q) => abs(q[0] - x) < q[1] + len + 0.3 && y > q[2] - 0.3 && y < q[3] + 0.3)) continue; loose.push([x, row, len, sd, h(4) < 0.5 ? 1 : -1, h(5)]); }
   for (const sd of [-1, 1]) for (let row = -4; row < 56; row++) {
     const v0 = -8.4 + row * RH, vc = v0 + RH / 2, wale = abs(vc + 0.75) < 0.3 || abs(vc + 3.05) < 0.3 || abs(vc - 0.95) < 0.15, band = vc > -2.5 && vc < -1.05;
     for (let k = 0; k < xs.length - 1; k++) {
@@ -109,7 +116,7 @@ function meshGalleon() {
         const a0 = lo(x0), a1 = lo(x1), b0 = hi(x0), b1 = hi(x1); if (b0 - a0 < 0.02 && b1 - a1 < 0.02) continue;
         let parts = [[a0, a1, max(b0, a0), max(b1, a1)]];
         for (const [px, pw, y0, y1] of SIDEPORTS) if (x0 > px - pw - 0.01 && x1 < px + pw + 0.01) parts = parts.flatMap(([p, q, r, s]) => { const o = []; if (p < y0 || q < y0) o.push([min(p, y0), min(q, y0), min(r, y0), min(s, y0)]); if (r > y1 || s > y1) o.push([max(p, y1), max(q, y1), max(r, y1), max(s, y1)]); return o.filter((t) => t[2] - t[0] > 0.015 || t[3] - t[1] > 0.015); });
-        const id = floor((xm + ihash(row, sd, 1) * 5.5) / 5.5), rn = ihash(id, row, sd + 3), gap = gaps.some((g) => g[3] === sd && g[1] === row - 12 && abs(xm - g[0]) < g[2]);
+        const id = floor((xm + ihash(row, sd, 1) * 5.5) / 5.5), rn = ihash(id, row, sd + 3), gap = gaps.some((g) => g[3] === sd && g[1] === row - 12 && abs(xm - g[0]) < g[2]) || loose.some((g) => g[3] === sd && g[1] === row && abs(xm - g[0]) < g[2]);
         for (const [p, q, r, s] of parts) {
           // outside: a face standing proud with its edges chamfered down to the skin
           const off = (wale ? 0.15 : 0.035) + rn * 0.022, c = 0.02; m.i = EXT; m.set(band && !wale ? OCHRE : OAK, rn);
@@ -123,6 +130,11 @@ function meshGalleon() {
     }
   }
   m.i = EXT;
+  for (const [x, row, len, sd, e, h] of loose) { // the sprung planks themselves: nailed at one end, split and standing off at the other
+    const P = [], y0 = -8.4 + (row + 0.5) * RH; for (let k = 0; k <= 6; k++) { const t = k / 6, X = x - e * len + e * t * len * 1.9; P.push(skin(X, y0 + sheer(X) - (0.1 + 0.3 * h) * t * t, sd, 0.05 + (0.12 + 0.24 * h) * t * t)); }
+    m.set(OAK, h); m.beam(P, 0.055, 0.265, [0, 1, 0], 0.012); const a = P[5], b = P[6]; // splinters
+    for (let k = 0; k < 3; k++) { const o = -0.09 + k * 0.09, l = 0.12 + 0.3 * ihash(k, row, 5), q = (p, f) => [p[0] + (b[0] - a[0]) * f, p[1] + o + (b[1] - a[1]) * f, p[2] + (b[2] - a[2]) * f]; m.beam([q(b, -0.05), q(b, l / len * 1.6)], 0.035, 0.075, [0, 1, 0], 0.01); }
+  }
   // ---- port frames, lids
   const frame = (x, w, y0, y1, sd, mat, t = 0.09) => { m.set(mat); const zc = (y) => { const a = skin(x, y, sd, -0.33)[2], b = skin(x, y, sd, 0.09)[2]; return [(a + b) / 2, abs(b - a)]; }, [z0, d0] = zc(y0), [z1, d1] = zc(y1); m.beam([[x - w - t, y0, z0], [x + w + t, y0, z0]], d0, t); m.beam([[x - w - t, y1, z1], [x + w + t, y1, z1]], d1, t); for (const s of [-1, 1]) m.beam([[x + s * w, y0, z0], [x + s * w, y1, z1]], t, d0, [0, 0, 1]); };
   for (const sd of [-1, 1]) {
@@ -138,8 +150,11 @@ function meshGalleon() {
     for (let x = -27.3; x < 26.8; x += 1.4) { const P = [], top = stopY(x) - 0.05; if (shb(x, -3) < 0.5) continue; for (let k = 0; k <= 14; k++) { const y = mix(-6.95, top, k / 14); if (shb(x, y) > 0.35) P.push(skin(x, y, sd, -0.23)); } if (P.length > 2 && !SIDEPORTS.some((q) => abs(q[0] - x) < q[1] + 0.1)) { m.set(OAK); m.i = INT; m.beam(P, 0.34, 0.2, [1, 0, 0], 0.02); m.i = EXT; } }
     // ---- cap rail and its mouldings, swept over the steps between the decks
     const along = (f, x0, x1) => { const P = []; for (let x = x0; x <= x1 + 1e-6; x += 0.45) P.push(f(x)); return P; }, xE = 27.4;
-    m.set(OAK, 0.2); m.beam(along((x) => { const p = skin(x, stopY(x) + 0.05, sd, -0.14); return p; }, -27.9, xE), 0.5, 0.13, [0, 1, 0], 0.03, true, 9);
-    m.set(GILT, 0.5); m.beam(along((x) => skin(x, stopY(x) - 0.12, sd, 0.075), -27.9, xE), 0.07, 0.1, [0, 1, 0], 0.02, true, 9); m.beam(along((x) => skin(x, stopY(x) - 0.62, sd, 0.07), -27.9, -11), 0.05, 0.07, [0, 1, 0], 0.015, true, 9);
+    let runs = [[-27.9, xE]]; for (const [s, x, , w] of BREACH.slice(3)) if (s === sd) runs = cutI(runs, x - w * 0.95, x + w * 0.95); for (const k of [0, 1]) { const x = mix(-9, 20, ihash(k, sd, 88)); runs = cutI(runs, x, x + 0.5 + 0.7 * ihash(k, sd, 89)); }
+    for (const [a, b] of runs) { const tip = (x) => (a > -27 ? 0.16 * sstep(a + 1.1, a, x) : 0) + (b < 27 ? 0.16 * sstep(b - 1.1, b, x) : 0); // broken ends sag
+      m.set(OAK, 0.2); m.beam(along((x) => { const p = skin(x, stopY(x) + 0.05 - tip(x), sd, -0.14); return p; }, a, b), 0.5, 0.13, [0, 1, 0], 0.03, true, 9);
+      m.set(GILT, 0.5); m.beam(along((x) => skin(x, stopY(x) - 0.12, sd, 0.075), a, b), 0.07, 0.1, [0, 1, 0], 0.02, true, 9); }
+    for (const [s, x, , w] of BREACH.slice(3)) if (s === sd) for (let k = 0; k < 5; k++) { const h = ihash(k, round(x), 90), X = x - w + 2 * w * (k + 0.5) / 5, p = skin(X, 0.35, sd, -0.16); m.set(OAK, h); m.beam([p, [p[0] + (h - 0.5) * 0.3, 0.55 + 0.55 * h, p[2] + sd * (0.05 + 0.25 * h)]], 0.2, 0.18, [1, 0, 0], 0.03); } // stumps of the timbers m.beam(along((x) => skin(x, stopY(x) - 0.62, sd, 0.07), -27.9, -11), 0.05, 0.07, [0, 1, 0], 0.015, true, 9);
     // channels, deadeyes and shrouds
     for (const [mx, ty, tz, n, x0] of [[0, 17.4, 1.55, 7, -1.6], [16.4, 14.9, 1.3, 6, 15.2], [-16, 12.4, 1.05, 5, -17.4]]) {
       const yb = 0.85 + sheer(mx) + (mx > 10 ? 1.4 : mx < -10 ? 1.9 : 0), c0 = skin(x0 - 0.3, yb, sd, 0.42), c1 = skin(x0 + n * 0.62, yb, sd, 0.42); m.set(OAK); m.beam([c0, c1], 0.75, 0.12); const top = [], bot = [];
@@ -215,11 +230,14 @@ function meshGalleon() {
       for (const [hx, hz, rx, rz] of RT) { const d = (zm - hz) / rz; if (abs(d) < 1) { const w = rx * sqrt(1 - d * d); I = cutI(I, hx - w * (0.7 + 0.6 * ihash(row, 5, 1)), hx + w * (0.7 + 0.6 * ihash(row, 6, 1))); } }
       for (const [a, b] of I) { const n = max(1, Math.ceil((b - a) / 0.85)); for (let k = 0; k < n; k++) {
         const xa = mix(a, b, k / n), xb = mix(a, b, (k + 1) / n), la = shb(xa, y) - 0.28, lb = shb(xb, y) - 0.28; const c = (z, l) => clamp(z, -l, l); if (la < 0.1 && lb < 0.1) continue; const za0 = c(z0, max(la, 0)), za1 = c(z1, max(la, 0)), zb0 = c(z0, max(lb, 0)), zb1 = c(z1, max(lb, 0)); if (za1 - za0 < 0.02 && zb1 - zb0 < 0.02) continue;
-        const id = floor(((xa + xb) / 2 + ihash(row, 7, round(y)) * 6) / 6), rn = ihash(id, row, 11 + round(y)), t = y + 0.115 + rn * 0.008, e = 0.012; m.set(DECK, rn);
-        m.quad([xa, t, za1 - e], [xb, t, zb1 - e], [xb, t, zb0 + e], [xa, t, za0 + e], 0.012, xa); m.quad([xa, t - 0.02, za1], [xb, t - 0.02, zb1], [xb, t, zb1 - e], [xa, t, za1 - e], 0, xa); m.quad([xa, t, za0 + e], [xb, t, zb0 + e], [xb, t - 0.02, zb0], [xa, t - 0.02, za0], 0.26, xa);
-        const g = m.i; m.i = INT; m.quad([xa, y - 0.11, za0], [xb, y - 0.11, zb0], [xb, y - 0.11, zb1], [xa, y - 0.11, za1], 0, xa); m.i = g;
+        const id = floor(((xa + xb) / 2 + ihash(row, 7, round(y)) * 6) / 6), rn = ihash(id, row, 11 + round(y)), t = y + 0.115 + rn * 0.008, e = 0.012; m.set(DECK, rn); const T0 = t + droop(xa, y, (za0 + za1) / 2), T1 = t + droop(xb, y, (zb0 + zb1) / 2), U0 = T0 - 0.225, U1 = T1 - 0.225;
+        m.quad([xa, T0, za1 - e], [xb, T1, zb1 - e], [xb, T1, zb0 + e], [xa, T0, za0 + e], 0.012, xa); m.quad([xa, T0 - 0.02, za1], [xb, T1 - 0.02, zb1], [xb, T1, zb1 - e], [xa, T0, za1 - e], 0, xa); m.quad([xa, T0, za0 + e], [xb, T1, zb0 + e], [xb, T1 - 0.02, zb0], [xa, T0 - 0.02, za0], 0.26, xa);
+        const g = m.i; m.i = INT; m.quad([xa, U0, za0], [xb, U1, zb0], [xb, U1, zb1], [xa, U0, za1], 0, xa); m.i = g;
       } }
     }
+    // round the rotted holes: plank ends that broke and hang, and the beam below cracked through
+    for (const [hx, hz, rx, rz] of RT) for (let k = 0; k < 14; k++) { const h = ihash(k, round(hx), 41), a = k / 14 * TAU, c = cos(a), X = hx + c * rx * 0.86, Z = hz + sin(a) * rz * 0.9; if (abs(c) < 0.35 || abs(Z) > shb(X, y) - 0.4) continue; const L = 0.35 + 0.75 * h, q = -0.35 - 0.9 * h, sx = c > 0 ? -1 : 1; m.set(DECK, h); m.i = EXT;
+      m.beam([[X - sx * 0.25, y - 0.17, Z], [X + sx * L * cos(q), y - 0.17 + L * sin(q), Z + (h - 0.5) * 0.1]], 0.24, 0.05, [0, 1, 0], 0.012); }
     // coamings and gratings
     m.i = up ? EXT : INT; for (const [a, b, w] of HH) { const h = y === 0 ? 0.42 : 0.16, c = y + h / 2; m.set(OAK, 0.5); for (const s of [-1, 1]) { m.beam([[a - 0.12, c, s * (w + 0.06)], [b + 0.12, c, s * (w + 0.06)]], 0.2, h + 0.24); m.beam([[s < 0 ? a - 0.06 : b + 0.06, c, -w], [s < 0 ? a - 0.06 : b + 0.06, c, w]], 0.2, h + 0.24); } }
     if (y > -6) { m.i = INT; for (let x = Math.ceil((x0 - 0.7) / 1.4) * 1.4 + 0.7; x < x1; x += 1.4) { const l = shb(x, y - 0.3) - 0.25; if (l < 0.5) continue; let I = [[-l, l]]; for (const h of HH) if (x > h[0] && x < h[1]) I = cutI(I, -h[2], h[2]); for (const [hx, hz, rx, rz] of RT) if (abs(x - hx) < rx * 0.6) I = cutI(I, hz - rz * 0.7, hz + rz * 0.7);
@@ -248,7 +266,7 @@ function meshGalleon() {
   // ---- stairs with strings, treads and a handrail
   m.i = EXT; for (const s of [-1, 1]) for (const [xa, xb, y1, zc, w, n] of [[-8.6, -12, 3.2, 3.85, 1.1, 8], [10.8, 14, 2.8, 3.15, 1.1, 7]]) { for (let k = 0; k < n; k++) { const x = mix(xa, xb, (k + 0.5) / n), y = (k + 1) * y1 / n; m.set(DECK); m.box(min(x - 0.24, x + 0.24), y - 0.05, s * zc - w / 2, max(x - 0.24, x + 0.24), y + 0.02, s * zc + w / 2); } for (const q of [-1, 1]) { const z = s * zc + q * (w / 2 + 0.03); m.set(OAK); m.beam([[xa, 0.1, z], [xb, y1 - 0.05, z]], 0.08, 0.34); if (q === -s) { m.beam([[xa, 1.05, z], [xb, y1 + 0.95, z]], 0.09, 0.08); for (const t of [0.03, 0.5, 0.97]) m.beam([[mix(xa, xb, t), y1 * t, z], [mix(xa, xb, t), y1 * t + 1, z]], 0.09, 0.09, [1, 0, 0]); } } }
   // balustrades at the breaks of the decks
-  for (const [x, y, l] of [[-12, 3.32, 3.15], [14, 2.92, 2.5], [-20, 6.22, 3.6]]) { for (let z = -l; z <= l + 0.01; z += 0.29) if (rnd() > 0.1) baluster(x, y, z, 0.92, OAK); m.set(OAK); m.beam([[x, y + 0.98, -l - 0.1], [x, y + 0.98, l + 0.1]], 0.2, 0.12); m.beam([[x, y + 0.02, -l], [x, y + 0.02, l]], 0.18, 0.08); }
+  for (const [x, y, l] of [[-12, 3.32, 3.15], [14, 2.92, 2.5], [-20, 6.22, 3.6]]) { for (let z = -l; z <= l + 0.01; z += 0.29) if (rnd() > 0.24) baluster(x, y, z, 0.92, OAK); m.set(OAK); m.beam([[x, y + 0.98, -l - 0.1], [x, y + 0.98, l + 0.1]], 0.2, 0.12); m.beam([[x, y + 0.02, -l], [x, y + 0.02, l]], 0.18, 0.08); }
   // ---- masts, tops, yards, sails
   const mast = (a, b, r0, r1, yEnd) => { const P = [], n = 26; for (let k = 0; k <= n; k++) { const t = k / n; P.push(mix3(a, b, t)); } const ax = nrm3([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), L = hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), pr = []; for (let k = 0; k <= n; k++) pr.push([mix(r0, r1, k / n), L * k / n]); m.set(OAK, 0.45); m.lathe(pr, a, ax, 18, 0.9); m.lathe([[r1 * 0.9, L - 0.1], [0, L - 0.35]], a, ax, 18); for (let y = 2; y < L - 1; y += 2.6) { const r = mix(r0, r1, y / L) + 0.018; m.set(y % 5.2 < 2.6 ? IRON : ROPE); m.lathe([[r - 0.02, y - 0.09], [r, y - 0.09], [r, y - 0.09], [r, y + 0.09], [r, y + 0.09], [r - 0.02, y + 0.09]], a, ax, 18); } };
   mast([0, -7, 0], [0, 29.6, 0], 0.6, 0.23); mast([16, -6.5, 0], [16.84, 23.6, 0], 0.52, 0.22); mast([-16, -3.3, 0], [-16, 18.6, 0], 0.42, 0.26);
