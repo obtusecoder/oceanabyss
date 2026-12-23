@@ -4,7 +4,7 @@ Progress (a stage starts only when the user says so; ticked off when done):
 
 - [x] Stage 0: Floating rock and natural colours
 - [x] Stage 1: Water and light (the plant sparkle line is on hold, see below)
-- [ ] Stage 2: Galleon
+- [x] Stage 2: Galleon (shared growth code: source/src/growth.js and seaGrowth() in shaders.js)
 - [ ] Stage 3: Reef and seabed
 - [ ] Stage 4: Animals
 - [ ] Stage 5: Wrecks and ruins

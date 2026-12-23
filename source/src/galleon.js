@@ -109,7 +109,7 @@ function layWreckage() {
     drift.push([x, y - 0.12, z, rx, ry, rz, c((shipGround(x + e, z) - shipGround(x - e, z)) / (2 * e)), c((shipGround(x, z + e) - shipGround(x, z - e)) / (2 * e)), 1]);
   }
   for (const [x, z, a, L, r] of [[-7.4, 8.7, 0.5, 3.6, 0.17], [-3.2, 9.2, 2.5, 4.2, 0.18], [-0.4, 8.3, 1.1, 2.4, 0.15], [-18.6, 7.7, 0.25, 3.2, 0.17], [-13.8, 8.4, 2.2, 2.8, 0.15], [8.6, -9, 2.7, 3, 0.16], [-14.5, -8.6, 0.35, 3.8, 0.18], [-27, 5.6, 1.9, 3, 0.16]]) {
-    const q = [-1, 1].map((s) => { const X = x + cos(a) * L * 0.5 * s, Z = z + sin(a) * L * 0.5 * s; return [X, shipGround(X, Z) + r * 0.5 + (s > 0 ? 0.18 : 0), Z]; }); timber.push([q[0], q[1], r]);
+    const q = [-1, 1].map((s) => { const X = x + cos(a) * L * 0.5 * s, Z = z + sin(a) * L * 0.5 * s; return [X, shipGround(X, Z) + r * 0.5 + (s > 0 ? 0.18 : 0), Z]; }); timber.push([q[0], q[1], r + 0.08]);
   }
   return { drift, timber };
 }
@@ -356,7 +356,8 @@ function meshGalleon() {
 
   // ---- silt, and what fell off her
   const seed0 = _seed; rseed(2207); m.i = EXT; for (const d of WRECKAGE.drift) { m.i = d[8] || d[1] > -0.5 ? EXT : INT; growDrift(m, d, d[8] ? (x, y, z) => abs(z) > shb(x, y) - 0.2 : null); }
-  m.i = EXT; for (const [a, b, r] of WRECKAGE.timber) { m.set(OAK, rnd()); const w = mix3(a, b, 0.5); w[1] += rr(-0.04, 0.06); m.beam([a, w, b], r * 1.8, r * 1.7, [0, 1, 0], 0.03); for (let k = 0; k < 3; k++) { const e = rr(-0.1, 0.1), f = rr(-0.08, 0.08), l = rr(0.15, 0.5); m.beam([[b[0], b[1] + e, b[2] + f], [b[0] + (b[0] - a[0]) * l * 0.25, b[1] + e + rr(-0.05, 0.05), b[2] + f + (b[2] - a[2]) * l * 0.25]], 0.08, 0.07, [0, 1, 0], 0.015); } }
+  m.i = EXT; for (const [a, b, R] of WRECKAGE.timber) { const r = R - 0.08; // (solid a little beyond the wood: the grid is coarse)
+    m.set(OAK, rnd()); const w = mix3(a, b, 0.5); w[1] += rr(-0.04, 0.06); m.beam([a, w, b], r * 1.8, r * 1.7, [0, 1, 0], 0.03); for (let k = 0; k < 3; k++) { const e = rr(-0.1, 0.1), f = rr(-0.08, 0.08), l = rr(0.15, 0.5); m.beam([[b[0], b[1] + e, b[2] + f], [b[0] + (b[0] - a[0]) * l * 0.25, b[1] + e + rr(-0.05, 0.05), b[2] + f + (b[2] - a[2]) * l * 0.25]], 0.08, 0.07, [0, 1, 0], 0.015); } }
   for (const [cx, cz, sx, sz, n] of [[-3.9, 8.9, 5, 1.6, 22], [10.2, -8.8, 3.4, 1.4, 14], [-16.6, 8.2, 3.6, 1.7, 18], [5, -8.4, 3.4, 1.2, 12], [-28.5, 0, 2, 4, 12]]) for (let k = 0; k < n; k++) {
     const x = cx + rr(-1, 1) * sx, z = cz + rr(-1, 1) * sz, y = shipGround(x, z), a = rnd() * TAU, L = rr(0.4, 2.1); if (abs(z) < shb(x, y) + 0.4 && x > -28) continue;
     if (rnd() < 0.3) { m.set(STONE); m.at(x, y + 0.02, z, rnd() * 6, rnd() * 3, rnd() * 3, rr(0.09, 0.24), () => m.lathe([[0, -0.8], [0.75, -0.55], [1, 0.05], [0.7, 0.6], [0, 0.85]], [0, 0, 0], [0, 1, 0], 7)); }
