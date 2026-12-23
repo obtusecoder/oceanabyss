@@ -191,6 +191,20 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
 .pad #pr b:before { content: var(--px, "X"); }
 #pr b { display: inline-block; min-width: 1.3em; margin-right: .5em; padding: .15em .4em; border-radius: .3em; background: #e8fbff; color: #03222d; text-shadow: none; }
 
+/* photo mode: the picture, and a panel that can be put away */
+.ph #hd, .ph #o, .ph #i, #ph[hidden], body:not(.g) #ph { display: none !important; }
+.ph #c { cursor: grab; } .ph #c:active { cursor: grabbing; }
+#ph { position: absolute; inset: 0; pointer-events: none; color: #f2fbfc; font: 400 clamp(12px, calc(.4 * var(--vw) + .75 * var(--vh)), 26px)/1.4 Inter, "Segoe UI", system-ui, sans-serif; }
+#pc { position: absolute; right: 1.6em; top: 50%; transform: translateY(-50%); width: 23em; max-height: calc(94 * var(--vh)); overflow: auto; scrollbar-width: none; box-sizing: border-box; padding: 1.2em 1.4em; border-radius: .7em; background: #021b27c7; display: grid; grid-template-columns: 7em 1fr 4em; align-items: center; row-gap: .35em; pointer-events: auto; }
+#pc output { text-align: right; font-variant-numeric: tabular-nums; }
+.pb { grid-column: 1 / -1; display: flex; justify-content: space-between; margin-top: .6em; }
+#pc button { padding: .15em 0; border-bottom: 2px solid #ffffff40; } #pc button:hover { border-color: #ffd36b; } #ph-go { font-weight: 600; color: #ffd36b; }
+#ph-t { grid-column: 1 / -1; margin: .6em 0 0; font-size: .88em; opacity: .7; text-wrap: pretty; }
+#ph-sh { display: none; position: absolute; right: calc(var(--sr) + 1.4em); top: calc(var(--st) + 1.2em); padding: .5em 1em; border-radius: 2em; background: #021b2780; pointer-events: auto; }
+.phx #pc { display: none; } .phx.touch #ph-sh { display: block; }
+#pq { position: absolute; left: 0; right: 0; bottom: 1.6em; text-align: center; font-weight: 600; text-shadow: 0 1px 6px #001018; opacity: 0; transition: opacity .3s; } #pq.on { opacity: 1; }
+.pad #ph :focus { outline: none; color: #ffd36b; --t: #ffd36b; border-color: #ffd36b; }
+
 /* touch: a stick under the left thumb, buttons around the right one, HUD numbers out of their way at the top left */
 #tc { display: none; position: absolute; inset: 0; pointer-events: none; font-size: clamp(14px, calc(4 * var(--vh)), 23px); color: #f2fbfc; }
 .touch:not(.pad) .g #tc { display: block; }
@@ -231,7 +245,14 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
 .touch #ml .mf { font-size: .9em; }
 .touch #mk { display: none; }
 .touch #m { font-size: clamp(14px, calc(.55 * var(--vw) + .95 * var(--vh)), 34px); }
-.touch #g > button { line-height: 2.3; font-size: min(1.5em, calc(5 * var(--vh))); }
+.touch #g > button { line-height: 2.15; font-size: min(1.5em, calc(4.5 * var(--vh))); }
+/* photo mode on a phone: a narrow panel at the edge, the up and down buttons beside it */
+.ph #tc > [data-t=fast], .ph #tc > [data-t=torch], .ph #tc > [data-t=chart] { display: none !important; }
+.touch #ph { font-size: clamp(12px, calc(3.35 * var(--vh)), 19px); }
+.touch #pc { right: calc(var(--sr) + .6em); width: 21em; padding: .7em 1em; row-gap: 0; grid-template-columns: 6em 1fr 3.6em; } .touch #pc button { padding: .35em .2em; }
+.touch #pc input[type=range] { height: 2em; } .touch #ph-t, .touch .pz4 { display: none; }
+.touch.ph:not(.phx) #tc > [data-t=up], .touch.ph:not(.phx) #tc > [data-t=down] { right: calc(var(--sr) + 21em); }
+.touch.swap #pc { right: auto; left: calc(var(--sl) + .6em); } .touch.swap.ph:not(.phx) #tc > [data-t=up], .touch.swap.ph:not(.phx) #tc > [data-t=down] { right: auto; left: calc(var(--sl) + 21em); }
 .touch input[type=range] { --k: 1.7em; height: 2.6em; touch-action: pan-y; }
 .touch input[type=range]::-webkit-slider-thumb { width: 1.7em; height: 1.7em; }
 .touch input[type=range]::-moz-range-thumb { width: 1.7em; height: 1.7em; }
@@ -263,6 +284,21 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
     <symbol id=i-close viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   </svg>
 </div>
+<div id=ph hidden>
+  <div id=pc>
+    <label for=ph-h>Time of day</label><input id=ph-h type=range min=0 max=24 step=.25><output id=pv-h></output>
+    <label for=ph-s>Storm</label><input id=ph-s type=range min=0 max=1 step=.05><output id=pv-s></output>
+    <label for=ph-lens>Lens</label><input id=ph-lens type=range min=0 max=1 step=.02><output id=pv-lens></output>
+    <label for=ph-roll>Tilt</label><input id=ph-roll type=range min=-45 max=45 step=1><output id=pv-roll></output>
+    <label for=ph-ex>Brightness</label><input id=ph-ex type=range min=.3 max=3 step=.05><output id=pv-ex></output>
+    <label for=ph-sat>Colour</label><input id=ph-sat type=range min=0 max=1.6 step=.05><output id=pv-sat></output>
+    <label for=ph-blur>Focus blur</label><input id=ph-blur type=range min=0 max=1 step=.05><output id=pv-blur></output>
+    <div class=pb><span>World <button id=ph-mv></button></span><span>Torch <button id=ph-tr></button></span><span class=pz4>Size <button id=ph-sz></button></span></div>
+    <div class=pb><button id=ph-go>Save photo</button><button id=ph-rs>Reset</button><button id=ph-hd>Hide</button><button id=ph-ex2>Done</button></div>
+    <p id=ph-t></p>
+  </div>
+  <button id=ph-sh>Show panel</button><div id=pq></div>
+</div>
 <div id=m>
   <div id=a>
     <h1 id=h1>Ocean<br>Abyss</h1>
@@ -274,6 +310,7 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
         <button id=qb data-p=qs>Quests</button>
         <button id=lb data-p=lg>Logbook</button>
         <button id=mm class=pz>Map</button>
+        <button id=pm class=pz>Photo mode</button>
         <button class=fr data-p="op au">Settings</button>
         <button class=pz data-p=op>View</button>
         <button class=pz data-p=au>Sound</button>
@@ -314,7 +351,7 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
       <b>T</b><span>Torch</span><b>Esc</b><span>Menu</span>
       <b>J</b><span>Quests</span><b>U</b><span>Mute</span>
       <b>H</b><span>Stats</span><b>B</b><span>Benchmark</span>
-      <b>1 to 6</b><span>Viewpoints</span><i></i>
+      <b>1 to 6</b><span>Viewpoints</span><b>P</b><span>Photo mode</span>
       <p>Interact clips on your line, picks up relics and uses whatever is in reach. Right-click the map for a waypoint. Race up on the scooter to leap out of the water.</p>
     </div>
     <div id=kp hidden>
@@ -327,7 +364,7 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
       <b data-b="Right stick"></b><span>Look</span><b data-b="{Y}"></b><span>Map</span>
       <b data-b="{X}"></b><span>Interact</span><b data-b="D-pad down"></b><span>Logbook</span>
       <b data-b="D-pad up"></b><span>Torch</span><b data-b="D-pad left"></b><span>Quests</span>
-      <b data-b="{MENU}"></b><span>Menu</span><i></i>
+      <b data-b="{MENU}"></b><span>Menu</span><b data-b="D-pad right"></b><span>Photo mode</span>
       <p>Interact clips on your line, picks up relics and uses whatever is in reach. Race up on the scooter to leap out of the water.</p>
     </div>
     <div id=gp hidden>

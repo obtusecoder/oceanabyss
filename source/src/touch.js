@@ -8,7 +8,7 @@ let tcLock = false, tcTap = -1e9, tcMoved = false, tcD0 = 0, tcZ0 = 1; // scoote
 const tcRot = matchMedia('(orientation:portrait) and (pointer:coarse)'); // held upright: the page lies on its side
 const tcPos = (t) => { TP[0] = tcRot.matches ? t.clientY : t.clientX; TP[1] = tcRot.matches ? innerWidth - t.clientX : t.clientY; return TP; };
 const pageRect = (e) => { const r = e.getBoundingClientRect(); return tcRot.matches ? { left: r.top, top: innerWidth - r.right, width: r.height, height: r.width, right: r.bottom, bottom: innerWidth - r.left } : r; };
-function setTouch(on) { if (on) setPad(false); if (on === touchOn) return; touchOn = on; document.documentElement.classList.toggle('touch', on); if (!on) touchDrop(); if (menu) words(); if (mapOn) mapDraw(); }
+function setTouch(on) { if (on) setPad(false); if (on === touchOn) return; touchOn = on; document.documentElement.classList.toggle('touch', on); if (!on) touchDrop(); if (menu) words(); if (mapOn) mapDraw(); if (PH.on) photoHint(); }
 function setSwap(v) { tcSwap = !!v; $g('tw').textContent = tcSwap ? 'On' : 'Off'; document.documentElement.classList.toggle('swap', tcSwap); }
 $g('tw').onclick = () => { setSwap(!tcSwap); keepOpt(); };
 // every finger is forgotten: the menu or the map opened, or the page lost them

@@ -413,14 +413,15 @@ let passUp, bgUp, passAO, passAOB, bgAO, bgAOB, passScene, passRays, passBlur, b
 const NB = 6;
 function resize() {
   DW = max(2, round(canvas.clientWidth * devicePixelRatio)); DH = max(2, round(canvas.clientHeight * devicePixelRatio));
-  if (CAP) { DW = +CAPQ.get('w') || 2560; DH = +CAPQ.get('h') || 1440; pix = DW * DH; }
+  if (CAP) { DW = +CAPQ.get('w') || 2560; DH = +CAPQ.get('h') || 1440; if (!PH.w) pix = DW * DH; }
+  if (PH.w) { DW = PH.w; DH = PH.hh; } // a picture is being taken: the window keeps its size
   const s = min(1, sqrt(pix / (DW * DH)));
   const w = max(2, round(DW * s) & ~1), h = max(2, round(DH * s) & ~1);
   if (w === W && h === H && canvas.width === DW && canvas.height === DH) return;
   dynN = dynG = dynGN = 0; dynT = -300; // let the new size settle before measuring again
-  W = w; H = h; canvas.width = DW; canvas.height = DH;
+  W = w; H = h; if (!PH.w) { canvas.width = DW; canvas.height = DH; } photoFree();
   if (CAP) { capT?.destroy(); capT = tex(W, H, FMT, TU.RENDER_ATTACHMENT | TU.COPY_SRC); capV = capT.createView(); capB?.destroy(); capB = device.createBuffer({ size: W * H * 4, usage: BU.COPY_DST | BU.MAP_READ }); }
-  else ctx.configure({ device, format: FMT, alphaMode: 'opaque' });
+  else if (!PH.w) ctx.configure({ device, format: FMT, alphaMode: 'opaque' });
   for (const t of targets) t.destroy();
   const tMS = tex(AA > 1 ? W : 1, H, HDR, TU.RENDER_ATTACHMENT, { samples: AA }), tDp = tex(W, H, DEPTH, TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING, { samples: AA });
   const tRes = tex(W, H, HDR, TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING), tRay = tex(W / 2, H / 2, HDR, TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING), tRay2 = tex(W / 2, H / 2, HDR, TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING);
@@ -429,7 +430,7 @@ function resize() {
   if (pFx) { const t = tex(W, H, LDR, TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING); targets.push(t); bgFx = device.createBindGroup({ layout: pFx.getBindGroupLayout(0), entries: [{ binding: 0, resource: vUp }, { binding: 1, resource: sClamp }] }); vUp = t.createView(); passFx = { colorAttachments: [colorAtt(vUp, true)] }; }
   const bl = [];
   for (let i = 0; i < NB; i++) { const t = tex(max(1, W >> (i + 1)), max(1, H >> (i + 1)), HDR, TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING); bl.push(t); targets.push(t); }
-  const vDp = tDp.createView(), vRes = tRes.createView(), vRay = tRay.createView(), vRay2 = tRay2.createView(), vBl = bl.map((t) => t.createView());
+  PH.src = vUp; const vDp = PH.dp = tDp.createView(), vRes = tRes.createView(), vRay = tRay.createView(), vRay2 = tRay2.createView(), vBl = bl.map((t) => t.createView());
   // without anti-aliasing (Low) the scene goes straight into the resolve target, and tMS is one unused column
   passScene = { colorAttachments: [{ view: AA > 1 ? tMS.createView() : vRes, resolveTarget: AA > 1 ? vRes : undefined, loadOp: 'clear', storeOp: AA > 1 ? 'discard' : 'store', clearValue: [0, 0, 0, 1] }],
     depthStencilAttachment: { view: vDp, depthClearValue: 0, depthLoadOp: 'clear', depthStoreOp: 'store' } };
@@ -597,6 +598,7 @@ let render = () => {
   m[56] = EXPO * (0.6 + 0.4 * ek) * (1 + 0.5 * F[CVK]); { const x = 1 + (SKY.ex - 1) * (1 - F[CVK]); m[56] *= x; m[59] = F[TOR] / pow(x, 0.7); } m[57] = RAYS; if (cy > 0) m[56] = EXPO * 0.74 * (1 + 1.3 * (1 - SKY.day)); m[58] = det;
   // like a dive camera, the picture darkens a little when it is pointed at the bright surface
   if (cy < 0 && fy > 0) m[56] *= 1 - 0.42 * fy * fy * (3 - 2 * fy) * exp(cy / 60) * (1 - F[CVK]);
+  if (PH.on) m[56] *= PH.ex;
   m[76] = F[LGX]; m[77] = F[LGY]; m[78] = F[LGZ]; m[79] = F[SPD];
   // open-ocean shadow map: re-rendered around the camera after it has moved 40 m, or when new tiles have settled in
   let sh2 = false;
@@ -735,9 +737,9 @@ let render = () => {
   // composite
   r = e.beginRenderPass(passPost); r.setPipeline(pPost); r.setBindGroup(0, bgPost); r.draw(3); r.end();
   if (pFx) { r = e.beginRenderPass(passFx); r.setPipeline(pFx); r.setBindGroup(0, bgFx); r.draw(3); r.end(); }
-  UPU[3] = F[TIME]; Q.writeBuffer(uboU, 0, UPU);
-  passUp.colorAttachments[0].view = CAP ? capV : ctx.getCurrentTexture().createView();
-  r = e.beginRenderPass(passUp); r.setPipeline(pUp2); r.setBindGroup(0, bgUp); r.draw(3); r.end();
+  UPU[3] = F[TIME]; Q.writeBuffer(uboU, 0, UPU); const bgP = PH.on ? photoPass(e) : null;
+  passUp.colorAttachments[0].view = PH.view ? PH.view : CAP ? capV : ctx.getCurrentTexture().createView();
+  r = e.beginRenderPass(passUp); r.setPipeline(pUp2); r.setBindGroup(0, bgP || bgUp); r.draw(3); r.end();
   if (slot) { e.resolveQuerySet(qs, 0, 2, qResolve, 0); e.copyBufferToBuffer(qResolve, 0, slot.b, 0, 16); }
   submitList[0] = e.finish();
   Q.submit(submitList);
@@ -874,10 +876,10 @@ function step(dtr) {
       const end = k < 1 ? (det > DETMIN ? mid : PIXMIN) : det < 1 ? mid : top;
       pix *= k; if (k < 1 ? pix < end : pix > end) pix = end;
     } else { det *= sqrt(k); det = det < DETMIN ? DETMIN : det > 1 ? 1 : det; }
-    if (was !== pix + det) keep('abyssal', [LV, pix < top ? pix | 0 : '', det]); // nothing kept at full resolution
+    if (was !== pix + det && !PH.on) keep('abyssal', [LV, pix < top ? pix | 0 : '', det]); // nothing kept at full resolution
     dynN = dynT = dynG = dynGN = 0; resize();
   }
-  F[TIME] += dt;
+  if (!PH.on || PH.move) F[TIME] += dt;
   {
     if (padN) padTick(dt);
     // looking: in water through two cascaded low-pass stages, a body in water turns softly; on foot and in the air at once
@@ -885,8 +887,8 @@ function step(dtr) {
     const ax = lkx * kq, ay = lky * kq; lkx -= ax; lky -= ay; l2x += ax; l2y += ay;
     const dyw = l2x * kq, dpt = l2y * kq; l2x -= dyw; l2y -= dpt;
     const yaw = F[YAW] + dyw; let pitch = F[PIT] - dpt; pitch = pitch < -1.55 ? -1.55 : pitch > 1.55 ? 1.55 : pitch;
-    F[YAW] = yaw; F[PIT] = pitch; if (F[AIR] && abs(dpt) > 0.003) AR.auto = 0; caveTick(dt);
-    if (front) frontPose(dt); else swim(dt, dyw, kf - kb + pmf + tmf, kr - kl + pmr + tmr, ku - kd + pmu + tmu, ks || pbst || tbst ? 1 : 0); airTick(dt);
+    F[YAW] = yaw; F[PIT] = pitch; if (F[AIR] && abs(dpt) > 0.003) AR.auto = 0; caveTick(PH.on ? 0 : dt);
+    if (PH.on) photoMove(dt); else if (front) frontPose(dt); else swim(dt, dyw, kf - kb + pmf + tmf, kr - kl + pmr + tmr, ku - kd + pmu + tmu, ks || pbst || tbst ? 1 : 0); if (!PH.on) airTick(dt);
     // torch: brighter the deeper it gets and inside the wreck, faint in the sunlit shallows
     shipL(F[CX], F[CY], F[CZ], _sl);
     inWreck = F[CVK] > 0.5 ? 0 : shullOuter(_sl[0], _sl[1], _sl[2]) < 0 && _sl[1] < stopY(_sl[0]) - 0.3 ? 1 : 0;
@@ -894,7 +896,7 @@ function step(dtr) {
     F[TOR] += ((torchOn ? 6.5 * (0.12 + 0.88 * dk) + 7 * clamp((-F[CY] - 60) / 60, 0, 1) * (F[CVK] > 0.5 ? 0.85 : 1) : 0) - F[TOR]) * (1 - exp(-dt * 5));
   }
   if (gpuErr === 1 && !menu) { gpuErr = 2; toast('Something could not be drawn', 'Try a newer browser or graphics driver'); }
-  skyTick(dt); fauna(dt); critters(dt); gameTick(dt);
+  if (PH.on) photoTick(dt); else { skyTick(dt); fauna(dt); critters(dt); gameTick(dt); }
   if (F[CVK] < 0.985) tilesUpdate(F[CX], F[CZ]);
   render();
   mapTick(dt);
@@ -917,6 +919,7 @@ const key = (e, v) => {
       else if (e.code === 'KeyM') mapKey();
       else if (e.code === 'KeyL') logKey();
       else if (e.code === 'KeyJ') questKey();
+      else if (e.code === 'KeyP') photoStart();
       else if (e.code === 'KeyF') puzzleUse();
       else if (e.code === 'Escape') back();
       else if (mapOn && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) mapPick(e.code === 'ArrowUp' ? -1 : 1);
@@ -929,6 +932,7 @@ const key = (e, v) => {
 // (Esc closes whatever is open: the map, then the menu once the dive has begun)
 addEventListener('keydown', (e) => {
   if (menu && (e.code === 'Escape' || (e.code === 'KeyL' && !logEl.hidden) || (e.code === 'KeyJ' && !qsEl.hidden)) && dived && !e.repeat) { go(); return; }
+  if (PH.on) { photoKeys(e); return; }
   if (menu && dived && !front && !e.repeat && (e.code === 'KeyL' || e.code === 'KeyJ')) { const b = $(e.code === 'KeyL' ? 'lb' : 'qb'); panel(b); mark(b); return; }
   if (menu && e.code !== 'KeyH' && e.code !== 'KeyU') return; sound(); if (e.code !== 'Escape') regrab(); key(e, 1);
 });
@@ -938,9 +942,9 @@ const capture = () => { sound(); const p = canvas.requestPointerLock({ unadjuste
 // Esc in the browser frees the mouse, and it can't be taken back until a second later and a key or button is pressed:
 // after Esc has closed the map or the menu, the first chance is used
 let freeT = -1e9, wantLock = false, grabT = 0, dived = false;
-const regrab = () => { const n = performance.now(); if (wantLock && !menu && !mob && !touchOn && !document.pointerLockElement && n - freeT > 1300 && n - grabT > 300 && (!navigator.userActivation || navigator.userActivation.isActive)) { grabT = n; capture(); } };
+const regrab = () => { const n = performance.now(); if (wantLock && !menu && !PH.on && !mob && !touchOn && !document.pointerLockElement && n - freeT > 1300 && n - grabT > 300 && (!navigator.userActivation || navigator.userActivation.isActive)) { grabT = n; capture(); } };
 function back() { if (performance.now() - freeT < 250) return; if (mapOn) { mapKey(); wantLock = true; } else ui(true); }
-canvas.addEventListener('click', () => { if (mapOn) return; if (document.pointerLockElement === canvas) puzzleUse(); else capture(); });
+canvas.addEventListener('click', () => { if (mapOn || PH.on) return; if (document.pointerLockElement === canvas) puzzleUse(); else capture(); });
 addEventListener('mousemove', (e) => { if (mapOn && !menu) { mapMove(e, document.pointerLockElement === canvas); return; } if (document.pointerLockElement === canvas) { const k = lookK * F[FOV] / 0.6; mdx += e.movementX * k; mdy += e.movementY * k; } else regrab(); });
 addEventListener('blur', release);
 
@@ -977,7 +981,7 @@ const jump = () => { F[S2X] = 1e9; F[VX] = F[VY] = F[VZ] = 0; F[LGX] = F[CX]; F[
 const START = [152, -34, -14, 61, -27, 2];
 const toFront = () => { HOME[0] = F[CX]; HOME[1] = dryAt(F[CX], F[CZ]) ? landUp(F[CX], F[CY], F[CZ]) : min(F[CY], -1); HOME[2] = F[CZ]; HOME[3] = F[YAW]; HOME[4] = F[PIT]; F[AIR] = 0; front = 1e-3; frontPose(0); jump(); };
 const ui = (m) => {
-  if (dead) return;
+  if (dead) return; if (m) photoEnd();
   menu = m; body.className = m ? (front ? 'm f' : 'm') : document.pointerLockElement ? 'g p' : 'g';
   // focus the dive button so Enter works (delayed: it can't take focus while still hidden)
   if (m) { panel(null); words(); mark(bDive); if (logWant) { const b = $(logWant > 1 ? 'qb' : 'lb'); logWant = 0; panel(b); mark(b); } release(); setTimeout(() => menu && (ITEMS.find((b) => b.classList.contains('on')) || bDive).focus(), 100); } else document.activeElement.blur();
@@ -991,10 +995,12 @@ const go = () => {
   if (padOn) padSound(); else if (!mob && !touchOn) capture();
 };
 bDive.onclick = go; $('o').onclick = () => ui(true); $('mm').onclick = () => { go(); if (!mapOn) mapKey(); };
+$('pm').onclick = () => { ui(false); dived = true; photoStart(); };
 $('lv').onclick = () => { if (!CAP) gameSave(); if (mapOn) mapKey(); dived = false; toFront(); ui(true); };
 // detail buttons: the current level is lit, the others reload the page with theirs
 $('q').querySelectorAll('button').forEach((b, i) => { if (i === 2 - LV) b.className = 'on'; else b.onclick = () => { keep('abyssal', 2 - i); location.reload(); }; });
 document.addEventListener('pointerlockchange', () => {
+  if (PH.on) { if (document.pointerLockElement) document.exitPointerLock(); body.className = 'g'; return; }
   if (document.pointerLockElement) { wantLock = false; ui(false); return; }
   freeT = performance.now(); if (mapOn && !menu) { mapKey(); wantLock = true; ui(false); } else ui(true); // Esc with the map open only closes the map
 });
@@ -1049,6 +1055,7 @@ if (CAP) {
   // one of every living thing in rows on the open seabed round (x, z): k from .. to, seeds from sd
   window.__studio = (x, z, a, b, sd, sc, w = 1.5) => { const s = slotKey.indexOf(floor(x / TS) * 4096 + floor(z / TS)); if (s < 0) return 'no tile'; for (let k = 0; k < RK; k++) slotNR[s * RK + k] = 0; slotNL[s] = 0; const n = b - a, W = min(n, 6); for (let i = 0; i < n; i++) { const k = RP + a + i, px = x + (i % W - (W - 1) / 2) * w, pz = z - (i / W | 0) * w * 1.1, sp = k < RT ? k - RP : k - RT, q = i * 0.7; Q.writeBuffer(bOutR, (s * RK + k) * RCAP * 48, new Float32Array([px, hAt(px, pz) - 0.04 * (k < RT ? 1 : 0), pz, sc, 0, sin(q), 0, cos(q), k < RT ? isSponge(sp) ? 4 : 5 : 14, (sd + i * 0.377) % 1, 1, sp])); slotNR[s * RK + k] = 1; } return s; };
   window.__mon = () => MON.map((m, i) => [MONS[i][0], m.hard ? [m.hard.nv, m.hard.to.map((v) => v / 3 | 0)] : [m.mesh.nv, m.mesh.ib.length / 3]]);
+  window.__ph = { P: PH, start: photoStart, end: photoEnd, take: photoTake, set: photoSet, shoot: async () => { const b = new Uint8Array(await (await photoShoot()).arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768)); return btoa(s); } };
   window.__q = { set: (g) => qFollow(g), get: () => { qAim(); return [trackI === QT ? QP : '', qVia, ...QPT]; }, steps: () => CHAPS.map((_, c) => qSteps(c)), done: qDone, way: qWay, net: qNet };
   window.__ship = () => [SHIP.c, SHIP.q, GAL.nv, GAL.ib.length / 3, GAL.nExt / 3, GAL.nBig / 3];
   window.__ready = true;

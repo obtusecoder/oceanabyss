@@ -17,7 +17,7 @@ function padNames(id) {
   document.documentElement.style.setProperty('--px', `"${PNAME.X}"`);
   for (const e of document.querySelectorAll('#kp [data-b]')) e.textContent = e.dataset.b.replace(/\{(\w+)\}/g, (_, b) => PNAME[b]);
 }
-function setPad(on) { if (on === padOn) return; padOn = on; document.documentElement.classList.toggle('pad', on); if (menu) words(); if (mapOn) mapDraw(); }
+function setPad(on) { if (on === padOn) return; padOn = on; document.documentElement.classList.toggle('pad', on); if (menu) words(); if (mapOn) mapDraw(); if (PH.on) photoHint(); }
 addEventListener('gamepadconnected', (e) => { padN++; document.documentElement.classList.add('pads'); if (e.gamepad.mapping !== 'standard' && !menu) toast('Controller not recognised', 'Its buttons have no standard layout in this browser'); });
 addEventListener('gamepaddisconnected', (e) => {
   padN = max(0, padN - 1); pmf = pmr = pmu = pbst = 0; padWas = 0; if (!padN) document.documentElement.classList.remove('pads');
@@ -37,18 +37,18 @@ function padTick(dt) {
   const G = navigator.getGamepads(); let g = padI < 0 ? null : G[padI];
   for (let i = 0; i < G.length; i++) { const q = G[i]; if (!q || q === g || !q.connected || q.mapping !== 'standard') continue; if (!g || padMask(q)) { g = q; padI = i; padNames(q.id); padWas = 0; padEat = -1; break; } }
   if (!g) return;
-  padStick(g, 0); padStick(g, 2); const raw = padMask(g), mode = menu ? 0 : mapOn ? 1 : 2;
+  padStick(g, 0); padStick(g, 2); const raw = padMask(g), mode = menu ? 0 : mapOn ? 1 : PH.on ? 3 : 2;
   // a button that changed the page does nothing on the new one until it has been let go
   if (mode !== padMode) { padMode = mode; padEat = raw; padRep = 0.35; padDir = 0; } padEat &= raw;
   const m = raw & ~padEat, hit = m & ~padWas; padWas = m; if (raw || PST[0] || PST[1] || PST[2] || PST[3]) setPad(true); if (hit) sound();
   if (padShk < F[SHK] - 0.12 && !menu) padBuzz(g, min(F[SHK] * 1.4, 1)); padShk = F[SHK];
-  if (mode === 0) return padMenu(dt, m, hit);
+  if (mode === 0) return padMenu(dt, m, hit); if (mode === 3) return padPhoto(dt, m, hit);
   if (hit & PADM) return padPause(); if (hit & (PADY | PADV)) return mapKey();
   if (mode === 1) return padMap(dt, m, hit);
   const look = hypot(PST[2], PST[3]) * dt * padK; lkx += PST[2] * look * 3; lky += PST[3] * look * (padInv ? -2.1 : 2.1);
   pbst = m & PADRT ? 1 : 0; pmr = PST[0]; pmf = pbst && !PST[0] && !PST[1] ? 1 : -PST[1]; // the scooter pulls ahead by itself
   pmu = (m & (PADA | PADR) ? 1 : 0) - (m & (PADB | PADL) ? 1 : 0);
-  if (hit & PADX) puzzleUse(); if (hit & PADUP) { torchOn = !torchOn; sfx |= 16; } if (hit & PADDN) logKey(); if (hit & 1 << 16) questKey();
+  if (hit & PADX) puzzleUse(); if (hit & PADUP) { torchOn = !torchOn; sfx |= 16; } if (hit & PADDN) logKey(); if (hit & 1 << 16) questKey(); if (hit & 1 << 17) photoStart();
 }
 function padBuzz(g, k) { if (padOn && padRum > 0) g.vibrationActuator?.playEffect?.('dual-rumble', { duration: 90 + 160 * k, strongMagnitude: k * padRum, weakMagnitude: k * padRum * 0.6 })?.catch(() => 0); }
 // left stick or d-pad as steps: 1 up, 2 down, 4 left, 8 right, repeating while held

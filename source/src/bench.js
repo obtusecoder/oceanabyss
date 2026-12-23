@@ -29,7 +29,7 @@
     t0 = performance.now(); if (!CAP || !window.__nodraw) draw(); if (bench && nFrame) logCpu[nFrame - 1] = performance.now() - t0;
   };
   addEventListener('keydown', (e) => {
-    if (menu || e.repeat) return;
+    if (menu || e.repeat || PH.on) return;
     if (e.code === 'KeyG' || e.code === 'KeyB') {
       if (flying) stop();
       else {

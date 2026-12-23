@@ -52,7 +52,7 @@ function relicNear() {
 const R_REL = { reel: 1, label: 'Pick up the relic', use() { const i = relicNear(); if (i >= 0) takeRelic(i); } }, R_RELC = { label: R_REL.label, use: R_REL.use }; // (in an air chamber the prompt is the puzzle's: puzzles.js)
 // ---- progress, kept in localStorage
 function gameSave() {
-  if (front) return; // the front page looks at the ship, not from where the diver is
+  if (front || PH.on) return; // the front page looks at the ship, not from where the diver is
   reelSave();
   const f = [], r = []; PLACES.forEach((p, i) => { if (FOUND[i]) f.push(p[0]); }); for (let i = 0; i < NREL; i++) if (RELGOT[i]) r.push(i);
   keep('abyssDive', JSON.stringify({ v: 1, p: [F[CX], F[CY], F[CZ], F[YAW], F[PIT]].map((x) => +x.toFixed(2)), f, r, z: PZ.open.map((o) => +(o >= 1)), t: trackI < 0 ? '' : dest()[0], w: trackI === WP ? [round(WPT[1]), round(WPT[2])] : 0, h: +SKY.h.toFixed(2), s: [...DP.seen], e: FIN.done, q: trackI === QT ? QP : '', k: SKY.told, l: LT.on }));
@@ -77,7 +77,7 @@ $g('nw').onclick = () => { try { localStorage.removeItem('abyssDive'); localStor
 let saveOff = true; // until the saved dive has been read
 addEventListener('pagehide', () => { if (!saveOff && !CAP && !benching) gameSave(); });
 // ---- options (menu sliders)
-function fill(e, t) { const p = (e.value - e.min) / (e.max - e.min); e.style.setProperty('--v', `calc(${(p * 100).toFixed(1)}% + ${(0.5 - p).toFixed(3)} * var(--k, 1em))`); $g(e.id.replace('vo-', 'vn-').replace('op-', 'on-')).textContent = t; }
+function fill(e, t) { const p = (e.value - e.min) / (e.max - e.min); e.style.setProperty('--v', `calc(${(p * 100).toFixed(1)}% + ${(0.5 - p).toFixed(3)} * var(--k, 1em))`); $g(e.id.replace('vo-', 'vn-').replace('op-', 'on-').replace('ph-', 'pv-')).textContent = t; }
 function setOpt(k, v) {
   v = clamp(+v || 0, 0, 2); const e = $g('op-' + k);
   if (k === 'look') v = lookK = max(v, 0.2); else if (k === 'fov') v = fovK = clamp(v, 0.8, 1.4); else if (k === 'fx') v = camFx = min(v, 1); else if (k === 'stick') v = padK = max(v, 0.3); else v = padRum = min(v, 1);
