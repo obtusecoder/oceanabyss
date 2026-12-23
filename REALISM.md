@@ -12,6 +12,18 @@ Progress (a stage starts only when the user says so; ticked off when done):
 - [ ] Stage 7: The 30 relics
 - [ ] Stage 8: Land and sky
 
+Decisions by the user:
+
+- Work is committed and backed up on the branch `claude/realism`. It is merged into the live
+  branch (`claude/relaxed-franklin-b4doq6`) only when the user is happy with it.
+- Keep all of these: the stone whale tail, the diver-sized cave crystals, the glow-worms, the
+  night plankton flashes, the lights that answer the lighthouse.
+- Colour at depth: like colour-corrected dive footage. True colour nearby and in torchlight,
+  fading to darker blue with distance.
+- Kelp and coral both stay; make each area look natural.
+- The heaviest new detail may be High only. Medium, Low and phones get new shapes only where
+  there is room, and must not get slower.
+
 The prompt, as given:
 
 ---
