@@ -583,13 +583,17 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
     alb = mix(vec3f(.11, .12, .13), vec3f(.33, .30, .25), sat(A.c * 1.5 - .25));
     alb = mix(alb, mix(vec3f(.26, .19, .10), vec3f(.20, .22, .14), bed), ss(.42, .66, big) * .7);
     alb *= mix(.72, 1.15, bed) * (1. - .45 * ss(.12, .0, sf) * (1. - abs(on.y)));
-    let enc = ss(.46, .6, big2 * .6 + B.c * .5) * ss(.3, .6, hgt);
-    alb = mix(alb, mix(vec3f(.34, .07, .10), vec3f(.40, .25, .07), ss(.45, .6, A.c)) * (.5 + .8 * B.h), enc * .75);
+    // cracks: thin dark joints that run for metres, wandering with the broad noise
+    let jt = abs(fract(A.c * 5. + big * 3. + B.c * .7) - .5); let crk = ss(.055, .012, jt) * ss(.36, .52, B.h) * ss(45., 15., dist);
+    alb *= 1. - .62 * crk; smo = .74;
+    let ek1 = big2 * .6 + B.c * .5 + (C.h - .5) * .10; let enc = ss(.50, .545, ek1) * ss(.25, .45, hgt);
+    alb = mix(alb, mix(mix(vec3f(.25, .095, .115), vec3f(.30, .20, .085), ss(.45, .55, A.c)), vec3f(.13, .14, .07), ss(.56, .62, B.c)) * (.45 + .9 * C.h), enc * .8); alb *= 1. + .5 * enc * ss(.60, .53, ek1); // crusts of coralline algae, sponge and ascidians, paler at the rim
+    if (HIQ && dist < 6. && enc > .02) { let c = cells(i.op * 40.); let f = enc * ss(6., 2.5, dist); micro = -c.xyz * ss(.5, .25, c.w) * 1.5 * f; alb *= 1. + f * (.25 * ss(.3, .1, c.w) - .35 * ss(.38, .55, c.w)); }
     alb = mix(alb, vec3f(.50, .50, .46) * (.5 + .7 * C.h), ss(.60, .70, B.c * .6 + C.c * .5) * .5);
     let alg = ss(-.1, .6, n0.y) * ss(.3, .52, B.c * .55 + big * .5);
-    alb = mix(alb, vec3f(.035, .14, .07), alg * .8);
+    alb = mix(alb, mix(vec3f(.040, .095, .045), vec3f(.105, .10, .045), ss(.42, .58, big2)) * (.6 + .8 * C.h), alg * mix(.25, .85, ss(.40, .56, C.c * .6 + B.c * .4)));
     alb *= (.22 + 1.3 * hgt) * mix(1., .62 + .76 * F.h, fk);
-    sgro = -ss(.14, .0, sf) * (1. - abs(on.y)) * 1.2;
+    sgro = (ss(.10, .0, sf) * -1.3 + ss(.80, 1., sf) * .9) * (1. - abs(on.y)); // each bed juts out over a groove
     if (sd < -.5) {
       // out in the open: pale sand with wave ripples, shell grit and darker organic drifts in the troughs
       vao = i.ao; sand = ss(.80, .93, n0.y + (A.h - .5) * .12) * (1. - ss(.35, .75, i.m.w + (B.h - .5) * .5));
@@ -730,17 +734,27 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
     vao *= .3 + .7 * i.ao;
   }
   // ripples: crests every 0.35 m, bent by broad noise, dying out where a pixel spans them (no shimmer)
-  let rq = i.wp.x * .82 + i.wp.z * .57 + (A.c - .5) * 5. + (big - .5) * 9.; let rph = rq * 18. + (B.c - .5) * 3.;
+  let rq = i.wp.x * .82 + i.wp.z * .57 + (A.c - .5) * 3. + (big - .5) * 8.; let rph = rq * 18. + (B.c - .5) * 3.;
   let rfd = ss(26., 7., dist * (1.4 - n0.y * .4)) * (.35 + .65 * ss(.35, .6, big2));
   if (sand > 0.) {
     let sa = mix(vec3f(.195, .18, .145), vec3f(.27, .25, .205), sat(A.c * .7 + big * .6 - .15)) * (.9 + .2 * C.h) * (.93 + .14 * F.h);
     let gr = ss(.74, .86, F.c) * ss(20., 5., dist);
     var sc = mix(sa, vec3f(.095, .09, .075), ss(.5, .85, big2 * .75 + A.c * .3) * .4 + ss(.2, -.9, sin(rph)) * .3 * rfd);
+    if (HIQ && dist < 14. && mat == 0) { // what lies on it: broken shell, burrows with their mounds, the trails of snails and urchins
+      let sq = select(i.op.xz, i.wp.xz, sd < -.5); let f1 = ss(9., 4., dist);
+      for (var l = 0; l < 2; l++) { let z = select(3.1, 7.3, l > 0); let g0 = sq * z + f32(l) * 9.7; let id = floor(g0) - 256. * floor(g0 / 256.); let hh = hs3(vec3f(id.x * .37 + id.y * 1.93 + f32(l), id.y * .71 - id.x * 1.13, id.x * 2.31 + id.y * .17)); if (hh.z > .04 + .22 * ss(.5, .62, big2 * .6 + A.c * .4)) { continue; }
+        let an = hh.x * TAU; let q0 = fract(g0) - .3 - .4 * hh.xy; let q = vec2f(q0.x * cos(an) + q0.y * sin(an), q0.y * cos(an) - q0.x * sin(an)) / (.10 + .12 * hh.y * hh.x);
+        let fa = abs(atan2(q.y, q.x + 1.)); let e = select(length(q + vec2f(1., 0.)) / 1.75 + ss(.62, .78, fa), length(vec2f(q.x, q.y * 2.6)), fract(hh.x * 13.) > .6); // a fan with its hinge, or a splinter
+        let m = ss(1., .82, e) * f1; let rib = .5 + .5 * cos(fa * 26.);
+        sc = mix(sc, mix(vec3f(.40, .36, .29), vec3f(.33, .20, .15), step(.5, fract(hh.x * 7.))) * (.62 + .45 * rib) , m); shl += vec3f(q0.x, 0., q0.y) * z * m * .9; sc *= 1. - .45 * ss(1.35, 1., e) * (1. - m) * f1; }
+      let bg = sq * .62; let bi = floor(bg) - 256. * floor(bg / 256.); let bh = hs3(vec3f(bi.x * .53 + bi.y * 1.71, bi.y * .87 - bi.x * 1.37, bi.x * 1.9 + bi.y * .41)); if (bh.z > .72) { let q = (fract(bg) - .25 - .5 * bh.xy) / .62; let e = length(q) * (1. + .25 * (B.h - .5)); let R = .10 + .09 * bh.x; let mo = ss(R * 1.6, R * .6, e) * ss(.02, R * .7, e); shl += vec3f(q.x, 0., q.y) / max(e, .02) * (ss(R * 1.7, R * 1.1, e) * ss(R * .5, R * 1.1, e) * .55 - ss(R * .5, R * .2, e) * .7) * ss(14., 8., dist); sc *= 1. - .82 * ss(.030, .018, e) - .15 * mo; }
+      let tk = textureSampleLevel(tD, sR, sq * .017 + .61, 1.).a; let tq = (fract(tk * 26.) - .5) / 26.; let tw = abs(tq) * 420.; let on1 = step(.62, hs(floor(tk * 26.))) * ss(10., 5., dist); let tr1 = ss(1.6, .5, tw) * on1; sc *= 1. - .22 * tr1; let td = (textureSampleLevel(tD, sR, (sq + vec2f(.12, 0.)) * .017 + .61, 1.).a - tk); let te = (textureSampleLevel(tD, sR, (sq + vec2f(0., .12)) * .017 + .61, 1.).a - tk); shl += normalize(vec3f(td, 1e-5, te)) * sign(tq) * ss(1.9, 1., tw) * ss(.3, .8, tw) * on1 * .35;
+    }
     sc = mix(sc, vec3f(.40, .38, .33), gr * .5);
     alb = mix(alb, sc, sand);
   }
   let rip = select(0., flt * gm.a * (1. - sand) * cos((i.wp.x * .8 + i.wp.z * .35) * 5. + A.c * 9.) * .65, mat == 0);
-  bump = mix(bump, .32, sand); let rs = cos(rph) * .34 * rfd * sand;
+  bump = mix(bump, .32, sand); let rs = (cos(rph) + .22 * cos(rph * 2. + .6)) * .24 * rfd * sand; micro = micro * (1. - sand) + shl * sand;
   let N = normalize(qrot(i.q, normalize(on + vec3f(-rs * .82, 0., -rs * .57) + (A.n * .85 * smo + B.n * .65 * smo + C.n * .45 * mix(1., smo, .6) * ss(60., 12., dist) + F.n * .5 * fk) * bump + micro + vec3f(.8, sgro, .35) * vec3f(rip, 1., rip))));
   let L = g.sun.xyz; let V = normalize(g.cam.xyz - i.wp);
   let v1 = vol(i.wp + n0 * 1.5); let v2 = vol(i.wp + n0 * 4.5);
