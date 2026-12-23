@@ -49,8 +49,8 @@ function storyInit() { const p = bodyW(BODIES[0], 14.35, 4.4, 0); BELL[0] = p[0]
 function nextPage() { for (const [, L] of CHAPS) { let b = -1, m = 1e9; for (const i of L) if (!RELGOT[i]) { const d = hypot(RELP[i * 3] - F[CX], RELP[i * 3 + 2] - F[CZ]); if (d < m) { m = d; b = i; } } if (b >= 0) return b; } return -1; }
 const COMP = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 function clue() {
-  const i = nextPage(); if (i < 0) return FIN.done ? 'The log is closed. The sea is yours to wander.' : 'Every page is in. Go back to the galleon and ring the bell at her bow.';
-  const x = RELP[i * 3] - F[CX], z = RELP[i * 3 + 2] - F[CZ], d = hypot(x, z); return `${CLUES[RELICS[i].place]} ${d < 40 ? 'You are close.' : `To the ${COMP[round(atan2(x, -z) / TAU * 8 + 8) % 8]}, ${d >= 950 ? (d / 1000).toFixed(1) + ' km' : round(d / 10) * 10 + ' m'}.`}`;
+  const i = trackI === QT && QP !== QBELL && QP !== QLAMP && qLeft(QP) ? qPage(QP) : nextPage(); if (i < 0) return FIN.done ? 'The log is closed. The sea is yours to wander.' : 'Every page is in. Go back to the galleon and ring the bell at her bow.';
+  const x = RELP[i * 3] - qx(), z = RELP[i * 3 + 2] - qz(), d = hypot(x, z); return `${CLUES[RELICS[i].place]} ${d < 40 ? 'You are close.' : `To the ${COMP[round(atan2(x, -z) / TAU * 8 + 8) % 8]}, ${d >= 950 ? (d / 1000).toFixed(1) + ' km' : round(d / 10) * 10 + ' m'}.`}`;
 }
 // the page itself, for a while, when its relic is picked up; also the lines of the ending
 function card(h, s, t, secs) { cardEl.innerHTML = ''; for (const [tag, x] of [['b', h], ['i', s], ['p', t]]) if (x) { const e = document.createElement(tag); e.textContent = x; cardEl.append(e); } cardEl.className = 'on'; cardT = secs; hintEl.className = ''; }
@@ -63,8 +63,7 @@ function logDraw() {
   const L = CHAPS[logCh][1], S = !L.length, N = S ? ENC.map((_, i) => i) : L, has = (i) => S ? DP.seen[i] : RELGOT[i]; if (!has(logSel) || !N.includes(logSel)) logSel = N.find(has) ?? -1;
   const list = el('div', '', 'll'); for (const i of N) { const p = el('p', '', '', list); if (has(i)) { const b = el('button', S ? ENC[i].n : LOG[i][0], i === logSel ? 'on' : '', p); b.id = 'lp' + i; b.onclick = () => { logSel = i; again(b.id); }; } else el('span', S ? 'Not met yet' : `Missing · ${RELICS[i].place}`, '', p); }
   const t = el('div', '', 'le'); if (logSel >= 0) { if (S) el('p', ENC[logSel].t + '.', '', t); else { el('i', LOG[logSel][1], '', t); el('p', LOG[logSel][2], '', t); } } else el('p', S ? 'Rare animals rise out of the dark over the deepest ground, below 60 m. Be patient, and keep your torch on.' : 'No pages of this chapter yet.', '', t);
-  const c = el('div', '', 'lc'); el('p', clue(), '', c); const n = nextPage(), at = n < 0 ? 'Galleon' : RELICS[n].place, i = PLACES.findIndex((p) => p[0] === at);
-  if (i >= 0 && !(n < 0 && FIN.done)) { const b = el('button', trackI === i ? 'On your compass' : 'Show on compass', trackI === i ? 'on' : '', el('p', '', '', c)); b.id = 'lx'; b.onclick = () => { trackI = trackI === i ? -1 : i; cmpYaw = 1e9; sfx |= 16; if (!CAP || !front) gameSave(); again('lx'); }; }
+  const c = el('div', '', 'lc'); el('p', clue(), '', c); if (!(nRel === NREL && FIN.done)) { const b = el('button', 'Open quests', '', el('p', '', '', c)); b.id = 'lx'; b.onclick = () => { panel($('qb')); mark($('qb')); padFields()[0]?.focus(); }; }
 }
 // L in the water: the pause page with the logbook open. A captured mouse is let go first, which opens that page by itself
 function logKey() { if (mapOn) mapKey(); logWant = 1; if (document.pointerLockElement) document.exitPointerLock(); else ui(true); }

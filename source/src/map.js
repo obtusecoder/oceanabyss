@@ -96,7 +96,7 @@ function mapDraw() {
   PLACES.forEach((p) => {
     const x = P(p[1]), y = Pz(p[2]); if (x < -20 || y < -20 || x > N + 20 || y > N + 20) return;
     const id = PLACES.indexOf(p);
-    if (id === trackI) { c.strokeStyle = '#ffd36b'; c.lineWidth = 2.5 * s; c.beginPath(); c.arc(x, y, 18 * s, 0, TAU); c.stroke(); }
+    if (id === trackI || (trackI === QT && p[0] === QPT[0])) { c.strokeStyle = '#ffd36b'; c.lineWidth = 2.5 * s; c.beginPath(); c.arc(x, y, 18 * s, 0, TAU); c.stroke(); }
     c.globalAlpha = FOUND[id] ? 1 : 0.72; icon(c, kindOf(p[0]), x, y, s); c.globalAlpha = 1;
     const tw = c.measureText(p[0]).width + 12 * s, th = 20 * s;
     for (const [ox, oy] of [[14, -10], [-14 - tw / s, -10], [-tw / 2 / s, -36], [-tw / 2 / s, 15]]) {
@@ -131,6 +131,7 @@ function mapDraw() {
   // side list in the order set when the map was opened (nearest first): distance and which way to turn
   let h = `<div class=mh><b>${LAND.zone && F[CY] > 1.9 ? `${(F[CY] - 1.7).toFixed(0)} m up` : `${max(0, -F[CY]).toFixed(0)} m deep`}</b><span>${foundN}/${PLACES.length} places · ${nRel}/${NREL} relics</span></div>`;
   if (trackI === WP) { const dx = WPT[1] - cx, dz = WPT[2] - cz, d = hypot(dx, dz); h += `<div class="mr on" data-i=${WP}><i style="transform:rotate(${atan2(dx, -dz) - yaw - PI / 2}rad)">➤</i><span>Waypoint</span><em>${d >= 1000 ? (d / 1000).toFixed(1) + ' km' : d.toFixed(0) + ' m'}</em></div>`; }
+  if (trackI === QT) { const dx = QPT[1] - cx, dz = QPT[2] - cz, d = QPT[3]; h += `<div class="mr on" data-i=${QT}><i style="transform:rotate(${atan2(dx, -dz) - yaw - PI / 2}rad)">➤</i><span>Quest: ${QP}${qVia ? `<u>${qVia === 'out of the caves' ? 'first ' + qVia : 'in by the ' + qVia}</u>` : ''}</span><em>${d >= 1000 ? (d / 1000).toFixed(1) + ' km' : d.toFixed(0) + ' m'}</em></div>`; }
   for (const i of mapOrd) {
     const p = PLACES[i], dx = p[1] - cx, dz = p[2] - cz, d = hypot(dx, dz); let rt = 0, rg = 0; for (let k = 0; k < NREL; k++) if (RELICS[k].place === p[0]) { rt++; rg += RELGOT[k]; }
     h += `<div class="mr${i === trackI ? ' on' : ''}" data-i=${i}><i style="transform:rotate(${atan2(dx, -dz) - yaw - PI / 2}rad)">➤</i><span>${p[0]}${FOUND[i] ? ' <s>✓</s>' : ''}${rt ? `<u>${rg}/${rt} relics</u>` : ''}</span><em>${d < 15 ? 'here' : d >= 1000 ? (d / 1000).toFixed(1) + ' km' : d.toFixed(0) + ' m'}</em></div>`;

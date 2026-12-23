@@ -15,6 +15,7 @@ This version is built on **[Abyssal Garden](https://github.com/Noniv/abyssal-gar
 - **Monuments** out in the open: temple ruins with a fallen colossal head, a fighter-plane wreck, a submarine, a whale fall, an anchor and cannon field, and hydrothermal vents in the deep basin.
 - **Wildlife:** sharks, dolphin pods, humpback whales, seals, sea turtles, eagle rays, mantas, squid, jellyfish and fish schools; octopuses, moray eels and crabs around rocky dens; blind fish in the caves. Octopuses and squid leave a cloud of ink when crowded. Fish scatter as you come near and kelp bends around you.
 - **A story to put together:** 41 places to discover and 30 relics to recover. Each relic is a page of one log, kept in the logbook with a clue to the next. When the last page is in, go back to the galleon and ring her bell. Your dive is saved in the browser.
+- **Quests with waypoints:** the quest page sets out the story step by step, with a hint for each place, a plainer one if you want it, and a waypoint. It leads you to the right sinkhole and through the passages to a hidden chamber, back out again, and on to the next step.
 - **Day, night and storms:** a day lasts about 18 minutes. The light changes above and below the water, plankton flashes around you in the dark, and now and then a storm crosses with rain, swell and lightning. Time of day and storms can be set under View in the menu.
 - **Rare meetings in the deep:** five animals come up out of the dark over the deepest ground. The logbook keeps the ones you have met.
 - **Swimming with weight:** thrust against water drag, glide, drift and swell, a scooter that spools up, and solid collision with rock, wrecks and the galleon's decks.
@@ -39,6 +40,7 @@ Download `index.html`, open it in a current Chrome, Edge or Firefox (WebGPU), wa
 | Interact: clip on or unclip your line, pick up relics, ring the bell, use things | `F` |
 | Close the map or the menu | `Esc` |
 | Torch on / off | `T` |
+| Quests | `J` |
 | Logbook | `L` |
 | In the air chambers | `W` `A` `S` `D` walk, `Shift` run, `Space` jump, `F` or click to interact |
 | Map | `M`, right-click to set or remove a waypoint, click a place to track it, scroll to zoom, drag to move |
@@ -78,6 +80,7 @@ Connect an Xbox, PlayStation or Switch Pro controller and press any button. It w
 | Scooter (faster) | Hold `RT` |
 | Interact: clip on or unclip your line, pick up relics, use things | `X` |
 | Torch on / off | D-pad up |
+| Quests | D-pad left |
 | Logbook | D-pad down |
 | Map | `Y` or View. Left stick moves the pointer, right stick the chart, `LT` / `RT` zoom, `X` waypoint, `A` track a place, D-pad picks from the list, `B` closes |
 | Menu | Menu button. Stick or D-pad to move, `A` to choose, `B` to go back |

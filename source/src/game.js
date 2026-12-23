@@ -55,7 +55,7 @@ function gameSave() {
   if (front) return; // the front page looks at the ship, not from where the diver is
   reelSave();
   const f = [], r = []; PLACES.forEach((p, i) => { if (FOUND[i]) f.push(p[0]); }); for (let i = 0; i < NREL; i++) if (RELGOT[i]) r.push(i);
-  keep('abyssDive', JSON.stringify({ v: 1, p: [F[CX], F[CY], F[CZ], F[YAW], F[PIT]].map((x) => +x.toFixed(2)), f, r, z: PZ.open.map((o) => +(o >= 1)), t: trackI < 0 ? '' : dest()[0], w: trackI === WP ? [round(WPT[1]), round(WPT[2])] : 0, h: +SKY.h.toFixed(2), s: [...DP.seen], e: FIN.done, k: SKY.told, l: LT.on }));
+  keep('abyssDive', JSON.stringify({ v: 1, p: [F[CX], F[CY], F[CZ], F[YAW], F[PIT]].map((x) => +x.toFixed(2)), f, r, z: PZ.open.map((o) => +(o >= 1)), t: trackI < 0 ? '' : dest()[0], w: trackI === WP ? [round(WPT[1]), round(WPT[2])] : 0, h: +SKY.h.toFixed(2), s: [...DP.seen], e: FIN.done, q: trackI === QT ? QP : '', k: SKY.told, l: LT.on }));
 }
 function gameLoad() {
   let s; try { s = JSON.parse(localStorage.abyssDive || 'null'); } catch {}
@@ -67,7 +67,7 @@ function gameLoad() {
     for (const i of s.r || []) if (i >= 0 && i < NREL) takeRelic(i, true);
     (s.z || []).forEach((o, c) => { if (o && c < 4) { puzzleRestore(c); relicFree(24 + c); } });
   }
-  if (s && s.v === 1) { if (Number.isFinite(s.h)) SKY.h = clamp(s.h, 0, 23.99); if (Array.isArray(s.s)) for (let i = 0; i < 5; i++) if (s.s[i]) { DP.seen[i] = 1; seenN++; } FIN.done = s.e ? 1 : 0; SKY.told = s.k ? 1 : 0; LT.on = LT.k = s.l ? 1 : 0; } else if (!CAP) SKY.h = 9.5;
+  if (s && s.v === 1) { if (Number.isFinite(s.h)) SKY.h = clamp(s.h, 0, 23.99); if (Array.isArray(s.s)) for (let i = 0; i < 5; i++) if (s.s[i]) { DP.seen[i] = 1; seenN++; } FIN.done = s.e ? 1 : 0; SKY.told = s.k ? 1 : 0; LT.on = LT.k = s.l ? 1 : 0; if (CHAPS.some((_, c) => qSteps(c).includes(s.q)) && !qDone(s.q)) qFollow(s.q, true); } else if (!CAP) SKY.h = 9.5;
   if (CAP) SKY.next = 1e9;
   // a dive saved before the caves were dug anew may be inside the rock: up to the open water above it
   if (solidAt(F[CX], F[CY], F[CZ]) > 0.1) F[CY] = dryAt(F[CX], F[CZ]) ? landUp(F[CX], F[CY], F[CZ]) : min(hAt(F[CX], F[CZ]) + 4, -2);
@@ -100,9 +100,9 @@ const CMPW = mob ? 560 : 900, CMPH = 92, DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW'
 cmpCv.width = CMPW; cmpCv.height = CMPH;
 let cmpYaw = 1e9, cmpD = -1;
 // the tracked destination: a place, or the waypoint set on the map (trackI === WP)
-const WP = 99, WPT = ['Waypoint', 0, 0]; const dest = () => (trackI < 0 ? null : trackI === WP ? WPT : PLACES[trackI]);
+const WP = 99, WPT = ['Waypoint', 0, 0]; const dest = () => (trackI < 0 ? null : trackI === WP ? WPT : trackI === QT ? QPT : PLACES[trackI]);
 function compass() {
-  const yaw = F[YAW] * 180 / PI, T = dest(), d = T ? hypot(T[1] - F[CX], T[2] - F[CZ]) : -1;
+  const yaw = F[YAW] * 180 / PI, T = dest(), d = T ? trackI === QT ? T[3] : hypot(T[1] - F[CX], T[2] - F[CZ]) : -1;
   if (abs(yaw - cmpYaw) < 0.03 && abs(d - cmpD) < 0.5) return;
   cmpYaw = yaw; cmpD = d; const c = cmpX, k = 6, mid = CMPW / 2, half = mid / k; // 150 degrees across, 93 in larger type on a phone
   c.clearRect(0, 0, CMPW, CMPH); c.textAlign = 'center'; c.shadowColor = '#001018'; c.shadowBlur = 6; c.fillStyle = '#eaf8ff';
@@ -115,7 +115,7 @@ function compass() {
     const out = abs(a) > half - 5, x = mid + clamp(a, 5 - half, half - 5) * k; c.globalAlpha = 1; c.fillStyle = '#ffd36b';
     c.beginPath(); if (out) { const s = a > 0 ? 1 : -1; c.moveTo(x + 12 * s, 54); c.lineTo(x - 6 * s, 44); c.lineTo(x - 6 * s, 64); } else { c.moveTo(x, 44); c.lineTo(x + 9, 54); c.lineTo(x, 64); c.lineTo(x - 9, 54); } c.fill();
     c.font = '700 20px system-ui, sans-serif'; c.textAlign = out ? (a > 0 ? 'right' : 'left') : 'center';
-    c.fillText(d < 15 ? 'here' : d >= 1000 ? (d / 1000).toFixed(1) + ' km' : round(d) + ' m', out ? x - 14 * Math.sign(a) : x, out ? 61 : 86);
+    const v = trackI === QT && T[4] !== undefined && abs(T[4] - F[CY]) > 2.5 ? T[4] > F[CY] ? ' ↑' : ' ↓' : ''; c.fillText((d < 15 ? 'here' : d >= 1000 ? (d / 1000).toFixed(1) + ' km' : round(d) + ' m') + v, out ? x - 14 * Math.sign(a) : x, out ? 61 : 86);
   }
   c.globalAlpha = 1; c.fillStyle = '#ffffff'; c.fillRect(mid - 1, 0, 2, 9);
 }
@@ -144,15 +144,15 @@ function gameTick(dt) {
     if (x * x + z * z < r * r && (Y === undefined ? F[CVK] < 0.9 : abs(F[CY] - Y) < 20)) { FOUND[i] = 1; foundN++; sfx |= 2; toast(PLACES[i][0], foundN === PLACES.length ? 'Every place in the ocean charted' : `Discovered · ${foundN} of ${PLACES.length}`); progress(); if (trackI === i) trackI = -1; gameSave(); }
   }
   if (trackI === WP && hypot(WPT[1] - F[CX], WPT[2] - F[CZ]) < 10) { trackI = -1; cmpYaw = 1e9; sfx |= 16; toast('Waypoint reached', ''); }
-  reelTick(dt); storyTick(dt); landTick(dt);
+  reelTick(dt); storyTick(dt); landTick(dt); qTick(dt);
   if (toastT > 0 && (toastT -= dt) <= 0) toastEl.className = '';
   compass();
   if ((hudT += dt) > 0.2) { hudT = 0; const up = LAND.zone && F[CY] > 1.9, s = `${max(0, up ? F[CY] - 1.7 : -F[CY]).toFixed(0)}`; if (dEl.textContent !== s) dEl.textContent = s; if (up !== hudUp) { hudUp = up; dEl.nextElementSibling.textContent = up ? 'm up' : 'm deep'; } }
   if ((saveT += dt) > 10) { saveT = 0; if (!CAP) gameSave(); }
 }
 // first dive: the controls, one line at a time
-const HINTS = ['W A S D  to swim, the mouse to look', 'E  up · Q  down · hold Shift  for the scooter', 'T  torch · M  map, right-click it to set a waypoint', 'Race to the surface with Shift, aiming up, to leap out of the water', 'Sinkholes lead down into the caves. Press F at the stake on the rim to clip on your line', 'Relics glint near the places you find. F picks one up. Each is a page of the log, L opens it'];
-const PHINTS = ['Left stick to swim, right stick to look', '{A} or {RB} up · {B} or {LB} down · hold {RT} for the scooter', 'D-pad up for the torch · {Y} for the map, {X} on it sets a waypoint', 'Race to the surface with {RT}, aiming up, to leap out of the water', 'Sinkholes lead down into the caves. Press {X} at the stake on the rim to clip on your line', 'Relics glint near the places you find. {X} picks one up. Each is a page of the log, D-pad down opens it'];
-const THINTS = ['Left thumb to swim, right thumb to look', 'Hold the double arrow for the scooter, or tap it twice to keep it on', 'Arrows to go up and down, torch and map at the top', 'Race to the surface on the scooter, aiming up, to leap out of the water', 'Sinkholes lead down into the caves. At the stake on the rim, tap the label to clip on your line', 'Relics glint near the places you find. Tap the label to pick one up. Each is a page of the log, kept in the menu'];
+const HINTS = ['W A S D  to swim, the mouse to look', 'E  up · Q  down · hold Shift  for the scooter', 'T  torch · M  map, right-click it to set a waypoint · J  quests', 'Race to the surface with Shift, aiming up, to leap out of the water', 'Sinkholes lead down into the caves. Press F at the stake on the rim to clip on your line', 'Relics glint near the places you find. F picks one up. Each is a page of the log, L opens it'];
+const PHINTS = ['Left stick to swim, right stick to look', '{A} or {RB} up · {B} or {LB} down · hold {RT} for the scooter', 'D-pad up for the torch · {Y} for the map, {X} on it sets a waypoint · D-pad left for quests', 'Race to the surface with {RT}, aiming up, to leap out of the water', 'Sinkholes lead down into the caves. Press {X} at the stake on the rim to clip on your line', 'Relics glint near the places you find. {X} picks one up. Each is a page of the log, D-pad down opens it'];
+const THINTS = ['Left thumb to swim, right thumb to look', 'Hold the double arrow for the scooter, or tap it twice to keep it on', 'Arrows to go up and down, torch and map at the top', 'Race to the surface on the scooter, aiming up, to leap out of the water', 'Sinkholes lead down into the caves. At the stake on the rim, tap the label to clip on your line', 'Relics glint near the places you find. Tap the label to pick one up. Each is a page of the log. The log and your quests are in the menu'];
 let hintI = 0;
 function hints() { if (hintI || foundN || nRel) { if (!hintI) { hintI = 1; clueT = 6; } return; } const next = () => { if (hintI >= HINTS.length) { hintEl.className = ''; clueT = 2; return; } if (cardT > 0) { setTimeout(next, 2000); return; } hintEl.textContent = say2(HINTS[hintI], PHINTS[hintI] || HINTS[hintI], THINTS[hintI]); hintI++; hintEl.className = 'on'; setTimeout(next, 6000); }; setTimeout(next, 1500); }

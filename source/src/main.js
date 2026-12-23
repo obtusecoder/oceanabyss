@@ -916,6 +916,7 @@ const key = (e, v) => {
       else if (e.code === 'KeyT') { torchOn = !torchOn; sfx |= 16; }
       else if (e.code === 'KeyM') mapKey();
       else if (e.code === 'KeyL') logKey();
+      else if (e.code === 'KeyJ') questKey();
       else if (e.code === 'KeyF') puzzleUse();
       else if (e.code === 'Escape') back();
       else if (mapOn && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) mapPick(e.code === 'ArrowUp' ? -1 : 1);
@@ -927,7 +928,8 @@ const key = (e, v) => {
 // behind the menu only the stats and mute keys work
 // (Esc closes whatever is open: the map, then the menu once the dive has begun)
 addEventListener('keydown', (e) => {
-  if (menu && (e.code === 'Escape' || (e.code === 'KeyL' && !logEl.hidden)) && dived && !e.repeat) { go(); return; }
+  if (menu && (e.code === 'Escape' || (e.code === 'KeyL' && !logEl.hidden) || (e.code === 'KeyJ' && !qsEl.hidden)) && dived && !e.repeat) { go(); return; }
+  if (menu && dived && !front && !e.repeat && (e.code === 'KeyL' || e.code === 'KeyJ')) { const b = $(e.code === 'KeyL' ? 'lb' : 'qb'); panel(b); mark(b); return; }
   if (menu && e.code !== 'KeyH' && e.code !== 'KeyU') return; sound(); if (e.code !== 'Escape') regrab(); key(e, 1);
 });
 addEventListener('keyup', (e) => key(e, 0));
@@ -948,7 +950,7 @@ addEventListener('blur', release);
 let menu = true, front = 0; // front: seconds spent on the front page
 const HOME = new Float64Array(6), bDive = $('d'), ITEMS = [...$('g').children], seen = (b) => !b.hidden && !b.classList.contains(front ? 'pz' : 'fr');
 const mark = (b) => { for (const x of ITEMS) x.classList.toggle('cur', x === b); };
-const panel = (b) => { const on = b && !b.classList.contains('on'); for (const x of ITEMS) x.classList.toggle('on', on && x === b); const P = on ? b.dataset.p.split(' ') : []; for (const k of ['op', 'au', 'k', 'kp', 'gp', 'kt', 'lg']) $(k).hidden = !P.includes(k); if (P.includes('lg')) logDraw(); };
+const panel = (b) => { const on = b && !b.classList.contains('on'); for (const x of ITEMS) x.classList.toggle('on', on && x === b); const P = on ? b.dataset.p.split(' ') : []; for (const k of ['op', 'au', 'k', 'kp', 'gp', 'kt', 'lg', 'qs']) $(k).hidden = !P.includes(k); if (P.includes('lg')) logDraw(); if (P.includes('qs')) questOpen(); };
 for (const b of ITEMS) { b.onmouseenter = b.onfocus = () => mark(b); if (b.dataset.p) b.onclick = () => panel(b); }
 $('g').onmouseleave = () => mark(ITEMS.find((b) => b.classList.contains('on')) || bDive);
 addEventListener('keydown', (e) => { // arrows walk the list
@@ -978,7 +980,7 @@ const ui = (m) => {
   if (dead) return;
   menu = m; body.className = m ? (front ? 'm f' : 'm') : document.pointerLockElement ? 'g p' : 'g';
   // focus the dive button so Enter works (delayed: it can't take focus while still hidden)
-  if (m) { panel(null); words(); mark(bDive); if (logWant) { logWant = 0; panel($('lb')); mark($('lb')); } release(); setTimeout(() => menu && bDive.focus(), 100); } else document.activeElement.blur();
+  if (m) { panel(null); words(); mark(bDive); if (logWant) { const b = $(logWant > 1 ? 'qb' : 'lb'); logWant = 0; panel(b); mark(b); } release(); setTimeout(() => menu && (ITEMS.find((b) => b.classList.contains('on')) || bDive).focus(), 100); } else document.activeElement.blur();
 };
 const go = () => {
   if (front) { front = 0; F[CX] = HOME[0]; F[CY] = HOME[1]; F[CZ] = HOME[2]; F[YAW] = HOME[3]; F[PIT] = HOME[4]; jump(); }
@@ -1047,6 +1049,7 @@ if (CAP) {
   // one of every living thing in rows on the open seabed round (x, z): k from .. to, seeds from sd
   window.__studio = (x, z, a, b, sd, sc, w = 1.5) => { const s = slotKey.indexOf(floor(x / TS) * 4096 + floor(z / TS)); if (s < 0) return 'no tile'; for (let k = 0; k < RK; k++) slotNR[s * RK + k] = 0; slotNL[s] = 0; const n = b - a, W = min(n, 6); for (let i = 0; i < n; i++) { const k = RP + a + i, px = x + (i % W - (W - 1) / 2) * w, pz = z - (i / W | 0) * w * 1.1, sp = k < RT ? k - RP : k - RT, q = i * 0.7; Q.writeBuffer(bOutR, (s * RK + k) * RCAP * 48, new Float32Array([px, hAt(px, pz) - 0.04 * (k < RT ? 1 : 0), pz, sc, 0, sin(q), 0, cos(q), k < RT ? isSponge(sp) ? 4 : 5 : 14, (sd + i * 0.377) % 1, 1, sp])); slotNR[s * RK + k] = 1; } return s; };
   window.__mon = () => MON.map((m, i) => [MONS[i][0], m.hard ? [m.hard.nv, m.hard.to.map((v) => v / 3 | 0)] : [m.mesh.nv, m.mesh.ib.length / 3]]);
+  window.__q = { set: (g) => qFollow(g), get: () => { qAim(); return [trackI === QT ? QP : '', qVia, ...QPT]; }, steps: () => CHAPS.map((_, c) => qSteps(c)), done: qDone, way: qWay, net: qNet };
   window.__ship = () => [SHIP.c, SHIP.q, GAL.nv, GAL.ib.length / 3, GAL.nExt / 3, GAL.nBig / 3];
   window.__ready = true;
 } else {

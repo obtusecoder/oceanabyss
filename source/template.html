@@ -84,19 +84,30 @@ a:hover, a:focus-visible { opacity: 1; text-decoration: underline; text-underlin
 #op, #au, #gp { display: grid; grid-template-columns: 11.5em 1fr 3em; align-items: center; gap: min(1.25em, calc(3 * var(--vh))) 0; }
 #pn output { text-align: right; font-variant-numeric: tabular-nums; }
 #op p, #au p, #gp p { display: flex; gap: 1.6em; grid-column: 2 / 4; }
-#op button, #au button, #gp button, #kt button, #lg button { opacity: .65; padding: .2em 0; border-bottom: 2px solid #0000; }
-#op button:hover, #au button:hover, #gp button:hover, #lg button:hover { opacity: 1; }
-#op .on, #lg .on { opacity: 1; border-color: #ffd36b; }
+#op button, #au button, #gp button, #kt button, #lg button, #qs button { opacity: .65; padding: .2em 0; border-bottom: 2px solid #0000; }
+#op button:hover, #au button:hover, #gp button:hover, #lg button:hover, #qs button:hover { opacity: 1; }
+#op .on, #lg .on, #qs .on { opacity: 1; border-color: #ffd36b; }
 #op .on, .lt .on, .ll .on { pointer-events: none; }
 /* the logbook: chapters, the pages of one, the page itself, the next clue */
-#lg { display: grid; gap: min(1.3em, calc(2.6 * var(--vh))); font-size: .98em; }
+#lg, #qs { display: grid; gap: min(1.3em, calc(2.6 * var(--vh))); font-size: .98em; }
 .lt { display: flex; flex-wrap: wrap; gap: .3em 1.4em; }
-#lg .ll p { line-height: 1.75; }
-#lg .ll button { padding: 0; }
+#lg .ll p, #qs .ll p { line-height: 1.75; }
+#lg .ll button, #qs .ll button { padding: 0; }
 .ll span { opacity: .4; }
 .le { min-height: 7.6em; padding-left: 1.2em; border-left: 2px solid #ffd36b; font-size: 1.12em; line-height: 1.5; text-wrap: pretty; }
 .le i { display: block; margin-bottom: .4em; font-size: .84em; font-style: normal; opacity: .7; }
-@media (max-height: 30em), (orientation: portrait) and (pointer: coarse) and (max-width: 30em) { #lg { font-size: .9em; gap: .9em; } .ll { columns: 2; } #lg .ll p { line-height: 1.6; } .le { min-height: 5.5em; } #pn:has(#lg:not([hidden])) { width: calc(56 * var(--vw)); } }
+@media (max-height: 30em), (orientation: portrait) and (pointer: coarse) and (max-width: 30em) { #lg, #qs { font-size: .9em; gap: .9em; } .ll { columns: 2; } #lg .ll p { line-height: 1.6; } .le { min-height: 5.5em; } #pn:has(#lg:not([hidden])), #pn:has(#qs:not([hidden])) { width: calc(56 * var(--vw)); } }
+/* quests: steps with their distance, the hint, the waypoint */
+.ql { columns: auto !important; }
+.ql p { display: flex; justify-content: space-between; gap: 1em; }
+#qs .ql span { opacity: .65; }
+#qs [hidden] { display: none; }
+.qi { opacity: .75; text-wrap: pretty; }
+.qm { margin-top: .5em; }
+#qs .le { min-height: 0; }
+@media (max-height: 30em), (orientation: portrait) and (pointer: coarse) and (max-width: 30em) { #qs .q0 { display: none; } #qs { gap: .7em; } }
+.qb { display: flex; gap: 1.6em; }
+#qs .qb .on { pointer-events: auto; }
 .lc p { opacity: .85; text-wrap: pretty; }
 .lc p + p { margin-top: .4em; opacity: 1; }
 input[type=range] { font: inherit; -webkit-appearance: none; appearance: none; width: 100%; height: 1.8em; margin: 0; background: linear-gradient(var(--t, #fff), var(--t, #fff)) 0 50% / var(--v, 50%) 2px no-repeat, linear-gradient(#ffffff40, #ffffff40) 0 50% / 100% 2px no-repeat; cursor: pointer; }
@@ -260,6 +271,7 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
       <div id=g>
         <button id=d>Dive in</button>
         <button id=nw class=fr hidden>New dive</button>
+        <button id=qb data-p=qs>Quests</button>
         <button id=lb data-p=lg>Logbook</button>
         <button id=mm class=pz>Map</button>
         <button class=fr data-p="op au">Settings</button>
@@ -271,6 +283,7 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
     </div>
   </div>
   <div id=pn>
+    <div id=qs hidden></div>
     <div id=lg hidden></div>
     <div id=op hidden>
       <label for=op-look>Look speed</label><input id=op-look type=range min=.3 max=2 step=.05><output id=on-look></output>
@@ -299,8 +312,9 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
       <b>Mouse</b><span>Look</span><b>M</b><span>Map</span>
       <b>F</b><span>Interact</span><b>L</b><span>Logbook</span>
       <b>T</b><span>Torch</span><b>Esc</b><span>Menu</span>
-      <b>H</b><span>Stats</span><b>U</b><span>Mute</span>
-      <b>B</b><span>Benchmark</span><b>1 to 6</b><span>Viewpoints</span>
+      <b>J</b><span>Quests</span><b>U</b><span>Mute</span>
+      <b>H</b><span>Stats</span><b>B</b><span>Benchmark</span>
+      <b>1 to 6</b><span>Viewpoints</span><i></i>
       <p>Interact clips on your line, picks up relics and uses whatever is in reach. Right-click the map for a waypoint. Race up on the scooter to leap out of the water.</p>
     </div>
     <div id=kp hidden>
@@ -312,7 +326,8 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
       <h4 class=w>Everywhere</h4>
       <b data-b="Right stick"></b><span>Look</span><b data-b="{Y}"></b><span>Map</span>
       <b data-b="{X}"></b><span>Interact</span><b data-b="D-pad down"></b><span>Logbook</span>
-      <b data-b="D-pad up"></b><span>Torch</span><b data-b="{MENU}"></b><span>Menu</span>
+      <b data-b="D-pad up"></b><span>Torch</span><b data-b="D-pad left"></b><span>Quests</span>
+      <b data-b="{MENU}"></b><span>Menu</span><i></i>
       <p>Interact clips on your line, picks up relics and uses whatever is in reach. Race up on the scooter to leap out of the water.</p>
     </div>
     <div id=gp hidden>
