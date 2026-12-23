@@ -331,7 +331,7 @@ meshes.push(meshFluke(), meshChunk(9, 0).build(), // 11: free
 const PROPM = [], reefM = (f, n) => { for (let i = 0; i < n; i++) { const a = f(i, 1).build(), b = HIQ || LV < 2 ? f(i, 0).build() : a; meshes.push(a); if (b !== a) meshes.push(b); PROPM.push([b, a]); } }; reefM(propMesh, NPROP); reefM(tinyMesh, NTINY);
 const FISHM = FSP.map((_, i) => { const a = fishMesh(i, 0).build(), b = HIQ ? fishMesh(i, 1).build() : a; meshes.push(a); if (b !== a) meshes.push(b); return [b, a]; }); // [fine, plain] of each small fish (fish.js)
 const JELM = jellyMesh(HIQ).build(); meshes.push(JELM);
-const MONI = meshes.length; for (const m of MON) meshes.push(m.mesh);
+for (const m of MON) if (m.mesh) { m.mi = meshes.length; meshes.push(m.mesh); }
 const SWI = meshes.length; for (const m of await buildLife()) meshes.push(m);
 const LIFE = makeLife(); faunaInit(LIFE, Wd.mantas); const JEL = makeJellies(), ibJel = buf(JEL, BU.VERTEX), JELB = Array.from({ length: JEL.length / 560 }, (_, b) => { let x = 0, z = 0; for (let i = 0; i < 70; i++) { x += JEL[b * 560 + i * 8] / 70; z += JEL[b * 560 + i * 8 + 2] / 70; } return [x, z]; }); // blooms of 70: their middles
 // caves: rock, dripstone and crystals; guideline, chamber furniture and puzzle pieces in the galleon's vertex format
@@ -350,7 +350,7 @@ const RELI = meshes.length; meshes.push(meshLathe([[0, 0, .5], [.09, 0, .7], [.2
 placeRelics();
 for (const { data: d } of Wd.tiny) for (let i = 0; i < d.length; i += 12) if (RELICS.some((r) => hypot(d[i] - r.p[0], d[i + 1] - r.p[1], d[i + 2] - r.p[2]) < 0.9)) d[i + 3] = 0; // no urchin sits on a relic
 const ibRel = buf(RELD, BU.VERTEX), bMark = buf(RELM, BU.VERTEX), bPB = buf(PBD, BU.VERTEX), bPS = buf(PSD, BU.VERTEX);
-const ibMon = buf(new Float32Array(MON.flatMap((m) => m.inst)), BU.VERTEX);
+const ibMon = buf(new Float32Array(MON.flatMap((m) => m.inst)), BU.VERTEX), inMon = buf(new Float32Array(MON.flatMap((m) => m.inst.slice(0, 8))), BU.VERTEX);
 let nV = 0, nI = 0;
 for (const m of meshes) { m.v0 = nV; m.i0 = nI; nV += m.nv; nI += m.ib.length; }
 const allV = new Uint8Array(nV * 16), allI = new Uint32Array(nI);
@@ -526,6 +526,8 @@ function inView(px, py, pz, r) {
 }
 // is a solid body (galleon, monument) in view and near enough to show through the water?
 function bodyVis(b, cx, cy, cz, maxD) { const x = b.c[0] - cx, y = b.c[1] - cy, z = b.c[2] - cz, m = maxD + b.r; return x * x + y * y + z * z < m * m && inView(x, y, z, b.r); }
+// metres from a point to the box round a body
+function bodyAway(b, x, y, z) { const m = b.m, dx = x - b.c[0], dy = y - b.c[1], dz = z - b.c[2]; let s = 0; for (let k = 0; k < 3; k++) { const l = m[k * 3] * dx + m[k * 3 + 1] * dy + m[k * 3 + 2] * dz, e = max(b.o[k] - l, l - b.o[k] - (b.cn[k] - 1) * b.gs, 0); s += e * e; } return sqrt(s); }
 const ENTR = 230; // from this close the sinkholes are open, and their rock is drawn
 // cave rock, dripstone, the guideline and the chambers near the camera
 function drawCaves(r, cx, cy, cz) {
@@ -563,7 +565,8 @@ function shadow2(e, cx, cz) {
   const r = e.beginRenderPass(passSh2); r.setBindGroup(0, bg0s2);
     r.setPipeline(pClipSh); r.setVertexBuffer(0, vbPatch); r.setVertexBuffer(1, bPatch); r.setIndexBuffer(ixPatch, 'uint16'); r.drawIndexed(PQ * PQ * 6, NPATCH);
     r.setPipeline(pSolidSh); r.setVertexBuffer(0, vbMesh); r.setVertexBuffer(1, ibMon); r.setIndexBuffer(ibMesh, 'uint32');
-    for (let i = 0; i < MON.length; i++) { const m = meshes[MONI + i], b = BODIES[i + 1], dx = b.c[0] - cx, dz = b.c[2] - cz; if (dx * dx + dz * dz < (240 + b.r) * (240 + b.r)) r.drawIndexed(m.ib.length, 1, m.i0, m.v0, i); }
+    let hard = 0; for (let i = 0; i < MON.length; i++) { const b = BODIES[i + 1], dx = b.c[0] - cx, dz = b.c[2] - cz; if (dx * dx + dz * dz > (240 + b.r) * (240 + b.r)) continue; if (MON[i].hard) hard = 1; else { const m = meshes[MON[i].mi]; r.drawIndexed(m.ib.length, 1, m.i0, m.v0, i); } }
+    if (hard) { r.setPipeline(pShipSh); for (let i = 0; i < MON.length; i++) { const h = MON[i].hard, b = BODIES[i + 1], dx = b.c[0] - cx, dz = b.c[2] - cz; if (h && dx * dx + dz * dz < (240 + b.r) * (240 + b.r)) { r.setVertexBuffer(0, h.vb); r.setVertexBuffer(1, inMon); r.setIndexBuffer(h.ib, 'uint32'); r.drawIndexed(h.to[0], 1, 0, 0, i); } } r.setPipeline(pSolidSh); r.setVertexBuffer(0, vbMesh); r.setIndexBuffer(ibMesh, 'uint32'); }
     r.setVertexBuffer(1, bOutR);
     for (let s = 0; s < NSLOT; s++) if (slotKey[s] !== -1) for (let k = 0; k < RT; k++) { const n = slotNR[s * RK + k]; if (n) { const m = k < RP ? meshes[RMESH[k]] : PROPM[k - RP][1]; r.drawIndexed(m.ib.length, n, m.i0, m.v0, (s * RK + k) * RCAP); } }
     r.setPipeline(pLeafSh); r.setVertexBuffer(0, bOutL);
@@ -643,7 +646,11 @@ let render = () => {
   }
   if (inCaveZ) { drawCaves(r, cx, cy, cz); r.setPipeline(pSolid); r.setVertexBuffer(0, vbMesh); r.setIndexBuffer(ibMesh, 'uint32'); }
   r.setVertexBuffer(1, ibMon);
-  for (let i = 0; i < MON.length; i++) { const m = meshes[MONI + i]; if (sea && bodyVis(BODIES[i + 1], cx, cy, cz, 230)) r.drawIndexed(m.ib.length, 1, m.i0, m.v0, i); }
+  let hard = 0; if (sea) for (let i = 0; i < MON.length; i++) if (bodyVis(BODIES[i + 1], cx, cy, cz, 230)) { if (MON[i].hard) hard = 1; else { const m = meshes[MON[i].mi]; r.drawIndexed(m.ib.length, 1, m.i0, m.v0, i); } }
+  if (hard) { // the detailed models (wrecks.js): fittings and insides only from close by, fine growth closer still
+    r.setPipeline(pShip); for (let i = 0; i < MON.length; i++) { const h = MON[i].hard, b = BODIES[i + 1]; if (!h || !bodyVis(b, cx, cy, cz, 230)) continue; const a = bodyAway(b, cx, cy, cz); r.setVertexBuffer(0, h.vb); r.setVertexBuffer(1, inMon); r.setIndexBuffer(h.ib, 'uint32'); r.drawIndexed(a < 14 ? h.to[2] : a < h.near * (LV ? 0.7 : 1) ? h.to[1] : h.to[0], 1, 0, 0, i); }
+    r.setPipeline(pSolid); r.setVertexBuffer(0, vbMesh); r.setIndexBuffer(ibMesh, 'uint32');
+  }
   r.setVertexBuffer(1, ibRel); if (nRel < NREL) for (let k = 0; k < 2; k++) { const m = meshes[RELI + k]; r.drawIndexed(m.ib.length, NREL / 2, m.i0, m.v0, k * NREL / 2); }
   if (!BARE && sea) for (let i = 0; i < NCHUNK; i++) {
     const c = Wd.chunks[i], big = i > 2 && i < 6; r.setVertexBuffer(1, ibChunk[i]);
@@ -1037,6 +1044,7 @@ if (CAP) {
   window.__row = (x, y, z, st, yaw) => { FISHM.forEach((m, k) => { m[1] = m[0]; Wd.schools[k].splice(0, 7, x, y, z, 20, k, k, 1); Q.writeBuffer(ibFish, k * 32, new Float32Array([x + (k % 3 - 1) * st, y - ((k / 3 | 0) - 1) * st * 0.6, z, -1, 0.2 + k * 0.07, yaw, 0.33, 0])); }); }; // a row of the small fish, side on (with ?row)
   // one of every living thing in rows on the open seabed round (x, z): k from .. to, seeds from sd
   window.__studio = (x, z, a, b, sd, sc, w = 1.5) => { const s = slotKey.indexOf(floor(x / TS) * 4096 + floor(z / TS)); if (s < 0) return 'no tile'; for (let k = 0; k < RK; k++) slotNR[s * RK + k] = 0; slotNL[s] = 0; const n = b - a, W = min(n, 6); for (let i = 0; i < n; i++) { const k = RP + a + i, px = x + (i % W - (W - 1) / 2) * w, pz = z - (i / W | 0) * w * 1.1, sp = k < RT ? k - RP : k - RT, q = i * 0.7; Q.writeBuffer(bOutR, (s * RK + k) * RCAP * 48, new Float32Array([px, hAt(px, pz) - 0.04 * (k < RT ? 1 : 0), pz, sc, 0, sin(q), 0, cos(q), k < RT ? isSponge(sp) ? 4 : 5 : 14, (sd + i * 0.377) % 1, 1, sp])); slotNR[s * RK + k] = 1; } return s; };
+  window.__mon = () => MON.map((m, i) => [MONS[i][0], m.hard ? [m.hard.nv, m.hard.to.map((v) => v / 3 | 0)] : [m.mesh.nv, m.mesh.ib.length / 3]]);
   window.__ship = () => [SHIP.c, SHIP.q, GAL.nv, GAL.ib.length / 3, GAL.nExt / 3, GAL.nBig / 3];
   window.__ready = true;
 } else {

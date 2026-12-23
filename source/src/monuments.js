@@ -3,7 +3,7 @@
 // a levelled site (SITES in math.js). Local frame: x forward, y up from the ground.
 // ============================================================================
 // name, site, yaw, solid material (shaders.js W_SOLID), grid corner, grid size (metres), voxel size, WGSL body of SDF(q)
-// and MAT(q) (true: the second material)
+// and MAT(q) (true: the second material); then, for some, the visible model (wrecks.js)
 const MONS = [
   ['Temple ruins', 0, 0.4, 6, [-23, -1.5, -18], [46, 14.5, 36], 0.15, /*wgsl*/`
 fn SDF(q: vec3f) -> f32 {
@@ -67,26 +67,7 @@ fn SDF(q0: vec3f) -> f32 {
   return d;
 }
 fn MAT(q: vec3f) -> bool { return true; }`],
-  ['Submarine', 2, -0.5, 7, [-32, -2.5, -8], [64, 14, 16], 0.2, /*wgsl*/`
-fn SDF(q0: vec3f) -> f32 {
-  var q = q0 - vec3f(0., 1.6, 0.);
-  let r1 = rot2(.38) * q.zy; q = vec3f(q.x, r1.y, r1.x);
-  let t = clamp(q.x / 30., -1., 1.);
-  let rr = 3.3 * sqrt(max(1. - pow(abs(t), 3.), 0.)) * (1. - .15 * max(-t, 0.));
-  var d = (length(q.yz) - rr) * .75;
-  d = max(d, abs(q.x) - 30.);
-  d = min(d, sdBox(q - vec3f(7., 4.6, 0.), vec3f(4., 2.2, .75)) - .35);
-  d = min(d, sdBox(q - vec3f(7.8, 5.4, 0.), vec3f(.9, .08, 2.6)) - .04);
-  d = min(d, sdBox(q - vec3f(-27., 0., 0.), vec3f(1.4, .08, 3.6)) - .04);
-  d = min(d, sdBox(q - vec3f(-27., 0., 0.), vec3f(1.4, 3.4, .08)) - .04);
-  d = min(d, sdCapsule(q, vec3f(7., 6.8, 0.), vec3f(7.3, 9.6, 0.), .12));
-  let hole = sdEll(q - vec3f(-8., 1.5, 2.6), vec3f(4., 2., 2.)) + (vn(q * .6) - .5) * 1.6;
-  d = max(d, -hole);
-  d = max(d, -(length(q.yz) - rr + .3));  // hollow: the hull is a shell you can look into through the tear
-  d = min(d, max(sdBox(q - vec3f(0., 3., 0.), vec3f(24., .25, 1.)), length(q.yz) - rr - .6));
-  return d;
-}
-fn MAT(q: vec3f) -> bool { return true; }`],
+  ['Submarine', 2, -0.5, 7, [-32, -2.5, -8], [64, 14, 16], 0.2, W_SUB, meshSub],
   ['Whale fall', 3, 1.1, 8, [-15, -1.5, -6], [29, 4.5, 12], 0.1, /*wgsl*/`
 fn SDF(q: vec3f) -> f32 {
   let bend = sin(q.x * .18) * 1.2;
@@ -157,12 +138,16 @@ const VENTS_W = [];
 // meshes + instances + collision bodies for the monuments
 async function buildMons() {
   const out = [];
-  for (const [name, si, yaw, mat, o, sz, vs, code] of MONS) {
-    const s = SITES[si], n = sz.map((v) => Math.ceil(v / vs / 4) * 4), q = qAxis(0, 1, 0, yaw);
+  for (const [name, si, yaw, mat, o, sz, vs, code, model] of MONS) {
+    const s = SITES[si], n = sz.map((v) => Math.ceil(v / vs / 4) * 4), q = qAxis(0, 1, 0, yaw), full = SDF_HEAD + code + SDF_PASSES;
     const b = makeBody(s[0], hAt(s[0], s[1]) - 0.15, s[1], q, o, n, vs);
-    const mesh = await buildBody(b, name, SDF_HEAD + code + SDF_PASSES, o, n, vs);
+    let mesh = null, hard = null;
+    if (model) { // its own detailed model (wrecks.js): the grid is for collision and shade only
+      const { m, parts, in: near } = model(), ib = new Uint32Array(parts.reduce((a, p) => a + p.length, 0)); let e = 0; const to = parts.map((p) => { ib.set(p, e); return e += p.length; });
+      hard = { vb: buf(await packHard(name, full, m, b, o, n, vs), BU.VERTEX), ib: buf(ib, BU.INDEX), to, near, nv: m.n };
+    } else mesh = await buildBody(b, name, full, o, n, vs);
     BODIES.push(b); PLACES.push([name, s[0], s[1]]);
-    out.push({ mesh, inst: [b.c[0], b.c[1], b.c[2], 1, q[0], q[1], q[2], q[3], mat, 0, 1, 0] });
+    out.push({ mesh, hard, inst: [b.c[0], b.c[1], b.c[2], 1, q[0], q[1], q[2], q[3], mat, 0, 1, 0] });
     if (si === 5) for (const v of [[0, 9, 0], [9, 6, 5], [-7, 7.5, 8], [4, 4.5, -9]]) VENTS_W.push(bodyW(b, v[0], v[1] + 1.5, v[2]));
   }
   return out;

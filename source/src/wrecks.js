@@ -1,0 +1,149 @@
+// ============================================================================
+// the visible models of the wrecks and ruins (monuments.js): what the galleon is to ship.js. Each builder fills a Hard
+// mesh (galleon.js) in the body's local metres (x forward, y up from the ground) and returns three index lists: the
+// shape itself, what only shows from closer by, and the fine growth. Collision keeps the distance function.
+// Materials on top of galleon.js and growth.js: 17 plated steel, 18 aircraft skin, 19 bone, 20 weathered stone,
+// 21 concretion (iron rusted into thick lumps)
+// ============================================================================
+const STEEL = 17, ALU = 18, BONE = 19, MARBLE = 20, RUST = 21;
+// a smooth surface from f(u, v) -> [x, y, z, texture u, texture v, how whole it is], u and v 0..1. whole < 0 is torn away with a ragged edge
+// (metres to the tear). flip: turn it inside out
+function sheet(m, nu, nv, f, flip = 0) {
+  const P = [], id = [], e = 1e-3, sg = flip ? -1 : 1;
+  for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+    const u = i / nu, v = j / nv, p = f(u, v), a = f(max(u - e, 0), v), b = f(min(u + e, 1), v), c = f(u, max(v - e, 0)), d = f(u, min(v + e, 1)); let n = crs3([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [d[0] - c[0], d[1] - c[1], d[2] - c[2]]);
+    if (hypot(...n) < 1e-11) { const w = v < 0.5 ? 0.02 : 0.98, g = u < 0.5 ? max(u, 0.02) : min(u, 0.98), q = f(g, w), r = f(g + e, w), s = f(g, w + e); n = crs3([r[0] - q[0], r[1] - q[1], r[2] - q[2]], [s[0] - q[0], s[1] - q[1], s[2] - q[2]]); }
+    const k = m.v(p[0], p[1], p[2], n[0] * sg, n[1] * sg, n[2] * sg, p[3] ?? 0, p[4] ?? 0), w = p[5] ?? 9; if (w < 1.4) m.b[k * 8 + 6] = clamp(round(64 + 45 * w), 1, 127); id.push(k); P.push(w);
+  }
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i, b = a + nu + 1; if (max(P[a], P[a + 1], P[b], P[b + 1]) < -0.35) continue; if (flip) m.i.push(id[a], id[b], id[b + 1], id[a], id[b + 1], id[a + 1]); else m.i.push(id[a], id[a + 1], id[b + 1], id[a], id[b + 1], id[b]); }
+}
+// rust that has run and set like candle wax, hanging from p
+function rusticle(m, p, L, r) { m.set(RUST); const a = rr(-0.1, 0.1), b = rr(-0.1, 0.1), k = rnd() * 9; m.tube([0, 0.3, 0.6, 1].map((t) => [p[0] + a * t * L, p[1] - t * L + 0.02, p[2] + b * t * L]), (t) => r * (1 - 0.75 * t) * (0.85 + 0.3 * sin(t * 9 + k)) + 0.002, 5); }
+// a handrail: posts and two wires or bars along pts; some posts gone, some leaning
+function rail(m, pts, h, up, gone = 0.15, r = 0.018) {
+  const T = [], M = []; for (const p of pts) { const lx = rr(-0.07, 0.07), lz = rr(-0.07, 0.07), t = [p[0] + up[0] * h + lx, p[1] + up[1] * h, p[2] + up[2] * h + lz]; T.push(t); M.push(mix3(p, t, 0.52)); if (rnd() > gone) m.tube([p, t], r, 5); }
+  for (const L of [T, M]) for (let k = 0; k < L.length - 1; k++) if (rnd() > gone) m.tube([L[k], mix3(L[k], L[k + 1], 0.5).map((v, i) => v - up[i] * rr(0, 0.05)), L[k + 1]], r * 0.8, 5); else if (rnd() < 0.5) m.tube([L[k], onP(mix3(L[k], L[k + 1], 0.4), up, up, up, 0, 0, -h * rr(0.2, 0.5))], r * 0.8, 5);
+}
+// growth over the lists of a finished model, and the usual share of it at each quality level. ok as in overMesh
+const GAMT = HIQ ? 1 : [1, 0.34, 0.12][LV];
+function growOver(m, list, big, fine, count, ok, light) { overMesh(m, [...list], round(count * GAMT), ok, (p, n) => { const c = sstep(0.42, 0.6, fbm(p[0] * 0.45, p[1] * 0.45, p[2] * 0.45 + 9, 2)), l = light ? light(p, n) : 1; if (rnd() < (0.15 + 0.85 * c) * l) growSpot(m, p, n, l, big, fine); }); }
+
+// ---- the submarine: 60 m, lying over on her side against the sand, torn open to port. Hull frame: x forward, y up her
+// own mast, z to port; SUBM takes it to the body's frame (monuments.js W: the same roll)
+const SUBR = 0.38, SUBM = [1, 0, 0, 0, cos(SUBR), sin(SUBR), 0, -sin(SUBR), cos(SUBR), 0, 1.6, 0];
+const subR = (x) => { const t = clamp(x / 30, -1, 1); return 3.3 * sqrt(max(1 - pow(abs(t), 3), 0)) * (1 - 0.15 * max(-t, 0)); };
+const subDeck = (x) => 3.72 - 2.2 * pow(max(-x, 0) / 27, 2) - 0.1 * pow(max(x, 0) / 27, 2), subHalf = (x) => 1.15 * (1 - pow(clamp(abs(x) / 28.6, 0, 1), 3));
+const subTear = (x, y, z) => { const p = [x + 8, y - 1.5, z - 2.6], a = hypot(p[0] / 4, p[1] / 2, p[2] / 2), b = hypot(p[0] / 16, p[1] / 4, p[2] / 4); return a * (a - 1) / max(b, 1e-5) + 0.42 * sin(x * 1.7 + 0.6) * cos(y * 2.1) + 0.24 * sin(x * 3.9 + y * 2.7); }; // < 0 inside the hole
+const SUBB = [-13, 3, 14]; // bulkheads
+function meshSub() {
+  const seed0 = _seed; rseed(5101); const m = new Hard(), EX = [], DE = [], FI = []; m.i = EX; m.M = SUBM;
+  const up = [0, 1, 0], skinS = (x, a, o = 0) => { const r = subR(x) + o; return [x, sin(a) * r, cos(a) * r]; }; // a from port (+z) over the top
+  // pressure hull: outer skin with the tear, then the inner skin
+  m.set(STEEL, 0.4); sheet(m, 150, 56, (u, v) => { const s = u * 2 - 1, x = 30 * (abs(s) < 0.9 ? s : (s < 0 ? -1 : 1) * (1 - pow((1 - abs(s)) / 0.1, 2) * 0.1)), a = v * TAU - PI / 2, d = 0.05 * (fbm(x * 0.35, a * 1.2, 3, 3) - 0.5) - 0.02 * abs(sin(x * PI / 1.1)) ** 0.5, p = skinS(x, a, d); return [...p, x, a * 3.3, subTear(...p) + 0.02]; });
+  m.i = DE; m.set(STEEL, 0.9); sheet(m, 96, 40, (u, v) => { const x = mix(-27, 27, u), a = v * TAU - PI / 2, p = skinS(x, a, -0.16); return [...p, x, a * 3.1, subTear(...p) + 0.02]; }, 1);
+  // the lip of the tear: plates peeled outwards
+  m.i = EX; for (let k = 0; k < 26; k++) {
+    const b = k / 26 * TAU + rr(-0.08, 0.08); let r = 0.3; const at = (r) => { const x = -8 + cos(b) * r * 4, a = 0.5 + sin(b) * r * 0.75; return [x, a]; }; while (r < 2.2 && subTear(...skinS(...at(r))) < -0.05) r += 0.02; if (r >= 2.2) continue;
+    const w = rr(0.35, 0.8), L = rr(0.3, 1.1), cu = rr(0.5, 1.8), [x0, a0] = at(r + 0.02), dx = -cos(b), da = -sin(b); m.set(STEEL, rnd());
+    sheet(m, 4, 5, (u, v) => { const s = (u - 0.5) * w * (1 - 0.75 * v * v), t = v * L, x = x0 + dx * t * cos(cu * v) - da * s, a = a0 + (da * t * cos(cu * v) + dx * s) / 3.2, p = skinS(x, a, 0.02 + L * v * sin(cu * v) * 0.8 + 0.06 * sin(u * 9 + k) * v); return [...p, x, a * 3, 1.3 - v * 1.5 + 0.3 * ihash(k, round(u * 4), 5)]; }, 1);
+  }
+  // free-flooding casing: deck, sides with their row of limber holes, down to the hull
+  const X0 = -27, X1 = 28.2, N = 62, low = (x, z) => sqrt(max(subR(x) ** 2 - z * z, 0)) - 0.05;
+  m.set(STEEL, 0.25); sheet(m, N * 2, 4, (u, v) => { const x = mix(X0, X1, u), w = subHalf(x), z = (v * 2 - 1) * w; return [x, subDeck(x) + 0.05 * (1 - (v * 2 - 1) ** 2), z, z * 3 + 40, x, fbm(x * 0.5, z, 7, 2) * 5 - 1.3]; }, 1);
+  for (const s of [-1, 1]) for (let k = 0; k < N; k++) {
+    const x0 = mix(X0, X1, k / N), x1 = mix(X0, X1, (k + 1) / N), q = (x, f) => { const w = subHalf(x), d = subDeck(x), l = min(low(x, w), d - 0.1); return [x, mix(l, d, f), s * (w + 0.1 * (1 - f) * (d - l))]; }, gone = ihash(k, s + 3, 8) < 0.1; if (gone) continue;
+    const strip = (a, b, f, g) => { const A = q(a, f), B = q(b, f), C = q(b, g), D = q(a, g); m.set(STEEL, 0.3); if (s > 0) m.quad(A, B, C, D, f, a); else m.quad(B, A, D, C, f, a); }; const g = (x1 - x0) * 0.24, tall = subDeck(x0) - low(x0, subHalf(x0));
+    if (tall < 0.45) { strip(x0, x1, 0, 1); continue; } strip(x0, x1, 0, 0.3); strip(x0, x1, 0.62, 1); strip(x0, x0 + g, 0.3, 0.62); strip(x1 - g, x1, 0.3, 0.62);
+  }
+  m.set(IRON); for (const s of [-1, 1]) m.tube(Array.from({ length: 40 }, (_, k) => { const x = mix(X0, X1, k / 39); return [x, subDeck(x), s * subHalf(x)]; }), 0.045, 5); // gunwale
+  // slatted deck, hatches, bollards, cleats
+  m.i = DE; for (let x = X0 + 0.6; x < X1 - 1; x += 0.3) { if (x > 2.6 && x < 11.4 || ihash(round(x * 10), 5, 1) < 0.16) continue; const w = subHalf(x) - 0.08; m.set(DECK, rnd() * 0.5); m.beam([[x, subDeck(x) + 0.075, -w], [x, subDeck(x) + 0.075 + rr(-0.012, 0.012), w]], 0.2, 0.05, up, 0.01, true, 3); }
+  m.i = EX; for (const x of [-15, 15.5, 22]) { m.set(STEEL); m.lathe([[0.52, 0], [0.52, 0.2], [0.52, 0.2], [0.46, 0.24], [0.4, 0.3], [0, 0.36]], [x, subDeck(x) + 0.03, 0], up, 18); m.set(IRON); m.tube([[x - 0.3, subDeck(x) + 0.38, 0], [x, subDeck(x) + 0.5, 0], [x + 0.3, subDeck(x) + 0.38, 0]], 0.03, 6); }
+  for (const x of [-20, -10.6, 12.6, 19, 25]) for (const s of [-1, 1]) { const w = subHalf(x) - 0.16; m.set(IRON); m.lathe([[0.1, 0], [0.09, 0.05], [0.075, 0.22], [0.12, 0.27], [0.11, 0.33], [0, 0.35]], [x, subDeck(x) + 0.06, s * w], up, 9); }
+  // conning tower: rounded, a spray lip halfway, open bridge behind a bulwark, a railed platform aft
+  const TW = (a, g = 0) => { const c = cos(a), s = sin(a), e = (v, p) => (v < 0 ? -1 : 1) * pow(abs(v), p); return [7 + e(c, 0.55) * (4.25 + g), e(s, 0.75) * (1.08 + g)]; }, ring = (y0, y1, g0, g1, a0, a1, nv, inn = 0, cut) => sheet(m, 44, nv, (u, v) => { const a = mix(a0, a1, u), y = mix(y0, y1, v), [x, z] = TW(a, mix(g0, g1, v) + 0.012 * (fbm(a * 3, y * 1.5, 4, 2) - 0.5) * 3); return [x, y, z, a * 2.4 + 20, y, cut ? cut(x, y) : 9]; }, inn ? 0 : 1);
+  m.i = EX; m.set(STEEL, 0.55); ring(2.7, 7.1, 0.06, 0, 0, TAU, 8); ring(5.28, 5.46, 0, 0.2, 0, TAU, 1); ring(5.46, 5.5, 0.2, 0, 0, TAU, 1);
+  sheet(m, 10, 3, (u, v) => { const z = (v * 2 - 1) * 1.1, x = mix(2.75, 11.25, u); return [x, 7.1, clamp(z, -1.08, 1.08) * pow(max(1 - pow(abs(x - 7) / 4.3, 5), 0), 0.5), z + 9, x]; }, 1);
+  const torn = (x, y) => y < 7.3 ? 9 : 1.1 + sin(x * 2.3) * 0.5 - (y - 7.1) * 1.2 + (x > 9.4 ? 0.6 : -0.1); ring(7.1, 8.05, 0, 0.1, -2.2, 2.2, 3, 0, torn); ring(7.1, 8.05, -0.07, 0.03, -2.2, 2.2, 3, 1, torn); m.set(IRON); m.tube(Array.from({ length: 30 }, (_, k) => { const [x, z] = TW(mix(-1.2, 1.2, k / 29), 0.08); return [x, 8.04, z]; }), 0.04, 6);
+  // periscopes, wireless loop, snorkel, compass, hatch, gun
+  m.set(STEEL, 0.1); m.lathe([[0.3, 0], [0.3, 0.7], [0.22, 0.8], [0.15, 0.85], [0.15, 0.85], [0.15, 1.9], [0.15, 1.9], [0.09, 1.95], [0.085, 2.62], [0.085, 2.62], [0.12, 2.65], [0.12, 2.85], [0, 2.9]], [7.15, 7.05, 0], nrm3([0.1, 1, 0]), 14); m.lathe([[0.27, 0], [0.27, 0.6], [0.16, 0.7], [0.16, 0.7], [0.15, 1.1], [0.11, 1.13], [0, 1.15]], [8.05, 7.05, 0], up, 14);
+  m.i = DE; m.set(BRASS, 0.3); m.lathe([[0.05, 0], [0.05, 0.05], [0, 0.06]], [7.55, 9.78, 0.0], [1, 0, 0], 10); m.set(IRON); m.tube(Array.from({ length: 17 }, (_, k) => { const a = k / 16 * TAU; return [5.7 + cos(a) * 0.32, 8.25 + sin(a) * 0.4, 0.3]; }), 0.028, 6); m.tube([[5.7, 7.1, 0.3], [5.7, 7.85, 0.3]], 0.05, 6);
+  m.set(STEEL); m.lathe([[0.4, 0], [0.4, 0.16], [0.4, 0.16], [0.33, 0.18], [0.33, 0.02], [0, 0.0]], [9.4, 7.1, 0], up, 18); m.lathe([[0.42, 0], [0.42, 0.05], [0.42, 0.05], [0.2, 0.12], [0, 0.13]], [9.0, 7.55, 0.02], nrm3([-1, 0.25, 0]), 18); m.set(BRASS); m.lathe([[0.17, 0], [0.17, 0.02], [0.14, 0.02], [0.14, 0], [0, 0]], [8.86, 7.6, 0], nrm3([-1, 0.25, 0]), 14); m.set(IRON); m.lathe([[0.13, 0], [0.13, 0.8], [0.19, 0.84], [0.19, 1.02], [0, 1.08]], [10.4, 7.1, 0], up, 12);
+  m.i = EX; const pipeRail = Array.from({ length: 11 }, (_, k) => { const [x, z] = TW(mix(2.25, TAU - 2.25, k / 10), -0.05); return [x, 7.1, z]; }); m.set(IRON); rail(m, pipeRail, 1, up, 0.12, 0.022);
+  m.set(IRON, 0.3); m.lathe([[0.34, 0], [0.3, 0.1], [0.14, 0.2], [0.12, 0.8], [0.2, 0.84], [0.2, 1], [0, 1.04]], [4.4, 7.1, 0], up, 12); for (const z of [-0.09, 0.09]) m.tube([[4.7, 8.05, z], [3.7, 8.28, z], [2.3, 8.62, z * 1.1]], (t) => 0.06 - 0.032 * t, 7); m.box(4.3, 7.95, -0.2, 5, 8.25, 0.2, 0.03);
+  // ladder up her side, grab rails, the net wire from the bow to the bridge, one broken aft
+  m.i = DE; m.set(IRON); for (const s of [-1, 1]) { for (let y = 3.9; y < 7.1; y += 0.34) m.tube([[8.6, y, s * 1.12], [8.6, y, s * 1.24], [9, y, s * 1.24], [9, y, s * 1.12]], 0.016, 5); m.tube([[3.6, 4.9, s * 1.18], [6, 4.92, s * 1.2], [8.2, 4.9, s * 1.2]], 0.02, 5); }
+  m.i = EX; m.set(IRON); m.rope([27.6, subDeck(27.6) + 0.1, 0], [10.9, 8.1, 0.2], 0.55, 0.022, 12, 5); m.tube([[3.0, 7.9, 0.1], [1.4, 5.3, 0.5], [0.6, subDeck(0.6) + 0.12, 0.9], [-2.5, subDeck(-2.5) + 0.1, 0.8], [-4.2, subDeck(-4) + 0.1, 1.05], [-4.6, 2.6, 2]], 0.02, 5);
+  // the deck gun, its barrel hanging
+  { const y = subDeck(14); m.set(IRON, 0.2); m.lathe([[0.62, 0], [0.6, 0.12], [0.34, 0.2], [0.3, 0.72], [0.42, 0.78], [0.42, 0.9], [0, 0.95]], [14, y, 0], up, 16); for (const s of [-1, 1]) m.box(13.7, y + 0.8, s * 0.34 - 0.05, 14.5, y + 1.42, s * 0.34 + 0.05, 0.03); const A = nrm3([1, 0.11, 0.04]); m.lathe([[0, -0.7], [0.17, -0.68], [0.17, -0.68], [0.19, -0.2], [0.19, -0.2], [0.17, 0.5], [0.17, 0.5], [0.115, 0.55], [0.095, 1.8], [0.075, 2.9], [0.075, 2.9], [0.1, 2.95], [0.1, 3.1], [0.05, 3.1], [0.05, 2.7]], [14.1, y + 1.2, 0], A, 14); m.i = DE; m.set(IRON); for (const s of [-1, 1]) { m.lathe([[0.02, 0], [0.2, 0], [0.2, 0.03], [0.17, 0.03], [0.17, 0.01], [0.02, 0.01]], [13.75, y + 1.05, s * 0.44], [0, 0, s], 14); m.tube([[13.6, y + 0.9, s * 0.3], [13.1, y + 0.95, s * 0.42], [12.9, y + 1.25, s * 0.42]], 0.035, 6); } }
+  // planes, rudders, shafts and screws; torpedo doors in the bow
+  const fin3 = (pts, th) => { m.i = EX; m.set(STEEL, rnd()); const c = pts.reduce((a, p) => a.map((v, i) => v + p[i] / pts.length), [0, 0, 0]), n = nrm3(crs3([pts[1][0] - pts[0][0], pts[1][1] - pts[0][1], pts[1][2] - pts[0][2]], [pts[2][0] - pts[0][0], pts[2][1] - pts[0][1], pts[2][2] - pts[0][2]])); for (const s of [-1, 1]) { const N2 = [n[0] * s, n[1] * s, n[2] * s], C = m.v(c[0] + N2[0] * th, c[1] + N2[1] * th, c[2] + N2[2] * th, ...N2, c[0], c[1] + c[2]), R = pts.map((p) => m.v(p[0] + N2[0] * 0.02, p[1] + N2[1] * 0.02, p[2] + N2[2] * 0.02, ...N2, p[0], p[1] + p[2])); for (let k = 0; k < R.length; k++) s > 0 ? m.i.push(C, R[k], R[(k + 1) % R.length]) : m.i.push(C, R[(k + 1) % R.length], R[k]); } for (let k = 0; k < pts.length; k++) { const a = pts[k], b = pts[(k + 1) % pts.length], o = (p, s) => [p[0] + n[0] * 0.021 * s, p[1] + n[1] * 0.021 * s, p[2] + n[2] * 0.021 * s]; m.quad(o(a, 1), o(a, -1), o(b, -1), o(b, 1)); } };
+  for (const s of [-1, 1]) {
+    fin3([[-28.4, 0, s * 0.8], [-25.6, 0, s * 1.3], [-25.9, 0, s * 3.1], [-26.4, 0, s * 3.6], [-28.3, 0, s * 3.5]], 0.09); fin3([[-28.4, s * 0.7, 0], [-25.7, s * 1.2, 0], [-26.2, s * 3, 0], [-26.6, s * 3.35, 0], [-28.3, s * 3.2, 0]], 0.09); fin3([[24.4, 0.6, s * 2], [26, 0.6, s * 1.7], [25.8, 0.55, s * 3], [25.4, 0.55, s * 3.15], [24.5, 0.55, s * 3.05]], 0.06);
+    m.set(STEEL, 0.6); m.lathe([[0.16, 0], [0.2, 0.3], [0.16, 0.5], [0.12, 0.6], [0.12, 5.6], [0.2, 5.7], [0.2, 6.2], [0, 6.4]], [-28.2, -0.75, s * 1.62], nrm3([1, 0.06, -s * 0.02]), 10); m.tube([[-26.8, -0.7, s * 1.6], [-26.6, 0.2, s * 0.9]], 0.07, 6);
+    for (let k = 0; k < 3; k++) { const a = k / 3 * TAU + s; m.set(BRASS, 0.9); sheet(m, 5, 6, (u, v) => { const r = 0.14 + v * 0.78, w = 0.42 * sin(PI * pow(0.12 + v * 0.86, 0.8)), t = (u - 0.5) * w, tw = 0.95 - 0.5 * v; return [-28.35 + t * sin(tw) * 1.4 - 0.1 * v, -0.75 + cos(a) * r - sin(a) * t * cos(tw) * 1.4, s * 1.62 + sin(a) * r + cos(a) * t * cos(tw) * 1.4, r, t]; }); }
+    for (const y of [-0.5, 0.55]) { const x = 26.6, z = sqrt(subR(x) ** 2 - y * y); m.set(STEEL, 0.05); m.lathe([[0.34, -0.3], [0.34, 0.03], [0.34, 0.03], [0.27, 0.03], [0.27, 0.03], [0.27, -0.6], [0, -0.6]], [x + 0.3, y, s * (z - 0.1)], nrm3([0.62, 0, s * 0.78]), 16); }
+  }
+  // ---- inside: ring frames, stringers, deck plates, pipes, machinery. Two bulkheads keep their round doorways
+  m.i = DE; for (let k = 0; k <= 46; k++) {
+    const x = -26.3 + k * 1.14, R = subR(x) - 0.14; if (R < 0.9) continue; const gap = ihash(k, 4, 4) < 0.35 ? 9 : -0.75; m.set(STEEL, 0.75); const fr = (r0, r1, d0, d1) => sheet(m, 30, 1, (u, v) => { const a = u * TAU - PI / 2, r = mix(r0, r1, v) + 0.02 * sin(a * 7 + k), X = x + mix(d0, d1, v), y = sin(a) * r, z = cos(a) * r; return [X, y, z, a * 3, v * 0.2 + 3, gap > 0 ? 9 : subTear(X, y, z) + 1.3 + 0.5 * sin(k * 3 + a)]; });
+    fr(R, R - 0.17, 0, 0); fr(R - 0.17, R - 0.17, -0.06, 0.06);
+  }
+  m.set(IRON); for (const a of [-2.5, -0.2, 0.55, 2.7, 3.3]) for (const [x0, x1] of [[-25, -12.6], [-3.6, 25]]) m.tube(Array.from({ length: 9 }, (_, k) => skinS(mix(x0, x1, k / 8), a, -0.3)), 0.035, 5);
+  for (const [a, r, o] of [[1.1, 0.075, -0.45], [1.24, 0.05, -0.42], [1.36, 0.09, -0.5], [1.85, 0.06, -0.45], [2.0, 0.1, -0.5], [2.22, 0.045, -0.4], [2.5, 0.07, -0.42], [-0.02 + PI, 0.05, -0.4]]) { m.set(rnd() < 0.3 ? BRASS : IRON, rnd()); const L = Array.from({ length: 34 }, (_, k) => { const x = mix(-24.5, 24.5, k / 33), p = skinS(x, a + 0.02 * sin(k * 1.7), o), g = x > -11.6 && x < -4.8 && a < 1.7 ? sin(PI * (x + 11.6) / 6.8) ** 2 : 0; return [p[0], p[1] - g * 0.7 * a, p[2] + g * 0.4]; }); m.tube(L, r, 6); m.set(IRON); for (let k = 2; k < 33; k += 4) m.lathe([[r * 1.7, -0.03], [r * 1.7, 0.03]], L[k], [1, 0, 0], 8); }
+  const FL = -1.3; m.set(STEEL, 0.35); for (let x = -24; x < 24; x += 1) { if (ihash(round(x) + 40, 2, 6) < 0.13) continue; const w = sqrt(max((subR(x) - 0.35) ** 2 - 1.69, 0.04)); const d = rr(-0.03, 0.03); m.box(x + 0.02, FL - 0.03 + d, -w, x + 0.98, FL + 0.03 + d, w, 0.01); }
+  for (const xb of SUBB) { const R = subR(xb) - 0.15, r0 = 1.15; m.set(STEEL, 0.15); for (const s of [-1, 1]) sheet(m, 40, 4, (u, v) => { const a = u * TAU, r = mix(r0, R, v); return [xb + s * 0.09, -0.05 + (1 - v) * 0 + sin(a) * r + 0.05 * v, cos(a) * r, a * 2, r]; }, s > 0 ? 1 : 0); m.lathe([[r0, -0.16], [r0, 0.16], [r0, 0.16], [r0 + 0.13, 0.16], [r0 + 0.13, 0.16], [r0 + 0.13, 0.09]], [xb, -0.05, 0], [1, 0, 0], 32); m.lathe([[r0 + 0.13, -0.16], [r0, -0.16]], [xb, -0.05, 0], [1, 0, 0], 32); m.set(IRON); m.at(xb + 0.3, -0.05, 1.25, -0.5, 0, 0, 1, () => m.lathe([[0, 0], [1.05, 0.05], [1.18, 0.0], [1.18, 0.08], [1, 0.16], [0, 0.26]], [0.2, 0, 1.15], [1, 0, 0], 24)); }
+  // diesels to either side aft, with rocker covers, manifolds; motors behind them
+  for (const s of [-1, 1]) { m.set(STEEL, 0.8); m.box(-21.4, FL, s * 1.35 - 0.42, -14.6, FL + 1.05, s * 1.35 + 0.42, 0.06); for (let k = 0; k < 6; k++) { const x = -20.8 + k * 1.1; m.set(IRON, rnd()); m.box(x - 0.42, FL + 1.05, s * 1.35 - 0.33, x + 0.42, FL + 1.38, s * 1.35 + 0.33, 0.05); m.lathe([[0.1, 0], [0.1, 0.16], [0.05, 0.18], [0, 0.18]], [x, FL + 1.38, s * 1.35], up, 8); m.tube([[x, FL + 1.2, s * 1.62], [x, FL + 1.45, s * 1.86], [x + 0.2, FL + 1.8, s * 1.9]], 0.075, 7); for (const y of [0.3, 0.7]) m.lathe([[0.17, 0], [0.17, 0.05], [0, 0.07]], [x, FL + y, s * 0.93], [0, 0, -s], 10); } m.set(IRON); m.tube([[-21.6, FL + 1.8, s * 1.9], [-14.4, FL + 1.8, s * 1.9]], 0.13, 8); m.set(BRASS); for (let k = 0; k < 4; k++) m.lathe([[0.11, 0], [0.11, 0.04], [0.09, 0.05], [0, 0.05]], [-13.25, 0.3 + (k >> 1) * 0.35, s * (1.55 + (k & 1) * 0.3)], [-1, 0, 0], 12); }
+  // control room forward of the tear: periscope well, wheels, gauges, chart table; bunks; torpedoes on their racks
+  m.set(STEEL, 0.2); m.lathe([[0.24, 0], [0.24, 1], [0.24, 1], [0.12, 1.02], [0.11, 4.3]], [7.2, FL, 0], up, 14); m.set(IRON); m.box(7, FL + 1.35, -0.45, 7.4, FL + 1.6, 0.45, 0.04); for (let y = FL; y < 3; y += 0.32) m.tube([[8.9, y, -0.25], [8.9, y, 0.25]], 0.02, 5); for (const z of [-0.25, 0.25]) m.tube([[8.9, FL, z], [8.9, 3.1, z]], 0.028, 5);
+  const wheel = (p, ax, r) => { m.set(BRASS, rnd() * 0.5); const [s, t] = frame3(ax), O = (a, q) => onP(p, s, t, ax, cos(a) * q, sin(a) * q, 0.1); m.tube(Array.from({ length: 13 }, (_, k) => O(k / 12 * TAU, r)), r * 0.09, 5); for (let k = 0; k < 3; k++) m.tube([O(k * PI / 3, r), O(k * PI / 3 + PI, r)], r * 0.06, 4); m.tube([p, onP(p, s, t, ax, 0, 0, 0.1)], r * 0.12, 6); };
+  for (const s of [-1, 1]) for (let k = 0; k < 9; k++) { const x = 4 + k * 0.95, a = s > 0 ? rr(0.05, 0.5) : PI - rr(0.05, 0.5), p = skinS(x, a, -0.35); wheel(p, nrm3([0, -p[1], -p[2]]), rr(0.13, 0.27)); if (k % 2) { const g = skinS(x + 0.4, s > 0 ? 0.65 : PI - 0.65, -0.32); m.set(BRASS); m.lathe([[0.15, 0], [0.15, 0.07], [0.13, 0.08], [0.13, 0.05], [0, 0.05]], g, nrm3([0, -g[1], -g[2]]), 14); } }
+  m.set(FINE); m.box(5, FL + 0.85, -2.1, 6.6, FL + 0.93, -1.3); m.box(5.1, FL, -1.4, 5.2, FL + 0.85, -1.3); m.box(6.4, FL, -1.4, 6.5, FL + 0.85, -1.3);
+  for (const s of [-1, 1]) for (const [x, y] of [[-1.7, -0.75], [-1.7, 0.2], [1, -0.75], [1, 0.2], [11.8, -0.75], [11.8, 0.2]]) { if (s > 0 && x < 0 && y > 0) continue; m.set(IRON); const z = s * 2.05, d = 0.36; for (const e of [-d, d]) m.tube([[x - 1, y, z + e], [x + 1, y - (s > 0 && x < 0 ? 0.25 : 0), z + e]], 0.026, 5); for (const q of [-1, 1]) m.tube([[x + q, FL, z - s * d], [x + q, y + 0.35, z - s * d]], 0.024, 5); m.set(CLOTH, 0.6 + 0.3 * rnd()); if (rnd() < 0.7) sheet(m, 8, 3, (u, v) => [x - 0.95 + u * 1.9, y + 0.02 - 0.12 * sin(PI * v) - 0.03 * sin(u * 11), z + (v * 2 - 1) * d, u * 2, v, 0.9 * fbm(u * 4 + x, v * 2, y * 5 + s, 2) - 0.2]); }
+  const torp = (x, y, z, yaw = 0, rz = 0) => m.at(x, y, z, yaw, rz, 0, 1, () => { m.set(STEEL, 0.02); m.lathe([[0, 3.4], [0.15, 3.34], [0.24, 3.1], [0.265, 2.7], [0.265, 2.7], [0.265, -2.4], [0.265, -2.4], [0.2, -3], [0.09, -3.5], [0, -3.55]], [0, 0, 0], [1, 0, 0], 16); m.set(BRASS, 0.8); for (let k = 0; k < 4; k++) { const a = k * PI / 2; m.beam([[-3.1, cos(a) * 0.12, sin(a) * 0.12], [-3.35, cos(a) * 0.3, sin(a) * 0.3]], 0.3, 0.02, [1, 0, 0], 0.004); } });
+  torp(18.6, -0.62, 1.42); torp(18.6, -0.62, -1.42); torp(19, FL + 0.28, 0.2, 0.18, 0.01); m.set(IRON); for (const x of [16.4, 20.6]) for (const s of [-1, 1]) m.tube([skinS(x, s > 0 ? -0.5 : PI + 0.5, -0.2), [x, -0.95, s * 1.42], [x, -0.7, s * 1.05]], 0.05, 6);
+  for (const s of [-1, 1]) for (const y of [-0.4, 0.5]) { m.set(BRASS, 0.7); m.lathe([[0.36, -0.5], [0.36, 0], [0.36, 0], [0.4, 0.02], [0.4, 0.1], [0.3, 0.17], [0, 0.22]], [24.2, y, s * 0.62], [-1, 0, 0], 18); m.set(IRON); wheel([24, y, s * 0.62], [-1, 0, 0], 0.17); }
+  // cables sagging across the tear
+  m.set(CLOTH, 0.3); for (let k = 0; k < 9; k++) { const x = rr(-11.4, -5), p = skinS(x, rr(0.95, 1.35), -0.35); m.tube([p, [p[0] + rr(-0.2, 0.2), p[1] - rr(0.5, 1), p[2] + rr(-0.1, 0.3)], [p[0] + rr(-0.5, 0.5), p[1] - rr(1.1, 2.2), p[2] + rr(-0.2, 0.4)]], rr(0.012, 0.03), 5); }
+  // ---- from here on in the body's frame, where down is down: rusticles, debris, silt, growth
+  const L = SUBM, out = (p) => [p[0], L[4] * p[1] + L[7] * p[2] + 1.6, L[5] * p[1] + L[8] * p[2]], hull = [...EX]; m.M = null;
+  m.i = DE; const drip = (n, f) => { for (let k = 0; k < n * (HIQ ? 1 : LV ? 0.3 : 1); k++) f(); };
+  drip(260, () => { const s = rnd() < 0.5 ? -1 : 1, x = rr(-26, 27), w = subHalf(x); rusticle(m, out([x, subDeck(x) - rr(0, 0.1), s * (w + 0.03)]), rr(0.12, 0.65), rr(0.012, 0.04)); });
+  drip(150, () => { const x = rr(-12, -4), a = rr(-0.4, 1.4), p = skinS(x, a, -0.05), t = subTear(...p); if (t > -0.12 && t < 0.35) rusticle(m, out(p), rr(0.15, 0.7), rr(0.015, 0.045)); });
+  drip(70, () => { const a = rr(0, TAU), [x, z] = TW(a, 0.16); rusticle(m, out([x, 5.3, z]), rr(0.1, 0.45), rr(0.012, 0.03)); });
+  m.i = EX; for (let k = 0; k < 16; k++) { const x = rr(-14, -2), z = rr(4.1, 7.2), a = rnd() * TAU, w = rr(0.3, 0.9), l = rr(0.5, 1.7), bd = rr(0.1, 0.5); m.set(STEEL, rnd()); sheet(m, 5, 4, (u, v) => { const p = (u - 0.5) * l, q = (v - 0.5) * w; return [x + cos(a) * p - sin(a) * q, 0.2 + bd * u * u * 0.8 + 0.05 * sin(v * 5 + k), z + sin(a) * p + cos(a) * q, p + k, q, 0.75 - 1.7 * max(abs(u - 0.5), abs(v - 0.5)) * 1.1 + 0.4 * ihash(k, round(u * 5), round(v * 4))]; }, 1); }
+  for (let k = 0; k < 7; k++) { const x = rr(-12, -4), z = rr(4, 6.4), a = rnd() * TAU, l = rr(0.5, 1.4); m.set(IRON); m.tube([[x, 0.22, z], [x + cos(a) * l * 0.6, 0.27, z + sin(a) * l * 0.6], [x + cos(a + 0.4) * l, 0.2, z + sin(a + 0.4) * l]], rr(0.03, 0.09), 7); }
+  for (const d of [[-20, 0, 2.6, 7, 0.75, 1.5, 0, 0], [-6, -0.05, -2.9, 9, 1.1, 1.6, 0, 0], [16, 0, 2.9, 8, 0.8, 1.6, 0, 0], [15, 0, -2.6, 9, 1, 1.5, 0, 0], [-22, 0, -2.4, 6, 0.7, 1.4, 0, 0], [-1, 0, 3.9, 3.4, 0.4, 1, 0, 0]]) growDrift(m, d, (x, y, z) => hypot(L[4] * (y - 1.6) + L[5] * z, L[7] * (y - 1.6) + L[8] * z) > subR(x) - 0.12);
+  growOver(m, hull, DE, FI, 2300, (x, y, z, t) => t !== SAND && y > 0.15, (p, n) => { const q = p[1] - 1.6, y = L[4] * q + L[5] * p[2], z = L[7] * q + L[8] * p[2]; return hypot(y, z) < subR(p[0]) - 0.05 ? 0.15 : 1; });
+  m.i = DE; const hang = round(130 * GAMT); for (let k = 0; k < hang; k++) { const s = rnd() < 0.5 ? -1 : 1, x = rr(-25, 27); growWeed(m, out([x, subDeck(x), s * (subHalf(x) + 0.04)]), [0, 0, s], rr(0.25, 0.9), 3 + rnd() * 3 | 0); } for (let k = 0; k < hang * 0.4; k++) { const t = rnd(); growWeed(m, out([mix(27.6, 10.9, t), mix(subDeck(27.6), 8.1, t) - 2.2 * t * (1 - t), 0.2 * t]), [0, 0, 0], rr(0.25, 0.8), 3); }
+  _seed = seed0; return { m, parts: [EX, DE, FI], in: 45 };
+}
+const W_SUB = /*wgsl*/`
+fn SDF(q0: vec3f) -> f32 {
+  var q = q0 - vec3f(0., 1.6, 0.);
+  let r1 = rot2(.38) * q.zy; q = vec3f(q.x, r1.y, r1.x);
+  let t = clamp(q.x / 30., -1., 1.); let rad = length(q.yz);
+  let rr = 3.3 * sqrt(max(1. - pow(abs(t), 3.), 0.)) * (1. - .15 * max(-t, 0.));
+  var d = max((rad - rr) * .75, abs(q.x) - 30.);
+  d = min(d, sdBox(q - vec3f(-27., 0., 0.), vec3f(1.4, .08, 3.6)) - .04);
+  d = min(d, sdBox(q - vec3f(-27., 0., 0.), vec3f(1.4, 3.4, .08)) - .04);
+  let hole = sdEll(q - vec3f(-8., 1.5, 2.6), vec3f(4., 2., 2.)) + .42 * sin(q.x * 1.7 + .6) * cos(q.y * 2.1) + .24 * sin(q.x * 3.9 + q.y * 2.7);
+  d = max(d, -hole);
+  d = max(d, -(rad - rr + .3)); // a shell you can swim into through the tear
+  // the casing on top of her, its deck running down aft
+  let hw = 1.15 * (1. - pow(sat(abs(q.x) / 28.6), 3.)); let dk = 3.72 - 2.2 * pow(max(-q.x, 0.) / 27., 2.) - .1 * pow(max(q.x, 0.) / 27., 2.);
+  d = min(d, max(max(abs(q.z) - hw, q.y - dk - .06), max(rr - .25 - rad - min(q.y, 0.) * 9., max(q.x - 28.2, -27. - q.x))));
+  // inside: deck plates, bulkheads with a doorway each, the diesels
+  let ins = rad - rr + .1; d = min(d, max(max(abs(q.y + 1.32) - .1, abs(q.x) - 24.), ins));
+  for (var k = 0; k < 3; k++) { let xb = array<f32, 3>(-13., 3., 14.)[k]; d = min(d, max(max(abs(q.x - xb) - .14, 1.15 - length(q.yz + vec2f(.05, 0.))), ins)); }
+  d = min(d, sdBox(vec3f(q.x + 18., q.y + .65, abs(q.z) - 1.35), vec3f(3.4, .7, .42)));
+  // tower with its open bridge, periscopes, guns
+  let tq = q - vec3f(7., 0., 0.); let plan = sdBox(vec3f(tq.x, 0., tq.z), vec3f(3.5, 1., .35)) - .75;
+  d = min(d, max(plan, abs(q.y - 4.9) - 2.2));
+  d = min(d, max(max(abs(plan) - .1, abs(q.y - 7.5) - .5), 7. - q.x));
+  d = min(d, sdCapsule(q, vec3f(7.15, 6.8, 0.), vec3f(7.42, 9.8, 0.), .13));
+  d = min(d, sdCapsule(q, vec3f(14., 3.6, 0.), vec3f(14., 4.8, 0.), .38)); d = min(d, sdCapsule(q, vec3f(13.4, 4.85, 0.), vec3f(17.1, 5.26, .1), .13));
+  return d;
+}
+fn MAT(q: vec3f) -> bool { return true; }`;

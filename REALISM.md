@@ -27,6 +27,12 @@ Decisions by the user:
 - The heaviest new detail may be High only. Medium, Low and phones get new shapes only where
   there is room, and must not get slower.
 
+Benchmark (`B`, 120 s, the user's RTX 3080 at 1920x1080), in ms:
+
+| Version | fps avg | frame avg / p99 / max | GPU avg / p99 / max | heaviest |
+|---|---|---|---|---|
+| 1.3 (before) | 138 | 7.24 / 13.90 / 48.40 | 4.59 / 10.68 / 12.26 | 5 s (11.1) |
+
 The prompt, as given (Stage 0 as changed later):
 
 ---

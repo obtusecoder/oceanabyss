@@ -437,27 +437,33 @@ fn gat(c: vec3i) -> f32 { let n = vec3i(u.n.xyz); let k = clamp(c, vec3i(0), n -
 }`;
 const wv4 = (a) => { const o = []; for (let k = 0; k < a.length; k += 4) o.push(`vec4f(${a.slice(k, k + 4).map((v) => v.toFixed(3)).join(', ')})`); return o.join(', '); };
 async function buildShip() {
-  const g = meshGalleon(), nv = g.n, P = g.p, B = g.b; let hs = 2166136261; for (let i = 0; i < nv * 5; i += 7) hs = Math.imul(hs ^ round(P[i] * 1000), 16777619);
+  const g = meshGalleon(), nv = g.n;
   const code = W_SHIP().replace('/*CARGO*/', `const NDRIFT = ${WRECKAGE.drift.length}; const DRIFT = array<vec4f, ${WRECKAGE.drift.length * 3}>(${WRECKAGE.drift.map((c) => wv4([c[0], c[1], c[2], c[8], c[3], c[4], c[5], 0, c[6], c[7], 0, 0])).join(', ')}); const NTIMB = ${WRECKAGE.timber.length}; const TIMB = array<vec4f, ${WRECKAGE.timber.length * 2}>(${WRECKAGE.timber.map((c) => wv4([...c[0], c[2], ...c[1], 0])).join(', ')}); const NPOST = ${POSTS.length}; const POSTS = array<vec3f, ${POSTS.length}>(${POSTS.map((c) => `vec3f(${c.map((v) => v.toFixed(3)).join(', ')})`).join(', ')}); const NCARGO = ${CARGO.length}; const CARGO = array<vec4f, ${CARGO.length}>(${CARGO.map((c) => `vec4f(${c.map((v) => v.toFixed(3)).join(', ')})`).join(', ')});`) + SDF_PASSES;
-  const pack = await memo('Galleon', code + W_AOV + hs + nv, async () => {
-    const { bg, br, ub } = await sdfGrid(code, SMIN, SN, SVS); bodyGrid(SHIP, new Float32Array(br.getMappedRange())); br.unmap(); br.destroy();
-    const V = new Float32Array(nv * 4), uu = new Uint32Array(ub), out = new Uint8Array(SHIP.g.length + nv); out.set(new Uint8Array(SHIP.g.buffer));
+  return { vb: await packHard('Galleon', code, g, SHIP, SMIN, SN, SVS), ib: g.ib, nExt: g.nExt, nBig: g.nBig, fine: g.fine, nv };
+}
+// a detailed model (Hard, galleon.js) over a body: fills the body's collision grid from the distance function `code` and
+// returns the model's vertices, each with the share of open water it sees through that grid
+async function packHard(name, code, g, b, o, n, vs) {
+  const nv = g.n, P = g.p, B = g.b; let hs = 2166136261; for (let i = 0; i < nv * 5; i += 7) hs = Math.imul(hs ^ round(P[i] * 1000), 16777619);
+  const pack = await memo(name.replace(/\W/g, ''), code + W_AOV + hs + nv, async () => {
+    const { bg, br, ub } = await sdfGrid(code, o, n, vs); bodyGrid(b, new Float32Array(br.getMappedRange())); br.unmap(); br.destroy();
+    const V = new Float32Array(nv * 4), uu = new Uint32Array(ub), out = new Uint8Array(b.g.length + nv); out.set(new Uint8Array(b.g.buffer));
     for (let i = 0; i < nv; i++) {
       let x = B[i * 8], y = B[i * 8 + 1], z = B[i * 8 + 2]; const l = abs(x) + abs(y) + abs(z) || 1; x /= l; y /= l; z /= l; if (z < 0) { const a = (1 - abs(y)) * (x < 0 ? -1 : 1), b = (1 - abs(x)) * (y < 0 ? -1 : 1); x = a; y = b; }
       V[i * 4] = P[i * 5]; V[i * 4 + 1] = P[i * 5 + 1]; V[i * 4 + 2] = P[i * 5 + 2]; V[i * 4 + 3] = round((x + 1) * 2047.5) * 4096 + round((y + 1) * 2047.5);
     }
     const p = device.createComputePipeline({ layout: 'auto', compute: { module: mod(W_AOV), entryPoint: 'main' } }), bv = buf(V, BU.STORAGE), size = (nv * 4 + 15) & ~15, bo = device.createBuffer({ size, usage: BU.STORAGE | BU.COPY_SRC }), rd = device.createBuffer({ size, usage: BU.MAP_READ | BU.COPY_DST }), STEP = 64 * 2048;
-    for (let o = 0; o < nv; o += STEP) {
-      uu[3] = nv; uu[8] = o; const bu = buf(new Uint8Array(ub), BU.UNIFORM), e = device.createCommandEncoder(), c = e.beginComputePass(); c.setPipeline(p);
+    for (let k0 = 0; k0 < nv; k0 += STEP) {
+      uu[3] = nv; uu[8] = k0; const bu = buf(new Uint8Array(ub), BU.UNIFORM), e = device.createCommandEncoder(), c = e.beginComputePass(); c.setPipeline(p);
       c.setBindGroup(0, device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: [bu, bg, bv, bo].map((buffer, binding) => ({ binding, resource: { buffer } })) })); c.dispatchWorkgroups(2048); c.end(); Q.submit([e.finish()]); await Q.onSubmittedWorkDone(); bu.destroy();
     }
     const e = device.createCommandEncoder(); e.copyBufferToBuffer(bo, 0, rd, 0, size); Q.submit([e.finish()]); await rd.mapAsync(GPUMapMode.READ); const O = new Float32Array(rd.getMappedRange());
-    for (let i = 0; i < nv; i++) out[SHIP.g.length + i] = O[i] * 127; rd.unmap(); for (const b of [rd, bo, bv, bg]) b.destroy(); return out;
+    for (let i = 0; i < nv; i++) out[b.g.length + i] = O[i] * 127; rd.unmap(); for (const d of [rd, bo, bv, bg]) d.destroy(); return out;
   });
-  const ng = SHIP.cn[0] * SHIP.cn[1] * SHIP.cn[2]; SHIP.g = new Int8Array(pack.buffer, 0, ng);
+  const ng = b.cn[0] * b.cn[1] * b.cn[2]; b.g = new Int8Array(pack.buffer, 0, ng);
   const vb = new ArrayBuffer(nv * 28), f = new Float32Array(vb), u = new Uint8Array(vb), bu8 = new Uint8Array(B.buffer);
   for (let i = 0; i < nv; i++) { const k = i * 7, q = i * 28, s = i * 8; f[k] = P[i * 5]; f[k + 1] = P[i * 5 + 1]; f[k + 2] = P[i * 5 + 2]; u[q + 12] = bu8[s]; u[q + 13] = bu8[s + 1]; u[q + 14] = bu8[s + 2]; u[q + 15] = pack[ng + i]; f[k + 4] = P[i * 5 + 3]; f[k + 5] = P[i * 5 + 4]; u[q + 24] = bu8[s + 4]; u[q + 25] = bu8[s + 5]; u[q + 26] = bu8[s + 6]; }
-  return { vb: u, ib: g.ib, nExt: g.nExt, nBig: g.nBig, fine: g.fine, nv };
+  return u;
 }
 // mesh and collision grid of a solid body, as one packed array (so the verification tools can keep it)
 async function buildBody(b, name, code, o, n, vs) {

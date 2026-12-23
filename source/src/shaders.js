@@ -459,6 +459,7 @@ fn hueOf(r: f32) -> vec3f { // cloth, leather and book bindings
 @fragment fn fsShip(i: SO, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
   let mt = i32(i.m.x + .5); let rn = i.m.y; let dist = length(i.wp - g.cam.xyz); let V = normalize(g.cam.xyz - i.wp);
   var n0 = normalize(i.n); if ((mt == 4 || mt == 15) && !ff) { n0 = -n0; }
+  let ng = cross(dpdx(i.wp), dpdy(i.wp)); if (mt == 17 || mt == 18) { if (dot(ng, V) * dot(ng, n0) < 0.) { n0 = -n0; } } // plate metal: lit on the side you see
   // textures along the piece (grain) and over the whole ship (growth, silt)
   let uv = i.uv + vec2f(rn * 17.3, rn * 5.1);
   let g1 = textureSample(tD, sR, uv * vec2f(.09, 1.1)); var g2 = g1.gbar; if (!LOW) { g2 = textureSample(tD, sR, uv * vec2f(.45, 5.)); } let g3 = textureSample(tD, sR, uv * vec2f(1.9, 1.9));
@@ -479,8 +480,11 @@ fn hueOf(r: f32) -> vec3f { // cloth, leather and book bindings
   let seam = select(0., ss(sw, 0., i.uv.y) * .024 / sw, plank);
   // eaten and weathered wood: long soft hollows along the grain, deepest where it is worn
   let worn = select(0., ss(.47, .66, b1.b * .45 + b2.a * .3 + g1.a * .28), wood); let hol = select(0., g1.b * (.006 + .012 * worn), wood);
+  // steel: plates of 5.4 x 1.7 m with a weld bead round each, dished a little between the frames; x: the seam, y: relief in metres, z: which plate
+  var plt = vec3f(0.);
+  if (mt == 17) { let c = i.uv.y / 1.7; let w = vec2f(i.uv.x / 5.4 + fract(floor(c) * .5) + .13, c); let e = (.5 - abs(fract(w) - .5)) * vec2f(5.4, 1.7); let s = min(e.x, e.y); let bd = max(.03, px * 1.2); plt = vec3f(ss(bd, 0., s) * .03 / bd, ss(.035, .0, s) * .007 * (.7 + .6 * g3.b) * ss(18., 6., dist) + sin(i.uv.x * 5.7) * .006, dot(floor(w), vec2f(7., 31.))); }
   // height in metres: fine relief close by, the coarse one (its texture is mip-mapped, so it stays calm) much further
-  let H = h * select(.012, .009, wood) * near * (1. - .8 * silt) * (1. - sea.crust) + (sea.h + hol * (1. - silt) - seam * .010) * ss(85., 30., dist);
+  let H = h * select(.012, .009, wood) * near * (1. - .8 * silt) * (1. - sea.crust) + (sea.h + hol * (1. - silt) - seam * .010 + plt.y + select(0., .02 * b3.b, mt == 21)) * ss(85., 30., dist);
   let dx = dpdx(i.wp); let dy = dpdy(i.wp); let hx = dpdx(H); let hy = dpdy(H); let r1 = cross(dy, n0); let r2 = cross(n0, dx); let det = dot(dx, r1);
   let N = normalize(abs(det) * n0 - sign(det) * (hx * r1 + hy * r2));
   var alb: vec3f; var gloss = .12; var metal = 0.;
@@ -501,6 +505,11 @@ fn hueOf(r: f32) -> vec3f { // cloth, leather and book bindings
     case 12 { alb = growHue(rn) * (.55 + .8 * b3.b) * mix(.4, 1.05, ss(.34, .52, b3.b * .45 + g3.b * .55)); gloss = .12; } // things that grow (growth.js)
     case 15 { alb = mix(select(vec3f(.095, .125, .030), select(vec3f(.17, .045, .035), vec3f(.075, .17, .035), rn > .82), rn > .6), vec3f(.16, .11, .04), ss(.5, .8, g3.a) * .6) * (.6 + .6 * g3.b); gloss = .15; }
     case 16 { alb = mix(vec3f(.195, .18, .145), vec3f(.27, .25, .205), b1.a) * (.72 + .4 * b3.b); gloss = .03; }
+    case 17 { // plated steel: grey paint left in patches, rust in between that bleeds down
+      let bare = ss(.40, .60, b2.b * .45 + b1.a * .3 + b3.a * .25 + (g3.b - .5) * .25); let run = ss(.46, .66, rs1.a * .6 + rs2.a * .4) * (1. - abs(up) * .7);
+      alb = mix(vec3f(.085, .095, .095), vec3f(.15, .155, .15), g3.b) * (.8 + .4 * hs(plt.z)); alb = mix(alb, mix(vec3f(.075, .034, .020), vec3f(.26, .115, .040), b3.b), bare); alb = mix(alb, mix(vec3f(.10, .04, .017), vec3f(.30, .15, .055), rs2.b), run * .6);
+      alb *= 1. - .55 * plt.x; gloss = mix(.32, .08, bare); }
+    case 21 { alb = mix(vec3f(.055, .026, .018), vec3f(.30, .135, .045), ss(.3, .7, b3.b * .6 + g3.b * .4)); alb = mix(alb, vec3f(.36, .24, .10), ss(.58, .7, b2.a) * .6); gloss = .06; }
     case 14 { alb = vec3f(.95, .36, .04); gloss = .35; } // the diver's own line
     default { alb = hueOf(rn) * (.75 + .5 * g3.b); gloss = .08; }
   }
