@@ -134,6 +134,14 @@ function landRubble(H, leaf) {
     for (let k = 0; k < 60; k++) { const p = hw(rr(-0.2, 2), 0.02, rr(-1.4, 1.5)); straw([p[0], landAt(p[0], p[2]) + 0.02, p[2]], rr(0.15, 0.4), rnd() * 6, rr(-0.05, 0.12)); } // straw on the floor
   }); STM = MARBLE; STN = null; _seed = s0;
 }
+// what the sea leaves on the beach: driftwood, and weed along the last tide's line
+function landWrack(H, leaf) {
+  const s0 = _seed; rseed(8802); const line = (a, y) => { for (let r = 175; r > 70; r -= 0.4) { const x = LX + cos(a) * r, z = LZ + sin(a) * r; if (landAt(x, z) > y) return [x, z]; } return null; };
+  for (let k = 0; k < 14; k++) { const a = PI + rr(-0.95, 0.95), q = line(a, rr(0.75, 1.7)); if (!q || hypot(q[0] - LAND.start[0], q[1] - LAND.start[1]) < 4) continue; const L = k < 5 ? rr(1.6, 3.2) : rr(0.5, 1.2), r = L * rr(0.03, 0.045), b = a + PI / 2 + rr(-0.6, 0.6), bend = rr(-0.25, 0.25), sd = rnd() * 50, at = (t) => { const x = q[0] + cos(b) * L * (t - 0.5) - sin(b) * bend * L * sin(PI * t), z = q[1] + sin(b) * L * (t - 0.5) + cos(b) * bend * L * sin(PI * t); return [x, landAt(x, z) + r * 0.55 + 0.05 * L * max(t - 0.7, 0), z]; };
+    H.set(LMAT.wood, 0.95); const P = []; for (let j = 0; j <= 9; j++) P.push(at(j / 9)); H.tube(P, (t) => r * (1.15 - 0.55 * t) * (0.8 + 0.5 * fbm(t * 6 + sd, 1, 2, 2)) * (t > 0.99 || t < 0.01 ? 0.45 : 1), 8); if (k < 5) for (let j = 0; j < 3; j++) { const p = at(rr(0.3, 0.85)), c = b + rr(-1.2, 1.2), l = rr(0.2, 0.5); H.tube([p, [p[0] + cos(c) * l * 0.5, p[1] + l * 0.3, p[2] + sin(c) * l * 0.5], [p[0] + cos(c) * l, p[1] + l * rr(0.2, 0.7), p[2] + sin(c) * l]], (t) => r * 0.42 * (1 - 0.7 * t), 6); } }
+  const N = HIQ ? 1500 : LV > 1 ? 260 : 420; for (let k = 0, n = 0; k < N * 5 && n < N; k++) { const a = PI + rr(-1.15, 1.15), d = fbm(cos(a) * 34, 3, sin(a) * 34, 3), q = d > 0.5 && line(a, 0.62 + 0.3 * fbm(cos(a) * 9, 5, sin(a) * 9, 2) + rr(-0.05, 0.05)); if (!q) continue; n++; leaf([q[0], landAt(q[0], q[1]) + rr(0.008, 0.05), q[1]], rr(0.14, 0.5), a + PI / 2 + rr(-1.1, 1.1), rr(-0.05, 0.25), rr(0.012, 0.034), 5); }
+  _seed = s0;
+}
 // ---- what stands on it: buildings, palm trunks and ribs in one mesh (galleon vertex format), leaves as blades
 // the soft shade under something standing on the ground: radius, strength
 function landAO(x, z, rad, k) {
@@ -166,7 +174,7 @@ function landMesh() {
     H.set(LMAT.thatch); if (!HIQ) for (const [s, x0, x1] of [[-1, -2.95, 1.5], [1, -2.95, -0.3]]) for (let k = 0; k < 5; k++) { const a = k / 5, b = (k + 1) / 5 + 0.05, P = (t, u, l) => [u, 3.78 - 1.52 * t + l, s * 2.55 * t], w = x1 - (k > 2 ? 0 : 0.3 * k); s < 0 ? H.quad(P(a, x0, 0.03), P(b, x0, 0.12), P(b, w, 0.12), P(a, w, 0.03)) : H.quad(P(a, w, 0.03), P(b, w, 0.12), P(b, x0, 0.12), P(a, x0, 0.03)); }
     H.set(LMAT.wood); H.box(-0.6, 0, 1, 1.3, 0.42, 1.65); H.set(LMAT.brass); H.lathe([[0.13, 0], [0.14, 0.3], [0.05, 0.38], [0.05, 0.42]], [-2, 0, 0.9], [0, 1, 0], 12);
   });
-  if (HIQ) landRubble(H, leaf);
+  if (HIQ) landRubble(H, leaf); landWrack(H, leaf);
   // the Merrow's boat, drawn up on the beach
   H.at(LAND.boat[0], LAND.boat[1] + 0.02, LAND.boat[2], -LAND.boat[3], 0.12, 0, 1, () => {
     const P = (t, q) => { const w = 0.72 * pow(max(1 - pow(abs(2 * t - 1), 2.6), 0), 0.6), a = q * PI / 2; return [sin(a) * w, 0.62 * (1 - cos(a)) * (1 + 0.35 * pow(abs(2 * t - 1), 2)), (t - 0.5) * 4.1]; };
@@ -294,7 +302,11 @@ struct LTO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) 
   let e = w + (hs - .5) * .55 * ss4(w); let mx = max(max(e.x, e.y), max(e.z, e.w)) - .22; w = max(e - mx, vec4f(0.)) * step(vec4f(.02), w); w /= w.x + w.y + w.z + w.w;
   var al = vec3f(0.); var gr = vec3f(0.); var cv = 0.; var gl = .02; var tr = 0.;
   if (w.x > 0.) { let c = grassC(p.xz); al += w.x * mix(c, vec3f(.155, .135, .055), (G.w - .5) * .35 * ss(.4, .9, m2)) * (.30 + 1.55 * G.z); gr += w.x * vec3f(G.x, 0., G.y) * .55; cv += w.x * (.45 + .75 * G.z); tr += w.x * .25; }
-  if (w.y > 0.) { let wt = ss(.75, .12, p.y + .18 * sin(g.cam.w * .55 + m1 * 6.) + (m2 - .5) * .3); al += w.y * mix(vec3f(.37, .300, .205), vec3f(.48, .405, .295), m1 * .6 + S.w * .4) * (.62 + .66 * S.z) * mix(1., .40, wt); gr += w.y * vec3f(S.x, 0., S.y) * mix(.62, .15, wt); cv += w.y * (.75 + .4 * S.z); gl += w.y * wt * .7; }
+  if (w.y > 0.) { let wt = ss(.75, .12, p.y + .18 * sin(g.cam.w * .55 + m1 * 6.) + (m2 - .5) * .3); al += w.y * mix(vec3f(.37, .300, .205), vec3f(.48, .405, .295), m1 * .6 + S.w * .4) * (.62 + .66 * S.z) * mix(1., .40, wt); gr += w.y * vec3f(S.x, 0., S.y) * mix(.62, .15, wt); cv += w.y * (.75 + .4 * S.z); gl += w.y * wt * .7;
+    let sw = .30 + .20 * sin(g.cam.w * .55 + m1 * 6.) + (m2 - .5) * .22; let lc = S.z * .5 + mac(p.xz / 1.3) * .5; let fo = ss(.10, .0, abs(p.y - sw)) * ss(.40, .62, lc) + ss(.03, .0, abs(p.y - sw - .015)) * .8; al = mix(al, vec3f(.62, .64, .63), sat(fo) * .75 * w.y * near); // the foam a wave leaves as it runs back
+    al *= 1. - .30 * w.y * ss(.045, .0, abs(p.y - .80 - (m2 - .5) * .22)) * ss(.35, .6, S.z); // the last tide's line
+    if (${HIQ} && t < 13.) { for (var q = 0; q < 2; q++) { let z = select(2.3, 5.9, q > 0); let g0 = p.xz * z + f32(q) * 7.7; let id = floor(g0); let h1 = ha(vec3f(id, 3.)); let h2 = ha(vec3f(id, 5.)); if (h1 > .05 + .30 * ss(.55, .1, abs(p.y - .85))) { continue; } // shells
+      let an = h2 * 6.283; let q0 = fract(g0) - .3 - .4 * vec2f(h2, fract(h2 * 9.3)); let v = vec2f(q0.x * cos(an) + q0.y * sin(an), q0.y * cos(an) - q0.x * sin(an)) / (.09 + .10 * fract(h2 * 5.1)); let fa = abs(atan2(v.y, v.x + 1.)); let ex = select(length(v + vec2f(1., 0.)) / 1.75 + ss(.62, .78, fa), length(vec2f(v.x, v.y * 2.2)), fract(h2 * 13.) > .6); let m = ss(1., .84, ex) * ss(13., 6., t); al = mix(al * (1. - .4 * ss(1.4, 1., ex) * (1. - m) * ss(13., 6., t)), mix(vec3f(.62, .57, .49), vec3f(.50, .32, .25), step(.55, fract(h2 * 7.))) * (.65 + .4 * (.5 + .5 * cos(fa * 26.))), m * w.y); } } }
   if (w.w > 0.) { al += w.w * mix(mix(vec3f(.125, .088, .055), vec3f(.205, .152, .098), m2), mix(vec3f(.125, .110, .092), vec3f(.235, .212, .178), ss(.55, 1., D.w)), ss(.44, .54, D.w)) * (.45 + 1.1 * D.z); gr += w.w * vec3f(D.x, 0., D.y) * .8; cv += w.w * (.5 + .75 * D.z); }
   if (w.z > 0.) { al += w.z * R.al; gr += w.z * R.gr * 1.05; cv += w.z * (.42 + .95 * R.h); gl += w.z * .05; }
   let n = normalize(n0 - gr * mix(.8, 1.05, near)); return fin(haze(litL(al, n, p, i.sm * lsh(p + n0 * .08), H.w * min(cv, 1.1), tr, gl), p));
