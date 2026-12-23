@@ -75,7 +75,7 @@ function traceBeam() {
 // once a frame while a chamber is near: animation, checks, the lamps, what the diver could use
 function puzzleTick(dt) {
   const c = PZ.act; PZ.t += dt; const set = (i, p, r, col, k) => { LAMP[i * 8] = p[0]; LAMP[i * 8 + 1] = p[1]; LAMP[i * 8 + 2] = p[2]; LAMP[i * 8 + 3] = r; for (let q = 0; q < 3; q++) LAMP[i * 8 + 4 + q] = col[q] * k; };
-  const L = PZ.lamps; for (let j = 0; j < 2; j++) { const l = L[c * 2 + j]; LAMP[j * 8] = l[1]; LAMP[j * 8 + 1] = l[2]; LAMP[j * 8 + 2] = l[3]; LAMP[j * 8 + 3] = 38; const k = 7 * (0.96 + 0.04 * sin(PZ.t * 9 + j * 3)); LAMP[j * 8 + 4] = k; LAMP[j * 8 + 5] = k * 0.74; LAMP[j * 8 + 6] = k * 0.45; }
+  const L = PZ.lamps; for (let j = 0; j < 2; j++) { const l = L[c * 2 + j]; LAMP[j * 8] = l[1]; LAMP[j * 8 + 1] = l[2]; LAMP[j * 8 + 2] = l[3]; LAMP[j * 8 + 3] = 26; const k = 3 * (0.93 + 0.05 * sin(PZ.t * 9 + j * 3) + 0.04 * sin(PZ.t * 2.3 + j * 5)); LAMP[j * 8 + 4] = k; LAMP[j * 8 + 5] = k * 0.58; LAMP[j * 8 + 6] = k * 0.24; }
   LAMP[19] = 0; const ez = 1 - exp(-dt * 5);
   if (c === 0) {
     if (PZ.play >= 0 && (PZ.pt -= dt) <= 0) { if (PZ.play < PZ.tune.length) { const k = PZ.tune[PZ.play++]; PZ.sw[k] = 1; PZ.fl = k; PZ.ft = 1; if (chimeNow) chimeNow(NOTE[k]); PZ.pt = 0.85; } else PZ.play = -1; }

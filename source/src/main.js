@@ -554,6 +554,8 @@ function caveTick(dt) {
   LAND.zone = !inC && inLand(x, z) && y > -2.5 && landAt(x, z) > -2 ? 1 : 0; if (LAND.zone) F[SUB] = clamp((1.9 - y) / 1.6, 0, 0.62);
   UB[80] = k; UB[81] = inC && y > C.W ? 1 : 0; UB[82] = C ? C.W : -1e3; UB[83] = C ? 1 : 0; if (C) puzzleTick(dt); else if (PZ.prompt && !PZ.prompt.reel) { PZ.prompt = null; $g('pr').className = ''; } greatTick(x, y, z); for (let i = 0; i < 32; i++) UB[84 + i] = LAMP[i];
 }
+// the torch by an air chamber's pool: in air, and in the clear shallows, nothing takes the glare off the rock
+function chamberDim() { if (PZ.act < 0) return 1; if (UB[81]) return 0.11; const C = CAVE.ch[PZ.act]; return 1 - 0.85 * smooth(24, 13, hypot(C.x - F[CX], C.z - F[CZ])) * smooth(C.W - 8, C.W - 3, F[CY]); }
 // in or near a great cavern: its lights and the haze that shows its size, coming up as you enter
 function greatTick(x, y, z) {
   const lit = 0.3 + 0.7 * SKY.day * (1 - 0.4 * SKY.s); // daylight through the holes in the roof
@@ -893,7 +895,7 @@ function step(dtr) {
     shipL(F[CX], F[CY], F[CZ], _sl);
     inWreck = F[CVK] > 0.5 ? 0 : shullOuter(_sl[0], _sl[1], _sl[2]) < 0 && _sl[1] < stopY(_sl[0]) - 0.3 ? 1 : 0;
     let dk = (-F[CY] - 20) / 22; dk = dk < 0 ? 0 : dk > 1 ? 1 : dk; if (inWreck > dk) dk = inWreck; if (F[CVK] > dk) dk = F[CVK]; if ((F[CY] < 0 || LAND.zone) && 0.75 * (1 - SKY.day) > dk) dk = 0.75 * (1 - SKY.day);
-    F[TOR] += ((torchOn ? 6.5 * (0.12 + 0.88 * dk) + 7 * clamp((-F[CY] - 60) / 60, 0, 1) * (F[CVK] > 0.5 ? 0.85 : 1) : 0) - F[TOR]) * (1 - exp(-dt * 5));
+    F[TOR] += ((torchOn ? 6.5 * (0.12 + 0.88 * dk) + 7 * clamp((-F[CY] - 60) / 60, 0, 1) * (F[CVK] > 0.5 ? 0.85 : 1) : 0) * chamberDim() - F[TOR]) * (1 - exp(-dt * 5));
   }
   if (gpuErr === 1 && !menu) { gpuErr = 2; toast('Something could not be drawn', 'Try a newer browser or graphics driver'); }
   if (PH.on) photoTick(dt); else { skyTick(dt); fauna(dt); critters(dt); gameTick(dt); }

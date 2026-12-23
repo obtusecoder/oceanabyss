@@ -348,7 +348,7 @@ fn lamps(p: vec3f, n: vec3f, v: vec3f, gl: f32) -> vec3f {
     let far = g.cv.z > 500.; // shafts of daylight in the great caverns carry much farther than a lamp
     let f = ss(l.w, 0., d) / (1. + d2 * select(.10, .0022, far)); let u = select(1., exp(-d * select(.12, .022, far)), p.y < g.cv.z); c += g.lp[i * 2 + 1].rgb * f * u * (sat(dot(n, w) * .85 + .15) + pow(sat(dot(n, normalize(w + v))), 40.) * gl); }
   if (g.cv.z > 500.) { return c + g.lp[6].rgb * (1.1 + .7 * n.y); }
-  return c + vec3f(.030, .066, .076) * (.65 + .35 * n.y); // glow-worm light
+  return c + vec3f(.026, .165, .190) * (.55 + .45 * n.y); // glow-worm light, from the ceiling
 }
 fn sunE(y: f32) -> vec3f { return SUNC * g.sn.rgb * exp(KL * (min(y, 0.) / g.sun.y)) * (.5 + .5 * sat(-y / 30.)); }
 // 0 in the garden, 1 at its edge: its light, sand and colours run into the open ocean's
@@ -364,7 +364,8 @@ fn fog(c: vec3f, wp: vec3f) -> vec3f {
   let v = wp - g.cam.xyz; let d = length(v); let rd = v / d;
   let tc = 1. - dot(rd, g.fwd.xyz); let tb = vec3f(.80, .86, .84) * g.mis.w * (exp(-tc * 30.) * .55 + exp(-tc * 7.) * .3) * atan(min(d, 30.) * .5) * .0042;
   let w = wet(wp, d) * (1. - .45 * g.cv.x); let air = max(d - w, 0.);
-  let hz = select(vec3f(0.), g.lp[6].rgb * (1. - exp(-w * .021)), g.cv.w > .5 && g.cv.z > 500.);
+  var hz = select(vec3f(0.), g.lp[6].rgb * (1. - exp(-w * .021)), g.cv.w > .5 && g.cv.z > 500.);
+  hz += select(vec3f(0.), vec3f(.007, .036, .043) * (1. - exp(-air * .05)), g.cv.w > .5 && g.cv.z < 500. && g.cv.y > .5); // a thin mist holds the glow
   return hz + c * exp(-sgz() * w - air * .006) * ss(500., 420., d) + fogIn(g.cam.xyz, rd, w, g.sun.xyz) * (.58 + .42 * vol(g.cam.xyz + rd * min(d, 150.)).g) * select(1., .35 * (1. - .985 * g.cv.x) + .65 * day(wp), g.cv.x > 0.) + tb * select(1. - .6 * g.cv.x, .12, g.cv.y > .5);
 }
 fn qrot(q: vec4f, v: vec3f) -> vec3f { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
@@ -1389,7 +1390,7 @@ fn quad(i: u32) -> vec2f { return vec2f(f32(i & 1u), f32(i >> 1u)) * 2. - 1.; }
 }
 @fragment fn fsWorm(i: VO) -> @location(0) vec4f {
   let r = dot(i.uv, i.uv); let th = ss(.10, .0, abs(i.uv.x)) * step(i.uv.y, 0.) * ss(-i.pr.y, 0., i.uv.y) * .10 * ss(14., 3., i.pr.z);
-  return vec4f(vec3f(.10, .85, .80) * ((exp(-r * 14.) * 2.6 + exp(-r * 3.) * .22) * i.pr.x * i.pr.w * i.pr.w + th) * exp(-wet(i.wp, i.pr.z) * .05) * ss(1., .75, max(abs(i.uv.x), i.uv.y)), 0.);
+  return vec4f(vec3f(.10, .85, .80) * ((exp(-r * 14.) * 3. + exp(-r * 3.) * .5) * i.pr.x * i.pr.w * i.pr.w + th) * exp(-wet(i.wp, i.pr.z) * .05) * ss(1., .75, max(abs(i.uv.x), i.uv.y)), 0.);
 }
 // the mirror chamber's ray: a = start + half width, b = end + strength
 @vertex fn vsBeam(@builtin(vertex_index) vi: u32, @location(0) a: vec4f, @location(1) b: vec4f) -> VO {
