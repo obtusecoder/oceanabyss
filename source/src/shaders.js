@@ -470,11 +470,11 @@ fn hueOf(r: f32) -> vec3f { // cloth, leather and book bindings
   if (i.cut + (g3.b - .5) * .35 + (g1.a - .5) * .2 < 0.) { discard; } // torn sails
   let inCv = f32(g.cv.x > .5); // no sea growth in the caves, only dust
   let aoS = i.ao; let up = n0.y; let grown = mt == 12 || mt == 15 || mt == 16;
-  var sea = seaGrowth(n0, b1, b2, b3, ss(.30, .75, aoS) * (1. - inCv), select(0., -.06, mt == 5 || mt == 3 || mt == 4)); if (grown) { sea.crust = 0.; sea.film = 0.; sea.silt *= .4; sea.h = 0.; }
+  var sea = seaGrowth(n0, b1, b2, b3, ss(.30, .75, aoS) * (1. - inCv), select(0., -.06, mt == 5 || mt == 3 || mt == 4)); if (grown) { sea.crust = 0.; sea.film = 0.; sea.silt *= .4; sea.h = 0.; } let find = i.cut > 2.; if (find) { sea.crust *= .12; sea.film *= .25; sea.silt *= .22; sea.h *= .12; }
   let silt = sea.silt * select(select(.85, .35, mt == 11 || mt == 7), 0., mt == 16) * (1. - .6 * inCv);
   // relief: grain and fine checks in wood, pitting in metal, weave in canvas and rope
   var h = select(b3.b * .5 + g3.b * .5, g1.b * .55 + g2.b * .45, wood);
-  if (mt == 3) { h = .5 + .5 * sin(i.uv.x * 95. + i.uv.y * 130.) * ss(14., 5., dist); } if (mt == 4 || mt == 11) { h = .5 + .25 * (sin(i.uv.x * 1500.) + sin(i.uv.y * 1500.)) * ss(1.8, .7, dist); }
+  if (mt == 3) { h = .5 + .5 * sin(i.uv.x * 95. + i.uv.y * 130.) * ss(14., 5., dist); } if (mt == 4 || mt == 11) { h = .5 + .25 * (sin(i.uv.x * 1500.) + sin(i.uv.y * 1500.)) * ss(1.8, .7, dist); } if (i.cut > 2. && (mt == 4 || mt == 11)) { h = .5 + .3 * (g3.b - .5); } // (rubber, paper and bindings among the finds are smooth)
   // seams between planks: as wide as a pixel at least, and that much fainter, so they carry far without shimmer
   let px = dist * 1.3 * g.up.w / g.res.y; let sw = max(.024, px * 1.6); let plank = wood && mt != 6 && i.uv.y < .5;
   let seam = select(0., ss(sw, 0., i.uv.y) * .024 / sw, plank);
@@ -523,6 +523,12 @@ fn hueOf(r: f32) -> vec3f { // cloth, leather and book bindings
       let run = ss(.46, .64, rs1.a * .6 + rs2.a * .4) * (1. - abs(up)); alb = mix(alb, vec3f(.075, .085, .06), run * .55); alb *= 1. - .75 * crk; alb = mix(alb, vec3f(.10, .095, .075), ss(.40, .30, g3.b) * near * .6); gloss = .06;
       alb = mix(alb, alb * vec3f(.56, .52, .45), inCv); alb = mix(alb, vec3f(.135, .112, .082) * (.8 + .4 * b3.b), inCv * ss(.36, .56, b1.a * .4 + b2.a * .4 + b3.b * .2) * ss(.4, .9, up) * .8); } // underground: grimed, dust lying in drifts
     case 21 { alb = mix(vec3f(.055, .026, .018), vec3f(.30, .135, .045), ss(.3, .7, b3.b * .6 + g3.b * .4)); alb = mix(alb, vec3f(.36, .24, .10), ss(.58, .7, b2.a) * .6); alb *= .7 + .6 * ss(.36, .6, b3.a); if (rn > .96) { alb = mix(vec3f(.05, .045, .042), vec3f(.30, .25, .17), ss(.5, .68, b2.a * .5 + b3.b * .5)); } gloss = .06; }
+    case 22 { // silver black with tarnish except where it has been handled; rn over .5: tin, grey and spotted with rust
+      let tn = ss(.34, .62, b3.a * .45 + b3.b * .3 + g3.b * .35 + (.5 - abs(up)) * .15); if (rn < .5) { alb = mix(vec3f(.52, .50, .46), vec3f(.055, .043, .042), tn * .92); gloss = mix(1.2, .35, tn); metal = 1. - .55 * tn; } else { alb = mix(vec3f(.27, .27, .26), vec3f(.13, .12, .11), tn); alb = mix(alb, vec3f(.21, .09, .035), ss(.60, .68, b3.b * .5 + g3.a * .5)); gloss = mix(.55, .15, tn); metal = .5 * (1. - tn); } }
+    case 23 { // glazed ware: white tin glaze painted blue, crazed, gone from the high spots down to red clay; rn over .5: a white plastic slate, scuffed and yellowed
+      if (rn < .5) { let an = i.uv.x / .15; let y = i.uv.y; var blu = max(ss(.006, .003, abs(y - .065)) + ss(.004, .002, abs(y - .078)), ss(.006, .003, abs(y - .275)) + ss(.004, .002, abs(y - .262))); let fy = (y - .17) / .075; blu = max(blu, ss(.16, .04, abs(abs(fy) - abs(cos(an * 2.5)) * .85)) * step(abs(fy), 1.)); blu = max(blu, ss(.30, .22, length(vec2f((fract(an * 2.5 / 3.14159 + .5) - .5) * 2.6, fy * 1.1))));
+        alb = mix(vec3f(.46, .455, .41), vec3f(.035, .065, .20), blu * (.65 + .5 * b3.b)) * (.85 + .3 * b2.b); let bare = max(ss(.60, .66, b3.a * .5 + g3.b * .5), ss(.385, .40, y)); alb = mix(alb, vec3f(.27, .125, .07) * (.7 + .6 * g3.b), bare); gloss = mix(.85, .05, bare); alb = mix(alb, vec3f(.10, .105, .07), ss(.5, .7, b2.a * .5 + b3.b * .5) * .6); }
+      else { alb = mix(vec3f(.43, .425, .39), vec3f(.33, .30, .21), b2.a) * (.8 + .3 * g3.b); alb = mix(alb, vec3f(.09, .11, .055), ss(.56, .72, b3.a) * .6); gloss = .3; } }
     case 14 { alb = vec3f(.95, .36, .04); gloss = .35; } // the diver's own line
     default { alb = hueOf(rn) * (.75 + .5 * g3.b); gloss = .08; }
   }
@@ -548,7 +554,7 @@ fn hueOf(r: f32) -> vec3f { // cloth, leather and book bindings
   let dl = E * (sat(nl) + select(0., .45 * sat(-nl), mt == 4 || mt == 15)) * (.10 + mix(vec3f(.7), ca, ss(.1, .45, dot(n0, L))) * 3.2);
   let tl = torch(i.wp, N) * (.55 + .45 * h);
   let dk = day(i.wp); let lm = lamps(i.wp, N, V, gloss * 2.) * (.3 + .7 * aoS);
-  var c = alb * ((dl + am) * dk + tl + lm) * (1. - .55 * metal); if (mt == 14) { c += alb * .035; }
+  var c = alb * ((dl + am) * dk + tl + lm) * (1. - .55 * metal); if (mt == 14) { c += alb * .035; } if (find) { c += alb * .012; }
   if (mt == 13) { c = select(mix(mix(vec3f(1., .30, .18), vec3f(1., .72, .2), ss(.0, .1, rn)), mix(vec3f(.3, 1., .45), vec3f(.3, .55, 1.), ss(.2, .3, rn)), ss(.1, .2, rn)) * .9, select(vec3f(.35, .6, .9) * (.25 + g.lp[5].z * .35), vec3f(1., .82, .55) * 6., rn > .8), rn > .5); }
   let hv = normalize(V + L); let sc = mix(vec3f(1.), alb * 2.2, metal);
   c += sc * tl * pow(sat(dot(N, V)), mix(8., 60., gloss)) * gloss * 1.5 + sc * E * dk * (.25 + ca) * pow(sat(dot(N, hv)), mix(10., 70., gloss)) * gloss * sat(nl) * 1.8;

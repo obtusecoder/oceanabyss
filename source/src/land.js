@@ -100,7 +100,7 @@ function landD(x, y, z, w) {
 function landAO(x, z, rad, k) {
   const i0 = floor(x - LX + LHF), j0 = floor(z - LZ + LHF), n = Math.ceil(rad) + 1; for (let j = j0 - n; j <= j0 + n; j++) for (let i = i0 - n; i <= i0 + n; i++) { if (i < 0 || j < 0 || i >= LN || j >= LN) continue; const d = hypot(i + 0.5 - LHF + LX - x, j + 0.5 - LHF + LZ - z), o = i + j * LN; LAND.AO[o] *= 1 - k * sstep(rad, rad * 0.25, d); }
 }
-const LMAT = { stone: 0, wood: 1, brass: 2, thatch: 3, glass: 4, trunk: 5, rib: 6, plaster: 7 };
+const LMAT = { stone: 0, wood: 1, brass: 2, thatch: 3, glass: 4, trunk: 5, rib: 6, plaster: 7, silver: 8 };
 function landMesh() {
   const H = new Hard(), L = [], [tx, ty, tz] = LAND.tw; rseed(991);
   const cyl = (r, a, q) => [tx + cos(a) * r, q + ty, tz + sin(a) * r], top = (q) => TWH * min(1, q / 5.7);
@@ -273,6 +273,7 @@ struct LO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
   else if (k == 2) { al = mix(vec3f(.34, .22, .08), vec3f(.16, .24, .17), ss(.45, .75, c2)); gl = 1.2; }
   else if (k == 3) { let g1 = vn3(vec3f(p.x * 14., p.y * 9., p.z * 14.)); al = mix(vec3f(.20, .155, .085), vec3f(.46, .37, .21), g1) * (.7 + .5 * c2); n = normalize(n + (vec3f(g1, c, vn3(q * 2.)) - .5) * .7); }
   else if (k == 4) { al = vec3f(.16, .18, .17); gl = 1.6; }
+  else if (k == 8) { al = mix(vec3f(.42, .41, .385), vec3f(.085, .072, .066), ss(.40, .68, c2 * .3 + vn3(p * 31.) * .4 + (1. - n.y) * .25)); gl = 1.8; }
   else if (k == 5) { let b = fract(i.uv.x * 5.2 + c * .3); al = mix(vec3f(.17, .135, .10), vec3f(.36, .30, .23), ss(.0, .35, b)) * (.75 + .5 * c); }
   else if (k == 6) { al = vec3f(.22, .26, .07); tr = .2; }
   var o = litL(al, n, p, i.sm * lsh(p + n * .06), .85, tr, gl); if (k == 4) { o += vec3f(1., .60, .22) * l.a.x * (9. + 4. * sin(g.cam.w * 11.) * vn2(vec2f(g.cam.w * 3., 1.))); } return fin(haze(o, p));
@@ -359,7 +360,7 @@ function landGround(r) {
 function landDraw(r) {
   r.setBindGroup(1, ldr.bg); if (!LAND.near) { r.setPipeline(ldr.air); r.draw(4); return; }
   r.setPipeline(ldr.hard); r.setVertexBuffer(0, ldr.vb); r.setIndexBuffer(ldr.ib, 'uint32'); r.drawIndexed(ldr.n);
-  r.setPipeline(ldr.rock); landRocks(r); if (LAND.near > 1) { r.setVertexBuffer(1, ibRel); for (let i = 28; i < 30; i++) if (!RELGOT[i]) { const k = i & 1, m = meshes[RELI + k]; r.drawIndexed(m.ib.length, 1, m.i0, m.v0, RELICS[i].slot); } }
+  r.setPipeline(ldr.rock); landRocks(r); if (LAND.near > 1 && !(RELGOT[28] && RELGOT[29])) { const R = ldr.rel; r.setPipeline(ldr.hard); r.setVertexBuffer(0, R.vb); r.setIndexBuffer(R.ib, 'uint32'); for (let i = 0; i < 2; i++) if (!RELGOT[28 + i]) r.drawIndexed(R.at[i][1], 1, R.at[i][0]); }
   r.setPipeline(ldr.leaf); r.setVertexBuffer(0, ldr.lb); r.draw(10, ldr.ln); if (LAND.zone) { r.setPipeline(ldr.grass); const k = min(1, det * det); r.draw(48, ldr.ga * k | 0); r.draw(40, ldr.gb * k | 0, 0, 1048576); }
   landGround(r); r.setPipeline(ldr.air); r.draw(4);
   if (LT.k > 0) { r.setPipeline(ldr.glow); r.draw(4, LT.t >= 0 ? 31 : 3); } if (LAND.near > 1) { r.setPipeline(ldr.mark); r.setVertexBuffer(0, bMark); r.draw(4, 2, 0, 28); }

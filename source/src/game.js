@@ -15,7 +15,7 @@ let AC, OUT, chimeNow, setVol, preview, muted = false;
 const VOLS = { all: 1, sea: 1, music: 1, life: 1, diver: 1, fx: 1 };
 // ---- relics: [place it belongs to, position]. In a set piece's own frame (body index), or on open ground
 const RELICS = [], NREL = 30; // 24 in the open, one in each air chamber, two on the mountain
-const RELD = new Float32Array(NREL * 12), RELM = new Float32Array(NREL * 8), RELP = new Float32Array(NREL * 3), RELGOT = new Uint8Array(NREL);
+const RELM = new Float32Array(NREL * 8), RELP = new Float32Array(NREL * 3), RELGOT = new Uint8Array(NREL);
 function placeRelics() {
   const inB = (i, x, y, z) => { const b = BODIES[i], p = bodyW(b, x, y, z); RELICS.push({ p, place: i ? MONS[i - 1][0] : 'Galleon' }); };
   // on open ground, at the nearest spot to (x, z) with no sponge, coral or boulder on top of it (out of the garden, outer.js keeps its own clear)
@@ -32,9 +32,6 @@ function placeRelics() {
   RELICS.forEach((r, i) => {
     // monuments stand on ground that isn't perfectly level: nothing floats or sinks (7 lies on the temple's floor)
     if (i < 24 && r.place !== 'Galleon' && i !== 7) r.p[1] = hAt(r.p[0], r.p[2]) - 0.02;
-    r.k = i; const slot = (i & 1) * NREL / 2 + (i >> 1), o = slot * 12, a = i * 2.4, q = qMul(qAxis(0, 1, 0, a), qAxis(1, 0, 0, i % 3 ? 0.18 : 1.35));
-    r.slot = slot; const up = i % 3 ? 0 : 0.14;
-    RELD.set([r.p[0], r.p[1] + up, r.p[2], 1, q[0], q[1], q[2], q[3], 10, 0.1 * i, 1, 0], o);
     RELP.set([r.p[0], r.p[1] + 0.3, r.p[2]], i * 3); RELM.set([r.p[0], r.p[1] + 0.35, r.p[2], i < 24 || i > 27 ? 1 : 0, i * 0.37, 0, 0, 0], i * 8);
   });
 }
@@ -42,8 +39,7 @@ function placeRelics() {
 function relicFree(i) { if (RELGOT[i]) return; RELM[i * 8 + 3] = 1; Q.writeBuffer(bMark, i * 32, RELM, i * 8, 8); }
 function takeRelic(i, quiet) {
   if (RELGOT[i]) return; RELGOT[i] = 1; nRel++;
-  const r = RELICS[i]; RELD[r.slot * 12 + 3] = 0; RELM[i * 8 + 3] = 0;
-  Q.writeBuffer(ibRel, r.slot * 48, RELD, r.slot * 12, 12); Q.writeBuffer(bMark, i * 32, RELM, i * 8, 8);
+  const r = RELICS[i]; RELM[i * 8 + 3] = 0; Q.writeBuffer(bMark, i * 32, RELM, i * 8, 8);
   if (quiet) return;
   sfx |= 4; toast('Relic recovered', nRel === NREL ? 'The collection is complete' : `${r.place} · ${nRel} of ${NREL}`); pageFound(i); progress(); gameSave();
 }

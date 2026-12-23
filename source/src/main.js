@@ -346,10 +346,10 @@ PZ.buf = buf(PINST, BU.VERTEX); PZ.bb = buf(PZ.beams, BU.VERTEX); PZ.worms = mak
 const inId = buf(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1]), BU.VERTEX), inCave = buf(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 11, 0, 1, 0]), BU.VERTEX), bPool = buf(new Float32Array(CAVE.ch.flatMap((c) => [c.x, c.W, c.z, 26])), BU.VERTEX);
 CAVE.ch.forEach((c) => PLACES.push([c.name, c.x, c.z, 20, c.W])); GREAT.forEach((g) => PLACES.push([g.name, g.x, g.z, min(g.e[2], 34), g.y]));
 const bShaft = buf(new Float32Array(GREAT.flatMap((g) => g.beams.flatMap(([a, w, b, k]) => [...a, w, ...b, k]))), BU.VERTEX); CAVE.ents.forEach((e, i) => PLACES.push([`${['Sinkhole', 'Blue hole', 'Dark mouth', 'Chimney', 'Well', 'Rift', 'Gullet', 'Drop', 'Shaft', 'Swallow hole'][i]}`, e.x, e.z, 14]));
-const RELI = meshes.length; meshes.push(meshLathe([[0, 0, .5], [.09, 0, .7], [.2, .14, .9], [.23, .3, 1], [.17, .46, 1], [.07, .54, .8], [.07, .62, .9], [.11, .66, 1], [.09, .68, .7], [0, .6, .2]], 18, 0.05, 0).build(), meshLathe([[0, 0, .5], [.12, 0, .8], [.1, .03, .9], [.025, .07, .8], [.025, .19, .8], [.09, .23, .9], [.13, .32, 1], [.13, .4, 1], [.11, .4, .8], [.09, .28, .4], [0, .25, .2]], 18, 0.04, 6).build());
-placeRelics();
+
+placeRelics(); relicBuild(); ldr.rel = relicLand();
 for (const { data: d } of Wd.tiny) for (let i = 0; i < d.length; i += 12) if (RELICS.some((r) => hypot(d[i] - r.p[0], d[i + 1] - r.p[1], d[i + 2] - r.p[2]) < 0.9)) d[i + 3] = 0; // no urchin sits on a relic
-const ibRel = buf(RELD, BU.VERTEX), bMark = buf(RELM, BU.VERTEX), bPB = buf(PBD, BU.VERTEX), bPS = buf(PSD, BU.VERTEX);
+const bMark = buf(RELM, BU.VERTEX), bPB = buf(PBD, BU.VERTEX), bPS = buf(PSD, BU.VERTEX);
 const NPLUME = [40, 24, 14][LV], bPlume = buf(new Float32Array(Array.from({ length: NPLUME }, (_, k) => VENTS_W.flatMap((v, j) => [...v, k / NPLUME, VENTP[j][2] / 9, j * 1.7, NPLUME, 0])).flat()), BU.VERTEX);
 const ibMon = buf(new Float32Array(MON.flatMap((m) => m.inst)), BU.VERTEX), inMon = buf(new Float32Array(MON.flatMap((m) => m.inst.slice(0, 8))), BU.VERTEX);
 let nV = 0, nI = 0;
@@ -652,7 +652,7 @@ let render = () => {
     r.setPipeline(pShip); for (let i = 0; i < MON.length; i++) { const h = MON[i].hard, b = BODIES[i + 1]; if (!h || !bodyVis(b, cx, cy, cz, 230)) continue; const a = bodyAway(b, cx, cy, cz); r.setVertexBuffer(0, h.vb); r.setVertexBuffer(1, inMon); r.setIndexBuffer(h.ib, 'uint32'); r.drawIndexed(a < 14 ? h.to[2] : a < h.near * (LV ? 0.7 : 1) ? h.to[1] : h.to[0], 1, 0, 0, i); }
     r.setPipeline(pSolid); r.setVertexBuffer(0, vbMesh); r.setIndexBuffer(ibMesh, 'uint32');
   }
-  r.setVertexBuffer(1, ibRel); if (nRel < NREL) for (let k = 0; k < 2; k++) { const m = meshes[RELI + k]; r.drawIndexed(m.ib.length, NREL / 2, m.i0, m.v0, k * NREL / 2); }
+  if (nRel < NREL) relicDraw(r, cx, cy, cz);
   if (!BARE && sea) for (let i = 0; i < NCHUNK; i++) {
     const c = Wd.chunks[i], big = i > 2 && i < 6; r.setVertexBuffer(1, ibChunk[i]);
     drawCells(r, c.start, c.lo, c.hi, 3, meshes[14 + i], 0, 0, i > 5 ? 30 : big ? 40 : 96);
