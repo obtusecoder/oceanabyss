@@ -9,7 +9,7 @@ fn fin(p: vec3f, a: vec3f, b: vec3f, ca: f32, cb: f32, th: f32) -> f32 {
   let s = normalize(vec3f(b.xy - a.xy, 0.)); let L = length(b.xy - a.xy); let r = dot(p.xy - a.xy, s.xy); let h = sat(r / L);
   let c = mix(ca, cb, pow(h, .8)) * sqrt(max(1. - pow(h, 6.), .02)); let q = p - mix(a, b, h * mix(.75, 1., h) + 0.);
   let zc = mix(a.z, b.z, h * h * .35 + h * .65); let per = dot(p.xy - a.xy, vec2f(-s.y, s.x));
-  let d = (length(vec2f((p.z - zc) / c, per / (c * th))) - 1.) * c * th;
+  let e = vec2f((p.z - zc) / c, per / (c * th)); let m = max(length(e), 1e-3); let d = (m - 1.) / max(length(e / vec2f(c, c * th)) / m, 1e-3) - .012; // true distance near the surface: thin edges mesh cleanly
   return max(d, max(r - L, -r - .4));
 }
 fn mx(p: vec3f) -> vec3f { return vec3f(abs(p.x), p.yz); }
@@ -30,7 +30,7 @@ fn SDF(p: vec3f) -> f32 {
   var d = body(p, -4.3, 5., array<vec3f, 10>(vec3f(.12, .17, .03), vec3f(.21, .29, .02), vec3f(.4, .5, 0.), vec3f(.62, .75, 0.), vec3f(.79, .92, 0.), vec3f(.86, .97, 0.), vec3f(.82, .87, .03), vec3f(.68, .66, .07), vec3f(.44, .37, .1), vec3f(.08, .07, .12)));
   d = max(d, -sdEll(p - vec3f(0., -.56, 3.65), vec3f(.62, .07, .4)));
   d = smin(d, fin(p, vec3f(0., .7, 1.), vec3f(0., 2.15, -.35), .85, .16, .13), .22);
-  d = smin(d, fin(q, vec3f(.55, -.42, 1.75), vec3f(2.45, -1.05, .35), .68, .14, .13), .2);
+  d = smin(d, fin(q, vec3f(.55, -.42, 1.75), vec3f(2.45, -1.05, .35), .68, .16, .21), .2);
   d = smin(d, fin(q, vec3f(.25, -.55, -1.5), vec3f(.8, -.95, -2.), .32, .08, .14), .1);
   d = smin(d, fin(p, vec3f(0., .4, -2.4), vec3f(0., .82, -2.85), .24, .07, .16), .08);
   d = smin(d, fin(p, vec3f(0., -.36, -2.55), vec3f(0., -.76, -3.), .22, .07, .16), .08);
@@ -45,7 +45,7 @@ fn SDF(p: vec3f) -> f32 {
   d = smin(d, sdCapsule(p * vec3f(.72, 1., 1.), vec3f(0., -.12, 3.7), vec3f(0., -.14, 4.95), .15), .3);
   d = max(d, -sdBox(p - vec3f(0., -.15, 4.7), vec3f(.5, .012, .75)));
   d = smin(d, fin(p, vec3f(0., .75, .35), vec3f(0., 1.8, -.95), .72, .1, .14), .2);
-  d = smin(d, fin(q, vec3f(.55, -.5, 1.75), vec3f(1.7, -1.3, .75), .44, .09, .15), .15);
+  d = smin(d, fin(q, vec3f(.55, -.5, 1.75), vec3f(1.7, -1.3, .75), .44, .11, .26), .15);
   d = smin(d, fin(q, vec3f(0., .02, -4.2), vec3f(1.6, .02, -5.05), .55, .09, .13), .14);
   return d;
 }`],

@@ -952,6 +952,8 @@ struct FO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
   o.lt = shadow1(w);
   return o;
 }
+// distance to the nearest of a jittered set of points
+fn spC(p: vec3f) -> f32 { let b = floor(p - .5); var o = 9.; for (var i = 0; i < 8; i++) { let c = b + vec3f(f32(i & 1), f32((i >> 1) & 1), f32(i >> 2)); let q = c + .5 + (hs3(vec3f(dot(c, vec3f(.731, 1.377, 2.113)), dot(c, vec3f(1.913, .617, 1.291)), dot(c, vec3f(1.171, 2.339, .487)))) - .5) * .7 - p; o = min(o, dot(q, q)); } return sqrt(o); }
 fn bar(x: f32, c: f32, w: f32) -> f32 { return ss(w, w * .6, abs(x - c)); }
 @fragment fn fsFish(i: FO) -> @location(0) vec4f {
   var n = normalize(i.n); let L = g.sun.xyz; let V = normalize(g.cam.xyz - i.wp); if (dot(n, V) < 0.) { n = -n; }
@@ -1022,7 +1024,7 @@ fn animF(r: vec3f) -> mat3x3f {
   let dist = length(i.wp - g.cam.xyz);
   let ca = caus(i.wp, dist);
   let tx = textureSample(tD, sR, i.op.xz * .9 + i.sd);
-  let n = normalize(i.n + (vec3f(tx.r, 0., tx.g) - vec3f(.5, 0., .5)) * .5); let L = g.sun.xyz; let V = normalize(g.cam.xyz - i.wp);
+  let n = normalize(i.n + (vec3f(tx.r, 0., tx.g) - vec3f(.5, 0., .5)) * .14); let L = g.sun.xyz; let V = normalize(g.cam.xyz - i.wp);
   let vv = vol(i.wp);
   let top = ss(-.2, .25, normalize(i.n).y);
   let au = abs(i.op.x);
@@ -1031,14 +1033,18 @@ fn animF(r: vec3f) -> mat3x3f {
   belly = mix(belly, vec3f(.05, .08, .11), sat(ss(.45, .9, au + tx.a * .35) + ss(-.1, -.4, i.op.z + tx.b * .2) * .7));
   var back = vec3f(.04, .065, .10) + vec3f(.10, .16, .2) * ss(.5, .75, tx.a);
   back = mix(back, vec3f(.36, .46, .52), ss(.25, .0, abs(au - .26) * 3.5 + abs(i.op.z - .12) * 5.) * .8);
+  belly = mix(belly * 2.1, vec3f(.03, .035, .04), ss(.60, .66, textureSample(tD, sR, i.op.xz * 1.7 + i.sd * 3.).b) * ss(.5, .2, au) * ss(-.42, -.2, i.op.z) * .9); // every manta has its own spots underneath
+  let nr = ss(12., 3., dist) * select(0., 1., HIQ); back = mix(back, back * 1.6 + .05, scars(i.op.xz * 3.4, i.sd, .22) * nr); back *= 1. + (textureSample(tD, sR, i.op.xz * 11.).b - .5) * .4 * nr;
   var alb = mix(belly, back, top);
+  let eq = vec3f(abs(i.op.x), i.op.yz) - vec3f(.172, .0, .455); let el = length(eq) / .017; let em = ss(1., .8, el); alb = mix(alb * (1. - .4 * ss(1.8, 1.1, el)), mix(vec3f(.12, .10, .06), vec3f(.004), ss(.62, .5, el)), em);
   let E = sunE(i.wp.y) * shadow4(i.wp + n * .3);
   let ndv = sat(dot(n, V));
   let ir = .5 + .5 * cos(TAU * (vec3f(0., .33, .67) + ndv * 1.1 + tx.a * 1.5 + .55));
   let fillN = vec3f(n.x, abs(n.y) * .55 + .25, n.z);
   var c = alb * (E * sat(dot(n, L)) * (.3 + ca) + amb(i.wp, fillN, vv.g) * 1.1 + side(i.wp, n, 1.) * .8 + torch(i.wp, n));
-  c += ir * vec3f(.35, .16, .6) * (.07 + .22 * tx.b) * (.4 + E.g * .2 * ca.g) * (1. - top * .3);
-  c += E * pow(sat(dot(n, normalize(V + L))), 30.) * .5 * (.3 + ca);
+  c += ir * vec3f(.35, .16, .6) * (.03 + .08 * tx.b) * (.4 + E.g * .2 * ca.g) * (1. - top * .3);
+  c += E * pow(sat(dot(n, normalize(V + L))), 30.) * .5 * (.3 + ca) + E * pow(sat(dot(n, normalize(V + L))), 220.) * em * 5.;
+  c += alb * E * sat(-dot(n, L)) * .8 * ss(.55, .95, au); // thin wing tips let light through
   let sky = amb(i.wp, vec3f(0., 1., 0.), vv.g);
   c += alb * sky * ca * .45 * (1. - top) + sky * pow(1. - ndv, 3.) * .35;
   return fin(fog(c, i.wp));
@@ -1085,21 +1091,33 @@ fn animF(r: vec3f) -> mat3x3f {
   o.lt = shadow1(w);
   return o;
 }
-fn spot(p: vec3f, c: vec3f, r: f32) -> f32 { return ss(r, r * .7, distance(vec3f(abs(p.x), p.yz), c)); }
+var<private> eyq: vec3f; // where on the eye: -1..1 across it, and how far out
+fn spot(p: vec3f, c: vec3f, r: f32) -> f32 { let q = (vec3f(abs(p.x), p.yz) - c) / r; eyq = vec3f(q.zy, length(q)); return ss(1., .8, eyq.z); }
+fn spot0(p: vec3f, c: vec3f, r: f32) -> f32 { return length(vec3f(abs(p.x), p.yz) - c) / r; }
+// old wounds: short pale strokes, some in rows of three or four (teeth), scattered over the skin
+fn scars(q: vec2f, sd: f32, many: f32) -> f32 {
+  var o = 0.; for (var l = 0; l < 2; l++) { let s = q * (1. + f32(l) * .7) + f32(l) * 3.7 + sd * 5.; let id = floor(s); let h = hs3(vec3f(id.x * .73 + id.y * 1.91 + sd, id.y * .57 - id.x * 1.33, id.x * 2.1 + f32(l))); if (h.z > many) { continue; }
+    let a = h.x * TAU; let f = fract(s) - .5; let u = vec2f(f.x * cos(a) + f.y * sin(a), f.y * cos(a) - f.x * sin(a)); let rk = step(.55, h.y); let y = u.y + u.x * u.x * (h.y - .5) * 1.5; let yy = select(y, (fract(y * 14.) - .5) / 14., rk > .5 && abs(y) < .14);
+    o = max(o, ss(.012, .003, abs(yy)) * ss(.38, .15, abs(u.x)) * (.5 + .5 * h.y)); }
+  return o;
+}
 @fragment fn fsSwim(i: VO) -> @location(0) vec4f {
   let k = floor(i.sd); let p = i.op; let dist = length(i.wp - g.cam.xyz);
   let a = textureSample(tD, sR, p.zy * 1.7 + i.sd); let b = textureSample(tD, sR, p.zx * vec2f(5., 5.) + i.sd * 3.); let ca = caus(i.wp, dist); let cell = textureSample(tD, sR, p.xz * 9.).b;
   let r1 = textureSample(tD, sR, select(p.zx * 3.2 + p.y, vec2f(p.z * 2.6, p.y * 3. + abs(p.x) * 2.), k > 7.5) + i.sd).b;
+  let girth = atan2(p.y, abs(p.x) + 1e-4); let sl1 = textureSample(tD, sR, vec2f(p.z * 7., girth * 1.1) + i.sd).b; let sl2 = textureSample(tD, sR, vec2f(p.z * 6., girth * 6.) + i.sd).b;
   let n = normalize(i.n + (vec3f(b.r, b.g, b.r) - .5) * select(.12, .35, k > 1.5)); let L = g.sun.xyz; let V = normalize(g.cam.xyz - i.wp);
   let vv = vol(i.wp); let m = (a.a - .5) * .05;
-  var alb: vec3f; var gl = .35; var pw = 40.; var eye = 0.;
+  var alb: vec3f; var gl = .35; var pw = 40.; var eye = 0.; var iris = vec3f(.10, .075, .045); var slit = 0.; var finn = 0.; var scr = 0.; let near = ss(9., 2., dist) * select(0., 1., HIQ); let nup = normalize(i.n).y;
   if (k < .5) {                                      // reef shark: grey-bronze back, white belly, dark fin tips, gill slits
-    alb = mix(vec3f(.62, .63, .61), vec3f(.20, .215, .22) * (.8 + .4 * b.b), ss(-.035, .02, p.y + m));
+    alb = mix(vec3f(.62, .63, .61), vec3f(.20, .215, .22) * (.8 + .4 * b.b), ss(-.035, .02, p.y + m + ss(.0, .3, nup) * .16));
+    finn = max(ss(.11, .19, p.y), max(ss(.10, .2, abs(p.x)), ss(.46, .56, -p.z))); scr = .10; iris = vec3f(.34, .33, .22); slit = 1.;
     alb = mix(alb, vec3f(.045), ss(.165, .2, p.y) * .9 + ss(.2, .24, abs(p.x)) * .8 + ss(.52, .56, -p.z) * .7);
     let gs = abs(fract((p.z - .2) * 40.) - .5); alb *= 1. - .75 * ss(.16, .06, gs) * step(.2, p.z) * step(p.z, .325) * ss(.05, .035, abs(p.y - .005)) * step(.045, abs(p.x));
-    eye = spot(p, vec3f(.048, .02, .405), .0085);
+    eye = spot(p, vec3f(.048, .02, .405), .0095);
   } else if (k < 1.5) {                              // dolphin: dark cape, grey flank, pale belly
-    alb = mix(vec3f(.56, .57, .58), vec3f(.26, .285, .32), ss(-.05, -.005, p.y + m * .6));
+    alb = mix(vec3f(.56, .57, .58), vec3f(.26, .285, .32), ss(-.05, -.005, p.y + m * .6 + ss(.0, .3, nup) * .16));
+    finn = max(ss(.11, .17, p.y), max(ss(.10, .16, abs(p.x)), ss(.44, .52, -p.z))) * .8; scr = .34;
     alb = mix(alb, vec3f(.105, .12, .145), ss(.025, .06, p.y + .05 * p.z + m * .4));
     alb *= 1. - .5 * ss(.006, .002, abs(p.y + .013)) * step(.36, p.z);
     eye = spot(p, vec3f(.058, .0, .345), .008); gl = .6; pw = 60.;
@@ -1109,7 +1127,8 @@ fn spot(p: vec3f, c: vec3f, r: f32) -> f32 { return ss(r, r * .7, distance(vec3f
     alb = mix(alb, vec3f(.50, .51, .50) * (.7 + .5 * b.b), ss(.13, .17, abs(p.x) + m * .4) * ss(.09, .0, p.y));
     alb *= 1. - .6 * bel * ss(.0, .4, sin(p.x * 330.)) * step(-.02, p.z) * step(abs(p.x), .11);
     alb = mix(alb, vec3f(.42, .41, .36), ss(.70, .78, b.a) * ss(.2, .34, p.z) * .8);
-    eye = spot(p, vec3f(.103, -.03, .30), .006); gl = .3;
+    eye = spot(p, vec3f(.103, -.03, .30), .006); gl = .3; scr = .4; finn = ss(.13, .3, abs(p.x)) * .3;
+    let bc = spC(p * 46.); alb = mix(alb, vec3f(.46, .44, .38) * (.5 + .8 * ss(.10, .22, bc)), ss(.36, .28, bc) * ss(.55, .68, a.b * .5 + b.a * .5) * max(ss(.30, .4, p.z), ss(.15, .28, abs(p.x)))); // barnacles in clusters on the chin and flippers
   } else if (k > 13.5) {                             // giant squid: torn brick-red skin over silver, eyes like plates
     alb = mix(vec3f(.46, .10, .065), vec3f(.62, .42, .36), ss(.42, .74, a.a * .55 + cell * .45)); alb *= .75 + .5 * b.b; eye = spot(p, vec3f(.042, .003, .052), .013); gl = .7; pw = 40.;
   } else if (k > 12.5) {                             // anglerfish: near-black, loose skin, pale teeth, a lit lure
@@ -1118,7 +1137,7 @@ fn spot(p: vec3f, c: vec3f, r: f32) -> f32 { return ss(r, r * .7, distance(vec3f
     alb = mix(vec3f(.60, .66, .70), vec3f(.25, .30, .34), ss(.5, .72, a.a * .6 + b.b * .4) * .7); alb = mix(alb, vec3f(.62, .09, .06), max(ss(.029, .034, p.y), ss(-.035, -.045, p.y))); eye = spot(p, vec3f(.0125, .008, .462), .011); gl = 1.3; pw = 50.;
   } else if (k > 10.5) {                             // sperm whale: slate, wrinkled behind the head, white about the jaw, old scars
     alb = vec3f(.105, .108, .115) * (.65 + .7 * b.b); alb *= 1. - .35 * ss(.2, .8, sin(p.z * 150. + b.r * 7.)) * ss(.12, -.02, p.z) * ss(-.36, -.2, p.z); alb = mix(alb, vec3f(.42, .42, .41), ss(-.070, -.082, p.y) * ss(.12, .2, p.z) * .8);
-    alb = mix(alb, vec3f(.36), ss(.70, .74, a.b) * step(.18, p.z) * .5); eye = spot(p, vec3f(.076, -.045, .15), .005); gl = .4;
+    alb = mix(alb, vec3f(.36), ss(.70, .74, a.b) * step(.18, p.z) * .5); eye = spot(p, vec3f(.076, -.045, .15), .005); gl = .4; scr = .6 * ss(-.05, .2, p.z);
   } else if (k > 9.5) {                              // blind cave fish: pale, a flush of pink through the skin, no eyes
     alb = mix(vec3f(.40, .29, .265), vec3f(.44, .38, .345), ss(-.1, .06, p.y + m)) * (.85 + .3 * b.b); alb = mix(alb, vec3f(.45, .17, .15), ss(.06, .0, abs(p.z - .26)) * ss(.09, .02, abs(p.y + .02)) * .55); gl = .7; pw = 50.;
   } else if (k > 8.5) {                              // shore crab: olive to brick shell, pale beneath, dark claw tips
@@ -1134,7 +1153,9 @@ fn spot(p: vec3f, c: vec3f, r: f32) -> f32 { return ss(r, r * .7, distance(vec3f
     let sp1 = ss(.50, .72, cell); alb = mix(vec3f(.62, .56, .52), vec3f(.36, .17, .11), sp1 * ss(-.05, .05, p.y + .02) * .85); alb = mix(alb, vec3f(.35, .62, .58), ss(.045, .0, abs(p.z + .115)) * ss(.02, .06, p.y) * .7);
     eye = spot(p, vec3f(.080, .004, -.115), .019); gl = 1.; pw = 70.;
   } else if (k > 4.5) {                              // harbour seal: grey with dark rosettes, pale belly
-    alb = mix(vec3f(.42, .40, .36), vec3f(.20, .195, .185) * (.8 + .4 * b.b), ss(-.09, .05, p.y + m)); alb = mix(alb, vec3f(.055, .05, .048), ss(.56, .72, r1) * ss(-.08, .02, p.y) * .8);
+    alb = mix(vec3f(.42, .40, .36), vec3f(.20, .195, .185) * (.8 + .4 * b.b), ss(-.09, .05, p.y + m + ss(.0, .3, nup) * .2)); alb = mix(alb, vec3f(.055, .05, .048), ss(.50, .62, sl1) * ss(-.09, .0, p.y) * .8);
+    alb *= 1. + (sl2 - .5) * .9 * near; scr = .10; finn = ss(.13, .2, abs(p.x)) * .3; iris = vec3f(.045, .03, .02); // short fur, wet and combed back
+   
     alb = mix(alb, vec3f(.03), ss(.012, .006, distance(vec3f(abs(p.x), p.yz), vec3f(.012, .027, .512)))); eye = spot(p, vec3f(.042, .051, .455), .0165); gl = .5; pw = 30.;
   } else {                                           // green turtle: scutes with pale seams, scaled skin
     let c = vec2f(abs(p.x), p.z + .03); let sh = ss(.002, .02, p.y) * ss(1.02, .97, length(c / vec2f(.305, .385)));
@@ -1143,13 +1164,21 @@ fn spot(p: vec3f, c: vec3f, r: f32) -> f32 { return ss(r, r * .7, distance(vec3f
     let rays = .5 + .5 * sin(atan2(fract(g2.y) - .5, fract(g2.x) - .5) * 9. + a.a * 6.);
     let scute = mix(vec3f(.085, .06, .03), vec3f(.23, .16, .07), rays * .7 + b.b * .3) * (.45 + .55 * ss(.0, .009, e)) + vec3f(.12, .10, .06) * ss(.005, .0, e);
     let skin = mix(vec3f(.42, .39, .26), vec3f(.12, .115, .06), ss(.35, .6, cell) * ss(-.03, .0, p.y));
-    alb = mix(skin, scute, sh); eye = spot(p, vec3f(.047, .04, .455), .011); gl = mix(.2, .45, sh);
+    alb = mix(skin, scute, sh); eye = spot(p, vec3f(.047, .04, .455), .011); gl = mix(.2, .45, sh); iris = vec3f(.20, .15, .08);
+    let pc = spC(vec3f(p.x, p.y * .6, p.z) * 62.); alb = mix(alb, mix(vec3f(.44, .40, .27), vec3f(.075, .065, .035) * (.7 + .8 * b.b), ss(.62, .50, pc) * ss(1.6, 2.2, spot0(p, vec3f(.047, .04, .455), .011))), (1. - sh) * step(-.02, p.y) * ss(-.3, .1, nup) * .85); // scales with pale seams on the upper skin
+    alb = mix(alb, vec3f(.10, .11, .045), sh * ss(.52, .68, a.a) * .5); scr = .16 * sh; finn = ss(.33, .55, abs(p.x)) * .5; // a film of algae on the shell
   }
-  alb = mix(alb, vec3f(.008), eye); gl = mix(gl, 1.6, eye); pw = mix(pw, 200., eye);
+  // a wet eye: dark pupil in a ringed iris, shaded under the lid, with a dark rim of skin around it
+  let ering = ss(1.7, 1.05, eyq.z) * (1. - eye); alb *= 1. - .55 * ering;
+  if (scr > 0. && near > 0.) { let sq = vec2f(p.z, atan2(p.y, abs(p.x) + .02) * .16) * 7.; alb = mix(alb, alb * 1.5 + .055, scars(sq, i.sd, scr) * near * (1. - eye) * ss(-.09, -.02, p.y)); }
+  alb *= 1. + (textureSample(tD, sR, vec2f(p.z, p.y + p.x) * 19.).b - .5) * .35 * near * (1. - eye);
+  let pup = select(length(eyq.xy), length(eyq.xy * vec2f(2.3, .85)), slit > .5); let irs = iris * (.55 + .6 * ss(.95, .5, eyq.z)) * (.7 + .5 * sin(atan2(eyq.y, eyq.x) * 23.) * .3) * (.75 - .35 * eyq.y);
+  if (k < 9.5 || k > 10.5) { alb = mix(alb, mix(irs, vec3f(.004), ss(.62, .52, pup)), eye); } gl = mix(gl, 2.4, eye); pw = mix(pw, 260., eye);
   let E = sunE(i.wp.y) * i.lt; let nd = sat(dot(n, L)); let tl = torch(i.wp, n);
   var c = alb * (E * nd * (.3 + ca * 1.1) + amb(i.wp, vec3f(n.x, n.y * .8 + .15, n.z), vv.g) * 1.15 + side(i.wp, n, 1.) * .8 + tl);
   c += (E * (.3 + ca) * .6 + tl) * pow(sat(dot(n, normalize(V + L))), pw) * gl;
-  c += amb(i.wp, vec3f(0., 1., 0.), vv.g) * pow(1. - sat(dot(n, V)), 4.) * .22;
+  c += amb(i.wp, vec3f(0., 1., 0.), vv.g) * (pow(1. - sat(dot(n, V)), 4.) * .22 + eye * (.05 + .9 * pow(1. - sat(dot(n, V)), 3.)) + eye * ss(.30, .16, length(eyq.xy - vec2f(.30, .38))) * 1.1); // wet sheen, and the bright surface mirrored in the eye
+  c += alb * (E * sat(-dot(n, L)) * .9 + amb(i.wp, -n, vv.g) * .35) * finn; // light through the thin edges of the fins
   if (k > 12.5 && k < 13.5) { c += vec3f(.35, .95, .80) * ss(.045, .02, distance(p, vec3f(0., .30, .455))) * 5.; }
   return fin(fog(c, i.wp));
 }
