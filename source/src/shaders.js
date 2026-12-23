@@ -486,7 +486,7 @@ fn hueOf(r: f32) -> vec3f { // cloth, leather and book bindings
   if (mt == 18) { let e = (.5 - abs(fract(i.uv / vec2f(.86, .52)) - .5)) * vec2f(.86, .52); let s = min(e.x, e.y); let ln = max(.004, px * 1.2); let q = select(i.uv.x, i.uv.y, e.x < e.y); let rv = length(vec2f(s - .022, (fract(q / .045) - .5) * .045)); let nr = ss(5., 2., dist); plt = vec3f(ss(ln, 0., s) * .004 / ln + .35 * ss(.010, .006, rv) * nr, ss(.007, .003, rv) * .0012 * nr - ss(.004, 0., s) * .002 * nr, dot(floor(i.uv / vec2f(.86, .52)), vec2f(7., 31.))); } // panel lines and flush rivets
   var pits = vec4f(0., 0., 0., 9.); if (mt == 19 && dist < 14.) { pits = cells(P * mix(26., 44., rn)); pits.w += .32 * ss(.62, .42, b3.a * .6 + g3.b * .4); plt.y = -.0045 * ss(.38, .16, pits.w); }
   // stone: a few cracks where two broad noises cross
-  var crk = 0.; if (mt == 20) { let c = abs(b1.a * .6 + b2.a * .4 - .5) + .5 * ss(.5, .4, b3.b); let e = max(.007, px * .02); crk = ss(.44, .56, b1.b) * ss(e, 0., c) * .007 / e * ss(40., 14., dist); plt.y = -.012 * crk - .006 * ss(.42, .28, g3.b) * near; }
+  var crk = 0.; if (mt == 20) { let c = abs(b1.a * .6 + b2.a * .4 - .5) + .5 * ss(.5, .4, b3.b); let e = max(.007, px * .02); crk = ss(.47, .58, b1.b) * mix(1., .6, inCv) * ss(e, 0., c) * .007 / e * ss(40., 14., dist); plt.y = -.012 * crk - .006 * ss(.42, .28, g3.b) * near; }
   // height in metres: fine relief close by, the coarse one (its texture is mip-mapped, so it stays calm) much further
   let H = h * select(.012, .009, wood) * near * (1. - .8 * silt) * (1. - sea.crust) + (sea.h + hol * (1. - silt) - seam * .010 + plt.y + select(0., .02 * b3.b, mt == 21)) * ss(85., 30., dist);
   let dx = dpdx(i.wp); let dy = dpdy(i.wp); let hx = dpdx(H); let hy = dpdy(H); let r1 = cross(dy, n0); let r2 = cross(n0, dx); let det = dot(dx, r1);
@@ -520,7 +520,8 @@ fn hueOf(r: f32) -> vec3f { // cloth, leather and book bindings
       let pit = ss(.38, .16, pits.w) * near; alb = mix(vec3f(.40, .355, .265), vec3f(.25, .20, .13), ss(.42, .66, b2.a * .5 + b3.b * .5)) * (.82 + .3 * g3.b) * (.9 + .2 * rn); alb = mix(alb, vec3f(.115, .085, .055), pit * .75); alb = mix(alb, vec3f(.13, .125, .10), ss(.5, .7, b1.b * .5 + b2.b * .5) * .55); gloss = .1; }
     case 20 { // weathered stone: pale limestone gone grey, pitted, dark where water ran and algae took hold, hairline cracks
       alb = mix(vec3f(.215, .205, .17), vec3f(.36, .34, .28), b2.b * .5 + g3.b * .5) * (.86 + .28 * rn); alb = mix(alb, vec3f(.30, .23, .145), ss(.52, .7, b1.a) * .5);
-      let run = ss(.46, .64, rs1.a * .6 + rs2.a * .4) * (1. - abs(up)); alb = mix(alb, vec3f(.075, .085, .06), run * .55); alb *= 1. - .75 * crk; alb = mix(alb, vec3f(.10, .095, .075), ss(.40, .30, g3.b) * near * .6); gloss = .06; }
+      let run = ss(.46, .64, rs1.a * .6 + rs2.a * .4) * (1. - abs(up)); alb = mix(alb, vec3f(.075, .085, .06), run * .55); alb *= 1. - .75 * crk; alb = mix(alb, vec3f(.10, .095, .075), ss(.40, .30, g3.b) * near * .6); gloss = .06;
+      alb = mix(alb, alb * vec3f(.56, .52, .45), inCv); alb = mix(alb, vec3f(.135, .112, .082) * (.8 + .4 * b3.b), inCv * ss(.36, .56, b1.a * .4 + b2.a * .4 + b3.b * .2) * ss(.4, .9, up) * .8); } // underground: grimed, dust lying in drifts
     case 21 { alb = mix(vec3f(.055, .026, .018), vec3f(.30, .135, .045), ss(.3, .7, b3.b * .6 + g3.b * .4)); alb = mix(alb, vec3f(.36, .24, .10), ss(.58, .7, b2.a) * .6); alb *= .7 + .6 * ss(.36, .6, b3.a); if (rn > .96) { alb = mix(vec3f(.05, .045, .042), vec3f(.30, .25, .17), ss(.5, .68, b2.a * .5 + b3.b * .5)); } gloss = .06; }
     case 14 { alb = vec3f(.95, .36, .04); gloss = .35; } // the diver's own line
     default { alb = hueOf(rn) * (.75 + .5 * g3.b); gloss = .08; }

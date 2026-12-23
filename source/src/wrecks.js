@@ -292,9 +292,10 @@ fn MAT(q: vec3f) -> bool { return false; }`; })();
 
 // ---- the temple: every course laid block by block, each block worn and chipped its own way. y up from the ground
 // a block with worn edges: rounded, bitten into by noise. o: { q: chip size, M: seen from below too }
-function stone(m, x0, y0, z0, x1, y1, z1, chip = 0.05, faces = 'xXYzZ') {
-  const lo = [x0, y0, z0], hi = [x1, y1, z1], sd = rnd() * 99, sz = [x1 - x0, y1 - y0, z1 - z0], cap = min(...sz) * 0.42; m.set(MARBLE);
-  const T = sz.map((l) => { const e = min(0.13, l * 0.24), n = clamp(round((l - 2 * e) / (LV ? 1.2 : 0.62)), 1, 5), t = LV ? [0, e] : [0, e * 0.4, e]; for (let k = 1; k < n; k++) t.push(e + (l - 2 * e) * k / n); t.push(l - e); if (!LV) t.push(l - e * 0.4); t.push(l); return t; });
+let STN = null; // the shade of the next block, when it is not left to chance
+function stone(m, x0, y0, z0, x1, y1, z1, chip = 0.05, faces = 'xXYzZ', lite = LV > 0) {
+  const lo = [x0, y0, z0], hi = [x1, y1, z1], sd = rnd() * 99, sz = [x1 - x0, y1 - y0, z1 - z0], cap = min(...sz) * 0.42; m.set(MARBLE, STN ?? rnd());
+  const T = sz.map((l) => { const e = min(0.13, l * 0.24), n = clamp(round((l - 2 * e) / (lite ? 1.2 : 0.62)), 1, 5), t = lite ? [0, e] : [0, e * 0.4, e]; for (let k = 1; k < n; k++) t.push(e + (l - 2 * e) * k / n); t.push(l - e); if (!lite) t.push(l - e * 0.4); t.push(l); return t; });
   for (const f of faces) {
     const ax = 'xyz'.indexOf(f.toLowerCase()), top = f < 'a', a = (ax + 1) % 3, b = (ax + 2) % 3, A = T[a], B = T[b], id = [];
     for (let j = 0; j < B.length; j++) for (let i = 0; i < A.length; i++) {
@@ -305,6 +306,8 @@ function stone(m, x0, y0, z0, x1, y1, z1, chip = 0.05, faces = 'xXYzZ') {
     const W = A.length; for (let j = 0; j < B.length - 1; j++) for (let i = 0; i < W - 1; i++) { const k = j * W + i; if (top) m.i.push(id[k], id[k + 1], id[k + W + 1], id[k], id[k + W + 1], id[k + W]); else m.i.push(id[k], id[k + W], id[k + W + 1], id[k], id[k + W + 1], id[k + 1]); }
   }
 }
+// a plain box of stone where only High has the worn block; the run of random numbers stays as it was
+function stoneBox(m, x0, y0, z0, x1, y1, z1, bevel = 0.02, chip = 0.05, faces = 'xXyYzZ', lite = false) { if (LV) { m.box(x0, y0, z0, x1, y1, z1, bevel); return; } const s = _seed; STN = m.rn; stone(m, x0, y0, z0, x1, y1, z1, chip, faces, lite); STN = null; _seed = s; }
 // the same, broken across: two pieces a little apart, one sunk or tilted
 function stoneBroken(m, x0, y0, z0, x1, y1, z1, chip, faces) {
   const lx = x1 - x0 > z1 - z0, t = rr(0.35, 0.65), c = lx ? mix(x0, x1, t) : mix(z0, z1, t), g = rr(0.012, 0.04), tl = rr(0.01, 0.03) * (rnd() < 0.5 ? 1 : -1);
