@@ -249,6 +249,8 @@ const TAU = 6.2831853;
 const LOW = ${LV > 1};
 const HIQ = ${HIQ}; // the finest close-up detail (High)
 // cells in space: the way to the nearest cell centre and how far it is, for polyps, pores and scales. No texture, so only for a few metres around the eye
+fn hvc(p: vec3f) -> f32 { var q = fract(p * vec3f(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+fn vnc(p: vec3f) -> f32 { let i = floor(p); let f = fract(p); let u = f * f * (3. - 2. * f); let e = vec2f(0., 1.); return mix(mix(mix(hvc(i), hvc(i + e.yxx), u.x), mix(hvc(i + e.xyx), hvc(i + e.yyx), u.x), u.y), mix(mix(hvc(i + e.xxy), hvc(i + e.yxy), u.x), mix(hvc(i + e.xyy), hvc(i + 1.), u.x), u.y), u.z); } // smooth noise worked out per pixel
 fn cells(p: vec3f) -> vec4f {
   let b = floor(p - .5); var o = vec4f(0., 0., 0., 9.);
   for (var i = 0; i < 8; i++) { let c = b + vec3f(f32(i & 1), f32((i >> 1) & 1), f32(i >> 2)); let k = c - 64. * floor(c / 64.); let q = c + .5 + (hs3(vec3f(dot(k, vec3f(.731, 1.377, 2.113)), dot(k, vec3f(1.913, .617, 1.291)), dot(k, vec3f(1.171, 2.339, .487)))) - .5) * .7 - p; let d = dot(q, q); if (d < o.w) { o = vec4f(q, d); } }
@@ -486,7 +488,10 @@ fn hueOf(r: f32) -> vec3f { // cloth, leather and book bindings
   if (mt == 18) { let e = (.5 - abs(fract(i.uv / vec2f(.86, .52)) - .5)) * vec2f(.86, .52); let s = min(e.x, e.y); let ln = max(.004, px * 1.2); let q = select(i.uv.x, i.uv.y, e.x < e.y); let rv = length(vec2f(s - .022, (fract(q / .045) - .5) * .045)); let nr = ss(5., 2., dist); plt = vec3f(ss(ln, 0., s) * .004 / ln + .35 * ss(.010, .006, rv) * nr, ss(.007, .003, rv) * .0012 * nr - ss(.004, 0., s) * .002 * nr, dot(floor(i.uv / vec2f(.86, .52)), vec2f(7., 31.))); } // panel lines and flush rivets
   var pits = vec4f(0., 0., 0., 9.); if (mt == 19 && dist < 14.) { pits = cells(P * mix(26., 44., rn)); pits.w += .32 * ss(.62, .42, b3.a * .6 + g3.b * .4); plt.y = -.0045 * ss(.38, .16, pits.w); }
   // stone: a few cracks where two broad noises cross
-  var crk = 0.; if (mt == 20) { let c = abs(b1.a * .6 + b2.a * .4 - .5) + .5 * ss(.5, .4, b3.b); let e = max(.007, px * .02); crk = ss(.47, .58, b1.b) * mix(1., .6, inCv) * ss(e, 0., c) * .007 / e * ss(40., 14., dist); plt.y = -.012 * crk - .006 * ss(.42, .28, g3.b) * near; }
+  var crk = 0.; if (mt == 20) { let mk = ss(.47, .58, b1.b) * ss(40., 14., dist);
+    if (HIQ && mk > 0.) { let c = abs(vnc(P * 1.3) * .60 + vnc(P * 4.1 + 7.) * .28 + vnc(P * 13. + 3.) * .12 - .5) + .3 * ss(.50, .36, vnc(P * 2.2 + 19.)); let e = max(.011, px * 1.6); crk = mk * mix(1., .6, inCv) * ss(e, 0., c) * .011 / e; } // (worked out, not read from a texture: its steps would show in a line this thin)
+    else if (!HIQ) { let c = abs(b1.a * .6 + b2.a * .4 - .5) + .5 * ss(.5, .4, b3.b); let e = max(.016, px * .02); crk = mk * mix(1., .6, inCv) * ss(e, 0., c) * .010 / e; }
+    plt.y = -.009 * crk - .0016 * ss(.50, .22, g3.b) * near; }
   // height in metres: fine relief close by, the coarse one (its texture is mip-mapped, so it stays calm) much further
   let H = h * select(.012, .009, wood) * near * (1. - .8 * silt) * (1. - sea.crust) + (sea.h + hol * (1. - silt) - seam * .010 + plt.y + select(0., .02 * b3.b, mt == 21)) * ss(85., 30., dist);
   let dx = dpdx(i.wp); let dy = dpdy(i.wp); let hx = dpdx(H); let hy = dpdy(H); let r1 = cross(dy, n0); let r2 = cross(n0, dx); let det = dot(dx, r1);
