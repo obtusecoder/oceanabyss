@@ -37,12 +37,12 @@ const PLACES = [
   ['Whale fluke', -5, -4], ['Kelp basin', 6, -88], ['Sea stack', 0, -106], ['Great arch', 0, -34], ['Window pillar', 19, -15],
   ['Sponge canyon', -62, 0], ['Coral grotto', 6, 84], ['Tunnel', 9, 120], ['Barrel sponges', -48, -14],
 ];
-const PURPLE = [6, 84];
-const zoneP = (x, z) => sstep(44, 26, hypot(x - PURPLE[0], z - PURPLE[1]));
-const MAGENTA = [[14, 6, 13], [-4, 20, 9], [6, 84, 30], [-58, 8, 10], [50, 30, 12], [8, -70, 10], [-12, -98, 9], [-36, 44, 9], [-46, -60, 9], [24, 42, 8], [-56, 26, 9], [-44, 38, 8], [-10, 44, 8], [12, 24, 8], [-50, -45, 8]];
+const GROTTO = [6, 84];
+const zoneP = (x, z) => sstep(44, 26, hypot(x - GROTTO[0], z - GROTTO[1]));
+const CARPET = [[14, 6, 13], [-4, 20, 9], [6, 84, 30], [-58, 8, 10], [50, 30, 12], [8, -70, 10], [-12, -98, 9], [-36, 44, 9], [-46, -60, 9], [24, 42, 8], [-56, 26, 9], [-44, 38, 8], [-10, 44, 8], [12, 24, 8], [-50, -45, 8]];
 const magAt = (x, z) => {
   let m = sstep(0.54, 0.66, fbm(x * 0.03, 7, z * 0.03, 3)) * 0.9;
-  for (const p of MAGENTA) m = max(m, sstep(p[2], p[2] * 0.45, hypot(x - p[0], z - p[1])));
+  for (const p of CARPET) m = max(m, sstep(p[2], p[2] * 0.45, hypot(x - p[0], z - p[1])));
   return m * sstep(0.3, 0.55, fbm(x * 0.17, 1, z * 0.17, 2) + m * 0.25);
 };
 
@@ -222,9 +222,9 @@ function makeWorld(D, T, flyPts, POSES) {
       for (let j = 0; j < n; j++) leaf(big, x, y, z, rr(0.5, 1.4), yaw + rr(-0.9, 0.9), rr(0.3, 1.1), rr(0.06, 0.12), 0.5, zp > 0.4 && rnd() < 0.6 ? 3 : 0, rnd(), rnd(), rr(0.2, 0.6));
     }
   }
-  // --- ground cover: dense carpets of small tufts in the magenta patches
+  // --- ground cover: dense carpets of small tufts in the carpet patches
   rseed(4);
-  for (const p of MAGENTA) for (let i = p[2] * p[2] * PI * 45; i > 0; i--) {
+  for (const p of CARPET) for (let i = p[2] * p[2] * PI * 45; i > 0; i--) {
     const a = rnd() * TAU, r = sqrt(rnd()) * p[2], x = p[0] + cos(a) * r, z = p[1] + sin(a) * r;
     if (rnd() > magAt(x, z) + 0.12 || nearPose(x, z)) continue;
     const f = floorsAt(x, z); if (!f.length) continue;
@@ -353,11 +353,11 @@ function makeWorld(D, T, flyPts, POSES) {
     const t = Lp; Lp = Ln; Ln = t;
   }
 
-  // --- ground map: r magenta cover, b purple zone, a sand
+  // --- ground map: r carpet cover, a sand
   const gm = new Uint8Array(512 * 512 * 4);
   for (let j = 0; j < 512; j++) for (let i = 0; i < 512; i++) {
     const x = (i + 0.5) / 512 * 384 - 192, z = (j + 0.5) / 512 * 384 - 192, o = (i + 512 * j) * 4;
-    gm[o] = magAt(x, z) * 255; gm[o + 2] = zoneP(x, z) * 255; gm[o + 3] = sstep(0.42, 0.6, fbm(x * 0.04, 3, z * 0.04, 3)) * 255;
+    gm[o] = magAt(x, z) * 255; gm[o + 3] = sstep(0.42, 0.6, fbm(x * 0.04, 3, z * 0.04, 3)) * 255;
   }
 
   // --- fish schools + mantas
