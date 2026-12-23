@@ -74,7 +74,7 @@ button { border: 0; padding: 0; background: none; color: inherit; font: inherit;
 #fo { pointer-events: none; } #fo a { pointer-events: auto; }
 #fo span { opacity: .75; }
 #f { display: flex; gap: 1.6em; }
-.l #f, .l #ft { visibility: hidden; }
+.l #f, .l #ft, .m:not(.f) #f, #m:has(#pn > :not([hidden])) #f { visibility: hidden; } /* the links: start screen only, with no page open */
 a { color: inherit; opacity: .6; text-decoration: none; }
 a:hover, a:focus-visible { opacity: 1; text-decoration: underline; text-underline-offset: .25em; }
 
@@ -216,7 +216,6 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
 .touch #ml .mr { padding: .85em .7em; }
 .touch #ml .mf { font-size: .9em; }
 .touch #mk { display: none; }
-.touch #m:has(#pn > :not([hidden])) #f { visibility: hidden; }
 .touch #m { font-size: clamp(14px, calc(.55 * var(--vw) + .95 * var(--vh)), 34px); }
 .touch #g > button { line-height: 2.3; font-size: min(1.5em, calc(5 * var(--vh))); }
 .touch input[type=range] { --k: 1.7em; height: 2.6em; touch-action: pan-y; }
@@ -330,7 +329,7 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
       <b>Swap sides</b><p><button id=tw>Off</button></p>
     </div>
   </div>
-  <div id=fo><span id=ft></span><p id=f><a href=https://github.com/Noniv/abyssal-garden target=_blank>Based on Abyssal Garden</a><a href=https://ko-fi.com/noniv target=_blank>Support its author</a></p></div>
+  <div id=fo><span id=ft></span><p id=f><a href=https://github.com/Noniv/abyssal-garden target=_blank>Inspired by Abyssal Garden</a><a href=https://ko-fi.com/noniv target=_blank>Support its author</a></p></div>
 </div>
 <button id=o aria-label=Menu><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
 <pre id=i></pre>
