@@ -20,7 +20,7 @@ function reelPut(x, y, z) { const P = RL.P, n = RL.n; if (n >= RN - 1) return; P
 const reelOff = () => { RL.n = 0; RL.e = -1; RL.far = 0; RL.dirty = true; };
 const R_ON = { reel: 1, label: 'Clip on your line', use() { const i = RL.near, W = CAVE.mouths[i][0]; reelOff(); RL.e = i; reelPut(W[0], W[1], W[2]); sfx |= 16; toast('Line clipped on', 'It pays out behind you. Follow it back to get out'); } };
 const R_OFF = { reel: 1, label: 'Unclip your line', use() { reelOff(); sfx |= 16; toast('Line unclipped', ''); } };
-// what R does here: the line, or the ship's bell (story.js)
+// what F does here: a relic, the line, or the ship's bell (story.js)
 function reelPrompt(pr) {
   if (pr !== RL.pr) { RL.pr = pr; if (pr || (PZ.prompt && PZ.prompt.reel)) { PZ.prompt = pr; const e = $g('pr'); e.className = pr ? 'on' : ''; if (pr) e.innerHTML = promptHtml(pr.label); } }
 }
@@ -42,7 +42,7 @@ function reelTick(dt) {
       if (RL.n > 0) { o = (RL.n - 1) * 3; const X = x - F[FX] * 0.25 - F[UX] * 0.15, Y = y - 0.15, Z = z - F[FZ] * 0.25 - F[UZ] * 0.15; lineRing(RL.n - 1, P[o], P[o + 1], P[o + 2], X - P[o], Y - P[o + 1], Z - P[o + 2]); lineRing(RL.n, X, Y, Z, X - P[o], Y - P[o + 1], Z - P[o + 2]); }
     }
   }
-  reelPrompt(pr || bellNear() || landUse());
+  reelPrompt((PZ.act < 0 && relicNear() >= 0 ? R_REL : null) || pr || bellNear() || landUse());
   if ((RL.t += dt) > 0.25) { RL.t = 0; const s = RL.e < 0 ? '' : `Line ${round(RL.n * RSEG / 5) * 5} m, back to the ${mouthName(RL.e)}`; if (s !== RL.txt) $g('ln').textContent = RL.txt = s; }
 }
 function reelDraw(r, cx, cy, cz) {

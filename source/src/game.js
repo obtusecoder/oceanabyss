@@ -47,6 +47,13 @@ function takeRelic(i, quiet) {
   if (quiet) return;
   sfx |= 4; toast('Relic recovered', nRel === NREL ? 'The collection is complete' : `${r.place} · ${nRel} of ${NREL}`); pageFound(i); progress(); gameSave();
 }
+// the relic within reach and roughly in view, or -1
+function relicNear() {
+  if (nRel === NREL) return -1; const vx = cos(F[PIT]) * sin(F[YAW]), vy = sin(F[PIT]), vz = -cos(F[PIT]) * cos(F[YAW]); let b = -1, bd = 6.5;
+  for (let i = 0; i < NREL; i++) if (!RELGOT[i] && (i < 24 || i > 27 || PZ.open[i - 24] >= 1)) { const x = RELP[i * 3] - F[CX], y = RELP[i * 3 + 1] - F[CY], z = RELP[i * 3 + 2] - F[CZ], d = x * x + y * y + z * z; if (d < bd && (d < 1.7 || x * vx + y * vy + z * vz > 0.25 * sqrt(d))) { bd = d; b = i; } }
+  return b;
+}
+const R_REL = { reel: 1, label: 'Pick up the relic', use() { const i = relicNear(); if (i >= 0) takeRelic(i); } }, R_RELC = { label: R_REL.label, use: R_REL.use }; // (in an air chamber the prompt is the puzzle's: puzzles.js)
 // ---- progress, kept in localStorage
 function gameSave() {
   if (front) return; // the front page looks at the ship, not from where the diver is
@@ -125,7 +132,7 @@ function gameTick(dt) {
   if (menu || benching) return;
   // breathing: out for the first 40% of each breath; faster when working hard
   const b0 = F[BRE]; F[BRE] += dt * (0.2 + 0.12 * F[SPD]); if (F[BRE] >= 1) F[BRE] -= 1;
-  const dry = F[SUB] < 0.9; if (dry !== wasDry) { wasDry = dry; sfx |= 256; if (dry && !PZ.told) { PZ.told = 1; toast('Air', say2('W A S D to walk, Space to jump, R to use things', 'Left stick to walk, {A} to jump, {X} to use things', 'Left thumb to walk, the up arrow to jump. Tap a label to use things')); } }
+  const dry = F[SUB] < 0.9; if (dry !== wasDry) { wasDry = dry; sfx |= 256; if (dry && !PZ.told) { PZ.told = 1; toast('Air', say2('W A S D to walk, Space to jump, F to interact', 'Left stick to walk, {A} to jump, {X} to interact', 'Left thumb to walk, the up arrow to jump. Tap a label to use things')); } }
   if (F[BRE] < b0 && !UB[81]) { sfx |= 1; bubN = 9 + rnd() * 6 | 0; bubT = 0; }
   if (bubN > 0 && (bubT -= dt) <= 0) {
     const n = bubN > 5 ? 2 : 1; bubT = 0.06 + rnd() * 0.09; bubN -= n;
@@ -135,8 +142,7 @@ function gameTick(dt) {
   const gr = abs(F[CX]) < 186 && abs(F[CZ]) < 186 && inWreck ? 1e3 : F[CY] - hAt(F[CX], F[CZ]);
   if ((siltT -= dt) <= 0 && F[SUB] >= 1 && gr > 0 && gr < 2 && F[SPD] > 0.1) { siltT = 0.07; silt(F[CX] - F[VX] * 0.08, F[CY] - gr, F[CZ] - F[VZ] * 0.08, 1, 0.6 + F[SPD] * 2, 0.7); }
   if (hitV > 3.5) { sfx |= 8; silt(F[CX] + F[FX] * 0.3, F[CY] - 0.3, F[CZ] + F[FZ] * 0.3, 5, min(hitV * 0.25, 3), 0.6); }
-  // relics are picked up by reaching them, places are discovered by coming near
-  for (let i = 0; i < NREL; i++) if (!RELGOT[i] && (i < 24 || i > 27 || PZ.open[i - 24] >= 1)) { const x = RELP[i * 3] - F[CX], y = RELP[i * 3 + 1] - F[CY], z = RELP[i * 3 + 2] - F[CZ]; if (x * x + y * y + z * z < (i < 24 ? 3.2 : i > 27 ? 3.6 : 4.4)) takeRelic(i); }
+  // places are discovered by coming near; relics are picked up with F (relicNear)
   for (let i = 0; i < PLACES.length; i++) if (!FOUND[i]) {
     const x = PLACES[i][1] - F[CX], z = PLACES[i][2] - F[CZ], r = PLACES[i][3] || 28, Y = PLACES[i][4];
     if (x * x + z * z < r * r && (Y === undefined ? F[CVK] < 0.9 : abs(F[CY] - Y) < 20)) { FOUND[i] = 1; foundN++; sfx |= 2; toast(PLACES[i][0], foundN === PLACES.length ? 'Every place in the ocean charted' : `Discovered · ${foundN} of ${PLACES.length}`); progress(); if (trackI === i) trackI = -1; gameSave(); }
@@ -149,8 +155,8 @@ function gameTick(dt) {
   if ((saveT += dt) > 10) { saveT = 0; if (!CAP) gameSave(); }
 }
 // first dive: the controls, one line at a time
-const HINTS = ['W A S D  to swim, the mouse to look', 'E  up · Q  down · hold Shift  for the scooter', 'F  torch · M  map, right-click it to set a waypoint', 'Race to the surface with Shift, aiming up, to leap out of the water', 'Sinkholes lead down into the caves. Press R at the stake on the rim to clip on your line', 'Relics glint near the places you find. Each is a page of the log. Press L to read it'];
-const PHINTS = ['Left stick to swim, right stick to look', '{A} or {RB} up · {B} or {LB} down · hold {RT} for the scooter', 'D-pad up for the torch · {Y} for the map, {X} on it sets a waypoint', 'Race to the surface with {RT}, aiming up, to leap out of the water', 'Sinkholes lead down into the caves. Press {X} at the stake on the rim to clip on your line', 'Relics glint near the places you find. Each is a page of the log. D-pad down to read it'];
-const THINTS = ['Left thumb to swim, right thumb to look', 'Hold the double arrow for the scooter, or tap it twice to keep it on', 'Arrows to go up and down, torch and map at the top', 'Race to the surface on the scooter, aiming up, to leap out of the water', 'Sinkholes lead down into the caves. At the stake on the rim, tap the label to clip on your line', 'Relics glint near the places you find. Each is a page of the log, kept in the menu'];
+const HINTS = ['W A S D  to swim, the mouse to look', 'E  up · Q  down · hold Shift  for the scooter', 'T  torch · M  map, right-click it to set a waypoint', 'Race to the surface with Shift, aiming up, to leap out of the water', 'Sinkholes lead down into the caves. Press F at the stake on the rim to clip on your line', 'Relics glint near the places you find. F picks one up. Each is a page of the log, L opens it'];
+const PHINTS = ['Left stick to swim, right stick to look', '{A} or {RB} up · {B} or {LB} down · hold {RT} for the scooter', 'D-pad up for the torch · {Y} for the map, {X} on it sets a waypoint', 'Race to the surface with {RT}, aiming up, to leap out of the water', 'Sinkholes lead down into the caves. Press {X} at the stake on the rim to clip on your line', 'Relics glint near the places you find. {X} picks one up. Each is a page of the log, D-pad down opens it'];
+const THINTS = ['Left thumb to swim, right thumb to look', 'Hold the double arrow for the scooter, or tap it twice to keep it on', 'Arrows to go up and down, torch and map at the top', 'Race to the surface on the scooter, aiming up, to leap out of the water', 'Sinkholes lead down into the caves. At the stake on the rim, tap the label to clip on your line', 'Relics glint near the places you find. Tap the label to pick one up. Each is a page of the log, kept in the menu'];
 let hintI = 0;
 function hints() { if (hintI || foundN || nRel) { if (!hintI) { hintI = 1; clueT = 6; } return; } const next = () => { if (hintI >= HINTS.length) { hintEl.className = ''; clueT = 2; return; } if (cardT > 0) { setTimeout(next, 2000); return; } hintEl.textContent = say2(HINTS[hintI], PHINTS[hintI] || HINTS[hintI], THINTS[hintI]); hintI++; hintEl.className = 'on'; setTimeout(next, 6000); }; setTimeout(next, 1500); }

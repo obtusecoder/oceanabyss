@@ -102,12 +102,15 @@ a:hover, a:focus-visible { opacity: 1; text-decoration: underline; text-underlin
 input[type=range] { font: inherit; -webkit-appearance: none; appearance: none; width: 100%; height: 1.8em; margin: 0; background: linear-gradient(var(--t, #fff), var(--t, #fff)) 0 50% / var(--v, 50%) 2px no-repeat, linear-gradient(#ffffff40, #ffffff40) 0 50% / 100% 2px no-repeat; cursor: pointer; }
 input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 1em; height: 1em; border-radius: 50%; background: var(--t, #fff); }
 input[type=range]::-moz-range-thumb { width: 1em; height: 1em; border: 0; border-radius: 50%; background: var(--t, #fff); }
-#k, #kp, #kt { display: grid; grid-template-columns: auto auto; justify-content: end; gap: min(.75em, calc(1.8 * var(--vh))) 2em; }
+#k, #kp, #kt { display: grid; grid-template-columns: max-content 1fr max-content 1fr; gap: min(.7em, calc(1.6 * var(--vh))) 1.4em; }
+#k h4, #kp h4, #kt h4 { grid-column: span 2; font-size: .85em; font-weight: 500; opacity: .6; margin: 0; }
+#k .w, #kp .w, #kt .w { grid-column: 1 / -1; margin-top: .9em; }
+#k i, #kp i { grid-column: span 2; }
+#k > p, #kp > p { grid-column: 1 / -1; margin: .9em 0 0; opacity: .6; font-size: .9em; line-height: 1.5; max-width: 34em; }
 #k b, #kp b, #kt b { font-weight: 500; }
 #k span, #kp span, #kt span { opacity: .8; }
 /* a controller: its own list of buttons while it is in use, its settings while it is connected, no mouse pointer */
 html:not(.pad) #kp, html:not(.pads) #gp, .pad #k, .touch #k, .pad #kt, html:not(.touch) #kt { display: none; }
-#kp, #kt { grid-template-columns: 11.5em 1fr; justify-content: stretch; column-gap: 0; }
 .pad #pn :focus { outline: none; opacity: 1; color: #ffd36b; --t: #ffd36b; }
 .pad body, .pad #c, .pad button { cursor: none !important; }
 .pad #o { display: none !important; }
@@ -173,7 +176,7 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
 #ln { position: absolute; left: 1.7em; bottom: 5.4em; font-size: .85em; font-weight: 600; color: #ffb36b; }
 #pr { position: absolute; top: 58%; left: 0; right: 0; text-align: center; font-weight: 600; opacity: 0; transition: opacity .15s; }
 #pr.on { opacity: 1; }
-#pr b:before { content: "R"; }
+#pr b:before { content: "F"; }
 .pad #pr b:before { content: var(--px, "X"); }
 #pr b { display: inline-block; min-width: 1.3em; margin-right: .5em; padding: .15em .4em; border-radius: .3em; background: #e8fbff; color: #03222d; text-shadow: none; }
 
@@ -223,7 +226,7 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
 .touch input[type=range]::-moz-range-thumb { width: 1.7em; height: 1.7em; }
 .touch #op, .touch #au, .touch #gp { row-gap: .3em; grid-template-columns: 9.5em 1fr 3em; }
 .touch #q button, .touch #au button, .touch #gp button, .touch #kt button { padding: .65em .3em; }
-.touch #kt { grid-template-columns: 7.5em 1fr; gap: .5em 0; align-items: center; }
+.touch #kt { gap: .5em .9em; align-items: center; }
 .touch #kt b { display: flex; }
 .touch #pn { padding: calc(4 * var(--vh)) 0; right: calc(var(--sr) + 2em); box-sizing: border-box; }
 @media (orientation: portrait) and (pointer: coarse) { .touch input[type=range] { touch-action: pan-x; } }
@@ -287,31 +290,30 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
       <span>Sound</span><p><button id=mu>On</button><button id=vr>Reset levels</button></p>
     </div>
     <div id=k hidden>
-      <b>W A S D</b><span>Swim</span>
-      <b>E or Space, Q</b><span>Up, down</span>
-      <b>Shift</b><span>Scooter. Race up to leap out of the water</span>
-      <b>F</b><span>Torch</span>
-      <b>M</b><span>Map. Right-click sets a waypoint</span>
-      <b>L</b><span>Logbook</span>
-      <b>R</b><span>Clip on your line, use things in the air chambers</span>
-      <b>Space</b><span>Jump, in the air chambers</span>
-      <b>1 to 6</b><span>Viewpoints</span>
-      <b>Esc</b><span>Menu, or close the map</span>
-      <b>U</b><span>Mute</span>
-      <b>H</b><span>Stats</span>
-      <b>B</b><span>Benchmark</span>
+      <h4>In the water</h4><h4>On land and in air chambers</h4>
+      <b>W A S D</b><span>Swim</span><b>W A S D</b><span>Walk</span>
+      <b>Space or E</b><span>Up</span><b>Space</b><span>Jump</span>
+      <b>Q</b><span>Down</span><b>Shift</b><span>Run</span>
+      <b>Shift</b><span>Scooter</span><i></i>
+      <h4 class=w>Everywhere</h4>
+      <b>Mouse</b><span>Look</span><b>M</b><span>Map</span>
+      <b>F</b><span>Interact</span><b>L</b><span>Logbook</span>
+      <b>T</b><span>Torch</span><b>Esc</b><span>Menu</span>
+      <b>H</b><span>Stats</span><b>U</b><span>Mute</span>
+      <b>B</b><span>Benchmark</span><b>1 to 6</b><span>Viewpoints</span>
+      <p>Interact clips on your line, picks up relics and uses whatever is in reach. Right-click the map for a waypoint. Race up on the scooter to leap out of the water.</p>
     </div>
     <div id=kp hidden>
-      <b data-b="Left stick"></b><span>Swim</span>
-      <b data-b="Right stick"></b><span>Look</span>
-      <b data-b="{A} or {RB}"></b><span>Up. Jump, in the air chambers</span>
-      <b data-b="{B} or {LB}"></b><span>Down</span>
-      <b data-b="{RT}"></b><span>Scooter. Race up to leap out of the water</span>
-      <b data-b="{X}"></b><span>Clip on your line, use things in chambers</span>
-      <b data-b="{Y}"></b><span>Map</span>
-      <b data-b="D-pad up"></b><span>Torch</span>
-      <b data-b="D-pad down"></b><span>Logbook</span>
-      <b data-b="{MENU}"></b><span>Pause</span>
+      <h4>In the water</h4><h4>On land and in air chambers</h4>
+      <b data-b="Left stick"></b><span>Swim</span><b data-b="Left stick"></b><span>Walk</span>
+      <b data-b="{A} or {RB}"></b><span>Up</span><b data-b="{A}"></b><span>Jump</span>
+      <b data-b="{B} or {LB}"></b><span>Down</span><b data-b="{RT}"></b><span>Run</span>
+      <b data-b="{RT}"></b><span>Scooter</span><i></i>
+      <h4 class=w>Everywhere</h4>
+      <b data-b="Right stick"></b><span>Look</span><b data-b="{Y}"></b><span>Map</span>
+      <b data-b="{X}"></b><span>Interact</span><b data-b="D-pad down"></b><span>Logbook</span>
+      <b data-b="D-pad up"></b><span>Torch</span><b data-b="{MENU}"></b><span>Menu</span>
+      <p>Interact clips on your line, picks up relics and uses whatever is in reach. Race up on the scooter to leap out of the water.</p>
     </div>
     <div id=gp hidden>
       <label for=op-stick>Stick speed</label><input id=op-stick type=range min=.3 max=2 step=.05><output id=on-stick></output>
@@ -319,13 +321,13 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
       <span>Invert look</span><p><button id=iv>Off</button></p>
     </div>
     <div id=kt hidden>
-      <b>Left thumb</b><span>Swim</span>
-      <b>Right thumb</b><span>Look</span>
-      <b><svg><use href=#i-fast /></svg></b><span>Scooter. Tap twice to keep it on</span>
-      <b><svg><use href=#i-up /></svg><svg><use href=#i-down /></svg></b><span>Up, down. Up also jumps, in air chambers</span>
-      <b><svg><use href=#i-torch /></svg></b><span>Torch</span>
-      <b><svg><use href=#i-map /></svg></b><span>Map. Tap to set a waypoint, pinch to zoom</span>
-      <b>A white label</b><span>Tap it to clip on your line or use things</span>
+      <h4>In the water</h4><h4>On land and in air chambers</h4>
+      <b>Left thumb</b><span>Swim</span><b>Left thumb</b><span>Walk</span>
+      <b><svg><use href=#i-up /></svg><svg><use href=#i-down /></svg></b><span>Up, down</span><b><svg><use href=#i-up /></svg></b><span>Jump</span>
+      <b><svg><use href=#i-fast /></svg></b><span>Scooter. Tap twice to keep it on</span><b><svg><use href=#i-fast /></svg></b><span>Run</span>
+      <h4 class=w>Everywhere</h4>
+      <b>Right thumb</b><span>Look</span><b>A white label</b><span>Tap to interact</span>
+      <b><svg><use href=#i-torch /></svg></b><span>Torch</span><b><svg><use href=#i-map /></svg></b><span>Map. Tap for a waypoint, pinch to zoom</span>
       <b>Swap sides</b><p><button id=tw>Off</button></p>
     </div>
   </div>

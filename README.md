@@ -32,15 +32,15 @@ Download `index.html`, open it in a current Chrome, Edge or Firefox (WebGPU), wa
 |---|---|
 | Look | Mouse |
 | Swim | `W` `A` `S` `D` |
-| Up / down | `E` / `Q` |
+| Up / down | `Space` or `E` / `Q` |
 | On land: walk, run, jump | `W` `A` `S` `D`, hold `Shift`, `Space` |
 | Scooter (faster) | Hold `Shift` |
 | Viewpoints (garden) | `1` to `6` |
-| Clip on or unclip your line, use things in the air chambers and on land | `R` |
+| Interact: clip on or unclip your line, pick up relics, ring the bell, use things | `F` |
 | Close the map or the menu | `Esc` |
-| Torch on / off | `F` |
+| Torch on / off | `T` |
 | Logbook | `L` |
-| In the air chambers | `W` `A` `S` `D` walk, `Space` jump, `R` or click to use things |
+| In the air chambers | `W` `A` `S` `D` walk, `Shift` run, `Space` jump, `F` or click to interact |
 | Map | `M`, right-click to set or remove a waypoint, click a place to track it, scroll to zoom, drag to move |
 | Menu | `Esc` |
 | Sound | `U` |
@@ -62,7 +62,7 @@ The page always plays in landscape; held upright, it turns on its side. Needs We
 | Scooter (faster) | Hold the double arrow, or tap it twice to keep it on |
 | Up / down | The arrows. Up also jumps in the air chambers |
 | Torch, map, menu | Buttons at the top |
-| Clip on your line, use things | Tap the white label when it appears |
+| Interact: clip on your line, pick up relics, use things | Tap the white label when it appears |
 | On the map | Tap to set a waypoint or track a place, pinch to zoom, drag to move |
 
 Swap sides, for left-handed play, is under Controls in the menu.
@@ -76,7 +76,7 @@ Connect an Xbox, PlayStation or Switch Pro controller and press any button. It w
 | Swim / look | Left stick / right stick |
 | Up / down | `A` or `RB` / `B` or `LB` |
 | Scooter (faster) | Hold `RT` |
-| Clip on or unclip your line, use things in the air chambers and on land | `X` |
+| Interact: clip on or unclip your line, pick up relics, use things | `X` |
 | Torch on / off | D-pad up |
 | Logbook | D-pad down |
 | Map | `Y` or View. Left stick moves the pointer, right stick the chart, `LT` / `RT` zoom, `X` waypoint, `A` track a place, D-pad picks from the list, `B` closes |

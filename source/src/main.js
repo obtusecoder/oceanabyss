@@ -911,10 +911,10 @@ const key = (e, v) => {
     default: if (v && !e.repeat) {
       if (e.code === 'KeyH') { hud = !hud; hTot = 0; hPer = 1e9; info.textContent = ''; }
       else if (e.code === 'KeyU') mute();
-      else if (e.code === 'KeyF') { torchOn = !torchOn; sfx |= 16; }
+      else if (e.code === 'KeyT') { torchOn = !torchOn; sfx |= 16; }
       else if (e.code === 'KeyM') mapKey();
       else if (e.code === 'KeyL') logKey();
-      else if (e.code === 'KeyR') puzzleUse();
+      else if (e.code === 'KeyF') puzzleUse();
       else if (e.code === 'Escape') back();
       else if (mapOn && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) mapPick(e.code === 'ArrowUp' ? -1 : 1);
       else if (mapOn && e.code === 'Backspace') mapPick(0);
