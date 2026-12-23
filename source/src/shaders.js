@@ -584,7 +584,7 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
   openSea = sd < -.5; if (openSea && g.cv.x > 0.) { for (var k = 0; k < NENT; k++) { let e = ENT[k]; if (distance(i.wp.xz, e.xy) < e.z) { discard; } } } // the seabed grid opens at the sinkholes
   let dist = length(i.wp - g.cam.xyz);
   let ts = select(1., i.m.z, mat >= 2);
-  let A = tri(i.op, on, .1 * ts); let B = tri(i.op, on, .43 * ts); let C = tri(i.op, on, 1.9 * ts); let F = tri(i.op, on, 6.7 * ts); let fk = ss(10., 1.5, dist) * f32(mat <= 1);
+  let A = tri(i.op, on, .1 * ts); let B = tri(i.op, on, .43 * ts); let C = tri(i.op, on, 1.9 * ts); let F = tri(i.op, on, 6.7 * ts); let fk = ss(10., 1.5, dist) * f32(mat <= 1 || mat == 11);
   let Wd = textureSample(tD, sR, vec2f(i.op.x * .06, (i.op.y + i.op.z) * .7));
   let big = textureSample(tD, sR, i.op.xz * .013 + i.op.y * .021).a;
   let big2 = textureSample(tD, sR, i.op.zx * .031 + i.op.y * .043 + .37).a;
@@ -683,9 +683,25 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
     let rg = .5 + .3 * sin(i.wp.x * .0036 + 1.7 * sin(i.wp.z * .0023)) + .06 * big2; let rh = .5 + .3 * sin(i.wp.z * .0031 + 2.1 * sin(i.wp.x * .0019 + 2.)) + .06 * big; // the rock changes across the map: pale chalk, rust-red, slate
     alb = mix(alb, alb * vec3f(1.45, 1.42, 1.36), ss(.56, .70, rg)); alb = mix(alb, alb * vec3f(1.35, .82, .60), ss(.56, .68, rh)); alb = mix(alb, alb * vec3f(.50, .60, .72), ss(.42, .30, rg));
     alb *= .55 + .7 * hgt; let sl = ss(.55, .92, n0.y) * ss(.3, .6, B.c * .5 + C.h * .5); alb = mix(alb, vec3f(.20, .17, .13) * (.8 + .4 * C.h), sl * .8);
-    vao = i.ao * (.5 + .5 * i.ao); gloss = mix(.34, .08, sl); bump = 1.25; sgro = -ss(.16, .0, sf) * (1. - abs(on.y));
+    // flowstone: where water has run down it for ages the rock wears a smooth ribbed skin of calcite, cream to rust; soot-black and orange streaks beside it
+    let wl = 1. - abs(on.y); let dr = i.m.w; let fw = max(ss(.50, .60, big2 * .55 + A.c * .45) * ss(.15, .55, wl), dr); let rb = sk2.r * 2. - 1.;
+    let cal = mix(vec3f(.40, .345, .25), vec3f(.33, .19, .09), ss(.38, .66, sk.a * .6 + B.c * .4)) * (.55 + .75 * sk2.b) * mix(1., .72 + .28 * bed, dr); alb = mix(alb, cal, fw * .85);
+    let mn = ss(.62, .80, sk2.a * .55 + sk.a * .45) * ss(.1, .5, wl) * (1. - dr); alb = mix(alb, vec3f(.028, .026, .027), mn * .8); let ox = ss(.60, .72, sk2.b * .45 + sk.a * .55) * ss(.1, .5, wl) * (1. - mn); alb = mix(alb, vec3f(.27, .115, .035), ox * .55);
+    let tg = vec3f(on.z, 0., -on.x) / max(length(on.xz), .05); micro = tg * rb * fw * 1.5 * ss(45., 10., dist); smo = 1. - .75 * fw;
+    if (HIQ && dist < 16.) { let sc = cells(i.op * (2.4 + 2. * step(.5, big)) + A.n * .5); let f1 = ss(16., 5., dist) * (1. - fw) * ss(.36, .52, B.c * .4 + big * .6); micro -= sc.xyz * ss(.62, .2, sc.w) * 1.5 * f1; alb *= 1. - .22 * f1 * ss(.38, .62, sc.w); } // scallops, licked out by the current
+    let wet = ss(.42, .6, A.c * .5 + B.h * .3 + big * .2) * (1. - sl);
+    vao = i.ao * (.5 + .5 * i.ao); gloss = mix(.08, .42, wet) + .12 * fw * (1. - sl); bump = mix(1.25, .6, fw); sgro = -ss(.16, .0, sf) * (1. - abs(on.y)) * (1. - fw);
   } else if (mat == 12) {
-    alb = mix(vec3f(.55, .60, .62), vec3f(.36, .30, .50), fract(sd * 3.7)) * (.6 + .5 * B.h); emi = vec3f(0.); vao = .4 + .6 * i.ao; gloss = 2.2; bump = .15;
+// crystal: clear quartz, some smoky or violet. The view is bent into it and followed to the face it leaves by, so the faces behind
+    // slide past one another as you move; veils and cracks hang at their own depths, the foot is milky
+    let V0 = normalize(i.wp - g.cam.xyz); let p0 = i.op - sd * 37.; let vo = qrot(vec4f(-i.q.xyz, i.q.w), V0); let rd = refract(vo, on, .65); var t1 = 1e3; var t2 = 1e3; var fc = 0.;
+    for (var k = 0; k < 6; k++) { let a = (f32(k) + .5) * 1.0472; let nk = vec2f(cos(a), sin(a)); let dn = dot(rd.xz, nk); if (dn < .02) { continue; } let t = max(.115 - dot(p0.xz, nk), .004) / dn; if (t < t1) { t2 = t1; t1 = t; fc = f32(k); } else if (t < t2) { t2 = t; } }
+    let le = min(t1, .9); let edge = ss(.012, .0, t2 - t1); let ty = fract(sd * 3.7); let tint = select(select(vec3f(.93, .97, .98), vec3f(.70, .58, .88), ty > .62), vec3f(.62, .50, .38), ty > .88);
+    var veil = 0.; for (var k = 0; k < 3; k++) { let q = p0 + rd * le * (f32(k) + .6) * .3; let tx = textureSampleLevel(tD, sR, vec2f(q.x + q.z * .7, q.y * .45 + q.z) * 2.1 + sd * 9. + f32(k) * .31, 0.); veil += ss(.56, .74, tx.a * .65 + tx.b * .35) * (1. - .22 * f32(k)); }
+    let milk = ss(.42, .02, p0.y + (B.h - .5) * .25); let ex = p0 + rd * le; let away = qrot(i.q, normalize(reflect(rd, vec3f(-cos((fc + .5) * 1.0472), 0., -sin((fc + .5) * 1.0472)))));
+    let thr = pow(tint, vec3f(1. + le * 5.)); let fac = .55 + .9 * hs(fc * 1.7 + sd * 5.3); alb = mix(tint * .055, vec3f(.50, .49, .48) * mix(vec3f(1.), tint, .5), sat(milk * .8 + veil * .30)) * (.8 + .35 * C.h);
+    let bk = (amb(i.wp, away, 1.) + side(i.wp, away, 1.)) * day(i.wp) * .8 + lamps(i.wp, -away, V0, .5) * .6 + torch(i.wp, -V0) * (.10 + .30 * pow(sat(dot(away, -V0)), 6.) + .22 * edge); emi = thr * bk * fac * (1. - .75 * milk) * (.30 + .5 * edge + .25 * ss(.3, .9, ex.y));
+    vao = .5 + .5 * i.ao; gloss = 2.; bump = .07; flu = .25 * milk;
   } else if (mat == 10) {
     alb = mix(vec3f(.62, .40, .12), vec3f(.80, .58, .22), C.h) * (.55 + .5 * B.h);
     alb = mix(alb, vec3f(.10, .16, .13), ss(.62, .8, B.c * .6 + C.c * .5) * .8);

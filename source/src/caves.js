@@ -183,9 +183,31 @@ async function buildCaves() {
   const [, nv, ni] = new Uint32Array(pack.buffer, 0, 3), h = 16; CAVE.info = new Uint32Array(pack.buffer.slice(h, h + nC * 16)); CAVE.org = new Float32Array(nC * 3); for (let i = 0; i < nC; i++) for (let k = 0; k < 3; k++) CAVE.org[i * 3 + k] = cf[i * 8 + k];
   CAVE.n = nC; CAVE.nv = nv; CAVE.ni = ni; CAVE.ib = buf(new Uint8Array(pack.buffer, h + nC * 16, ni * 2), BU.INDEX); CAVE.vb = buf(new Uint8Array(pack.buffer, h + nC * 16 + ni * 2, nv * 16), BU.VERTEX); CAVE.grid = new Int8Array(pack.buffer.slice(h + nC * 16 + ni * 2 + nv * 16));
 }
+// ---- shapes of the things that grow there, all inside the outline hardD() tests against. fine: for close by, on High
+const NDRIP = 6, NCRYS = 5;
+function dripMesh(kind, fine) { // 0 carrot, 1 a slim one with smaller ones at its foot, 2 stout, drip upon drip, 3 broken off blunt, 4 two grown together, 5 straws
+  const m = new Mesh(), S = fine ? 22 : kind === 5 ? 5 : kind === 1 || kind === 4 ? 7 : 11, N = fine ? 26 : kind === 5 ? 3 : kind === 1 || kind === 4 ? 5 : 7;
+  const one = (x, z, r0, h, lx, lz, sd, blunt, st) => { let pr = null; for (let k = 0; k <= N; k++) {
+    const t = pow(k / N, 0.85), y = -0.4 + (h + 0.4) * t, R = [], ta = max(y, 0) / h, env = y < 0 ? r0 * (1 - 0.35 * y / 0.4) : r0 * (blunt ? 1 - 0.45 * ta : 0.12 + 0.88 * pow(1 - ta, 1.25)), tip = k === N ? (blunt ? 0.55 : 0.15) : 1;
+    for (let s = 0; s < S; s++) { const a = s / S * TAU, c = cos(a), q = sin(a), rib = fine ? 0.11 * fbm(c * 3 + sd, y * 1.1, q * 3, 2) + 0.07 * (0.5 + 0.5 * cos(a * 9 + 3 * fbm(c + sd, y * 2, q, 2))) * (1 - ta) : 0.05 * cos(a * 5 + sd), ring = st * (fine ? (0.25 + 1.1 * fbm(c * 2.2, y * 3 + sd, q * 2.2, 2)) * pow(1 - fract(y * 4.3 + 0.5 * sin(y * 7 + sd) + 1.9 * fbm(c * 1.7, y * 1.5, q * 1.7 + sd, 2)), 1.3) : 0.4), w = env * tip * (0.78 + rib + ring + (fbm(c * 1.4 + sd, y * 2.6, q * 1.4, 2) - 0.5) * 0.5); R.push(m.v(x + lx * t + c * w, y, z + lz * t + q * w, 0.5 + 0.5 * min(1, (y + 0.4) * 1.6))); }
+    if (pr) for (let s = 0; s < S; s++) { const e = (s + 1) % S; m.quad(pr[s], R[s], R[e], pr[e]); } pr = R; }
+    const c = m.v(x + lx, h + (blunt ? -0.02 : 0.02), z + lz, 0.9); for (let s = 0; s < S; s++) m.tri(pr[s], c, pr[(s + 1) % S]); };
+  if (kind === 0) one(0, 0, 0.34, 1.5, 0.03, 0.02, 1, 0, 0.12); else if (kind === 1) { one(0, 0, 0.24, 1.5, -0.03, 0.04, 2, 0, 0.1); one(0.2, 0.06, 0.12, 0.6, 0.02, 0, 3, 0, 0.1); one(-0.12, 0.18, 0.1, 0.42, 0, 0.01, 4, 0, 0.1); }
+  else if (kind === 2) one(0, 0, 0.36, 1.12, 0.02, -0.03, 5, 0, 0.36); else if (kind === 3) one(0, 0, 0.33, 0.85, 0.02, 0.02, 6, 1, 0.16);
+  else if (kind === 4) { one(-0.06, 0, 0.25, 1.45, 0.05, 0, 7, 0, 0.12); one(0.13, 0.05, 0.19, 0.95, -0.03, 0, 8, 0, 0.14); } else for (const [x, z, h, w] of [[0, 0, 1.4, 0.06], [0.12, 0.05, 0.9, 0.045], [-0.1, 0.09, 1.1, 0.05], [0.03, -0.13, 0.7, 0.045], [-0.15, -0.06, 0.55, 0.04]]) one(x, z, w, h, 0.01, 0, x * 9, 1, 0.05);
+  return m;
+}
+function crysMesh(kind) { // flat faces, no two alike: 0 a stout point, 1 slim, 2 a chisel end, 3 a point with young ones at its foot, 4 two crossing
+  const m = new Mesh(), one = (o, d, r, h, tip, sd, fl = 1) => { const [s, t] = frame3(d), H = (k) => fract(sin(sd * 12.9898 + k * 78.233) * 43758.5453), P = (x, y, z, ao) => m.v(...[0, 1, 2].map((k) => o[k] + s[k] * x + d[k] * y + t[k] * z), ao);
+    const A = Array.from({ length: 6 }, (_, k) => (k + 0.36 * (H(k) - 0.5)) / 6 * TAU), R = (k) => r * (0.9 + 0.2 * H(k + 7)), sh = A.map((_, k) => h - tip * (0.75 + 0.55 * H(k + 20))), ax = [(H(40) - 0.5) * r * 0.7, (H(41) - 0.5) * r * 0.7 * fl];
+    for (let k = 0; k < 6; k++) { const e = (k + 1) % 6, a = [cos(A[k]) * R(k), sin(A[k]) * R(k) * fl], b = [cos(A[e]) * R(e), sin(A[e]) * R(e) * fl], g = 0.96; m.quad(P(a[0], -0.2, a[1], 0.6), P(a[0] * g, sh[k], a[1] * g, 1), P(b[0] * g, sh[e], b[1] * g, 1), P(b[0], -0.2, b[1], 0.6)); const c = P(ax[0], h, ax[1], 1); m.tri(P(a[0] * g, sh[k], a[1] * g, 1), c, P(b[0] * g, sh[e], b[1] * g, 1)); } }, Y = [0, 1, 0], L = (x, z) => nrm3([x, 1, z]);
+  if (kind === 0) one([0, 0, 0], Y, 0.13, 0.98, 0.2, 1); else if (kind === 1) one([0, 0, 0], Y, 0.085, 1.05, 0.14, 2); else if (kind === 2) one([0, 0, 0], Y, 0.145, 0.9, 0.07, 3, 0.62);
+  else if (kind === 3) { one([0, 0, 0], Y, 0.115, 0.96, 0.18, 4); one([0.1, 0, 0.03], L(0.45, 0.1), 0.055, 0.42, 0.1, 5); one([-0.05, 0, 0.1], L(-0.2, 0.55), 0.05, 0.34, 0.09, 6); one([-0.08, 0, -0.07], L(-0.5, -0.3), 0.04, 0.27, 0.07, 7); } else { one([0, 0, 0], Y, 0.1, 0.98, 0.16, 8); one([-0.06, 0, 0.02], L(0.26, -0.12), 0.075, 0.76, 0.12, 9); }
+  return m;
+}
 // ---- things in the caves: dripstone, fallen blocks, crystals on the rock; the divers' guideline along every passage
-function dressCaves(meshIds) {
-  rseed(901); const I = meshIds.map(() => []);
+function dressCaves(meshIds) { // meshIds: [plain, close by] of every shape of dripstone, of two rocks, of every crystal
+  rseed(901); const I = [[], [], [], []];
   const wall = (x, y, z, dx, dy, dz) => { for (let t = 0; t < 26; t += 0.5) if (caveD(x + dx * t, y + dy * t, z + dz * t) > 0) return t; return -1; };
   const put = (m, x, y, z, s, q, mat) => { // nothing hangs in the open sea over a sinkhole; crystals grow out of the rock, not beside it
     if (y > hAt(x, z) - 0.4) return;
@@ -209,8 +231,10 @@ function dressCaves(meshIds) {
   for (const P of CAVE.edges) if (P.ent === undefined) for (let k = 4; k < P.length - 3; k += 5 + (rnd() * 9 | 0)) { const p = P[k], a = rnd() * TAU, e = rr(-0.9, 0.7), d = nrm3([cos(a), e, sin(a)]), t = wall(p[0], p[1], p[2], ...d); if (t < 0 || near(p[0], p[2])) continue; for (let j = 0; j < 9; j++) { const o = [p[0] + d[0] * (t + 0.15) + rr(-0.7, 0.7), p[1] + d[1] * (t + 0.15) + rr(-0.6, 0.6), p[2] + d[2] * (t + 0.15) + rr(-0.7, 0.7)], n = nrm3([-d[0] + rr(-0.6, 0.6), -d[1] + rr(-0.6, 0.6), -d[2] + rr(-0.6, 0.6)]); put(3, ...o, rr(0.25, 1.1), qMul(qFromY(...n), qAxis(0, 1, 0, rnd() * 6)), 12); } }
   if (CAP) window.__dec = () => I.flatMap((a, m) => { const o = []; for (let i = 0; i < a.length; i += 12) o.push([m, a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 5], a[i + 6], a[i + 7]]); return o; });
   hardAdd(I[0], 1, 1); hardAdd(I[1], 0, HMIN); hardAdd(I[2], 0, HMIN); hardAdd(I[3], 2, 1.2);
-  let n = 0; CAVE.dec = []; const all = []; I.forEach((a, m) => { // sorted by table cell so each chunk's are one run
-    const K = []; for (let i = 0; i < a.length; i += 12) K.push([caveKey(a[i], a[i + 1], a[i + 2]), i]); K.sort((p, q) => p[0] - q[0]); const R = new Map(); for (const [k, i] of K) { let r = R.get(k); if (!r) R.set(k, r = [n, 0]); r[1]++; n++; for (let j = 0; j < 12; j++) all.push(a[i + j]); } CAVE.dec.push([meshIds[m], [...R].map(([k, r]) => { const x = k % CGX, y = floor(k / CGX) % CGY, z = floor(k / CGX / CGY); return [CX0 + (x + 0.5) * CCH, CY0 + (y + 0.5) * CCH, CX0 + (z + 0.5) * CCH, r[0], r[1]]; })]); });
+  const V = [], of = (a, n, w) => { const o = Array.from({ length: n }, () => []); for (let i = 0; i < a.length; i += 12) { const x = a[i], z = a[i + 2], h = fract(sin(x * 12.9898 + z * 78.233) * 43758.5453), up = a[i + 5] * a[i + 5] + a[i + 7] * a[i + 7] > 0.5, k = n === NCRYS ? floor(h * n) : up ? [0, 1, 2, 2, 3, 4][floor(h * 6)] : [0, 0, 1, 4, 5, 2][floor(h * 6)]; for (let j = 0; j < 11; j++) o[k].push(a[i + j]); o[k].push(w); } V.push(...o); };
+  of(I[0], NDRIP, 1); V.push(I[1], I[2]); of(I[3], NCRYS, 0);
+  let n = 0; CAVE.dec = []; const all = []; V.forEach((a, m) => { // sorted by table cell so each chunk's are one run
+    const K = []; for (let i = 0; i < a.length; i += 12) K.push([caveKey(a[i], a[i + 1], a[i + 2]), i]); K.sort((p, q) => p[0] - q[0]); const R = new Map(); for (const [k, i] of K) { let r = R.get(k); if (!r) R.set(k, r = [n, 0]); r[1]++; n++; for (let j = 0; j < 12; j++) all.push(a[i + j]); } CAVE.dec.push([...meshIds[m], [...R].map(([k, r]) => { const x = k % CGX, y = floor(k / CGX) % CGY, z = floor(k / CGX / CGY); return [CX0 + (x + 0.5) * CCH, CY0 + (y + 0.5) * CCH, CX0 + (z + 0.5) * CCH, r[0], r[1]]; })]); });
   CAVE.decB = buf(new Float32Array(all), BU.VERTEX);
 }
 // guideline geometry (ship vertex format): a white cord down every passage, pegged to the rock, with arrow markers pointing

@@ -337,8 +337,8 @@ const LIFE = makeLife(); faunaInit(LIFE, Wd.mantas); const JEL = makeJellies(), 
 // caves: rock, dripstone and crystals; guideline, chamber furniture and puzzle pieces in the galleon's vertex format
 await say('Hollowing out the caves…', 0.97, 1500);
 await buildCaves(); critterInit();
-const CDI = meshes.length; meshes.push(meshLathe([[0, 1.5, .9], [.035, 1.44, .9], [.06, 1.1, .95], [.13, .62, 1], [.2, .25, .9], [.36, -.05, .7], [.5, -.3, .5]], 11, 0.5, 5).build(), meshLathe([[.13, -.2, .6], [.13, .72, 1], [.13, .72, 1], [0, .98, 1]], 6, 0, 0).build());
-dressCaves([CDI, 14, 15, CDI + 1]);
+const cavPair = (a, b) => { const k = meshes.push(a.build()) - 1; return [k, b ? meshes.push(b.build()) - 1 : k]; };
+dressCaves([...Array.from({ length: NDRIP }, (_, k) => cavPair(dripMesh(k, 0), HIQ && dripMesh(k, 1))), [14, 14], [15, 15], ...Array.from({ length: NCRYS }, (_, k) => cavPair(crysMesh(k)))]);
 const cavX = new Hard(); buildPuzzles(cavX); const cavXp = cavX.i.length; caveLine(cavX); caveTemple(cavX); reelInit();
 const vbCavX = (() => { const n = cavX.n, u = new Uint8Array(n * 28), f = new Float32Array(u.buffer), b = new Uint8Array(cavX.b.buffer); for (let i = 0; i < n; i++) { const q = i * 28, s = i * 8; for (let k = 0; k < 3; k++) { f[i * 7 + k] = cavX.p[i * 5 + k]; u[q + 12 + k] = b[s + k]; } u[q + 15] = 112; f[i * 7 + 4] = cavX.p[i * 5 + 3]; f[i * 7 + 5] = cavX.p[i * 5 + 4]; u[q + 24] = b[s + 4]; u[q + 25] = b[s + 5]; } return buf(u, BU.VERTEX); })(), ixCavX = buf(new Uint32Array(cavX.i), BU.INDEX);
 PZ.stat = PZ.parts.reduce((L, p) => { const [a, n] = p.r; return L.flatMap(([s, e]) => a >= s && a < e ? [[s, a], [a + n, e]] : [[s, e]]); }, [[0, cavXp]]).filter(([s, e]) => e > s);
@@ -536,7 +536,7 @@ function drawCaves(r, cx, cy, cz) {
   r.setPipeline(pSolid); r.setVertexBuffer(0, CAVE.vb); r.setVertexBuffer(1, inCave); r.setIndexBuffer(CAVE.ib, 'uint16');
   for (let i = 0; i < CAVE.n; i++) { const n = I[i * 4 + 2]; if (!n) continue; const x = O[i * 3] + H - cx, y = O[i * 3 + 1] + H - cy, z = O[i * 3 + 2] + H - cz; let near = x * x + y * y + z * z < D * D; if (!near && far) for (let k = 0; k < CAVE.ents.length && !near; k++) { const e = CAVE.ents[k], ex = e.x - cx, ez = e.z - cz; near = ex * ex + ez * ez < ENTR * ENTR && abs(x - ex) < 34 && abs(z - ez) < 34 && abs(y - e.h + cy) < 45; } if (near && inView(x, y, z, 26)) r.drawIndexed(n, 1, I[i * 4 + 1], I[i * 4]); }
   r.setVertexBuffer(0, vbMesh); r.setVertexBuffer(1, CAVE.decB); r.setIndexBuffer(ibMesh, 'uint32');
-  for (const [mi, L] of CAVE.dec) { const m = meshes[mi]; for (let i = 0; i < L.length; i++) { const q = L[i], x = q[0] - cx, y = q[1] - cy, z = q[2] - cz; if (x * x + y * y + z * z < 90 * 90 && inView(x, y, z, 28)) r.drawIndexed(m.ib.length, q[4], m.i0, m.v0, q[3]); } }
+  for (const [mi, mf, L] of CAVE.dec) for (let i = 0; i < L.length; i++) { const q = L[i], x = q[0] - cx, y = q[1] - cy, z = q[2] - cz; const d2 = x * x + y * y + z * z; if (d2 < 90 * 90 && inView(x, y, z, 28)) { const m = meshes[d2 < 30 * 30 ? mf : mi]; r.drawIndexed(m.ib.length, q[4], m.i0, m.v0, q[3]); } }
   r.setPipeline(pShip); r.setVertexBuffer(0, vbCavX); r.setVertexBuffer(1, inId); r.setIndexBuffer(ixCavX, 'uint32');
   for (const [p, a, n] of CAVE.lineR) { const x = p[0] - cx, y = p[1] - cy, z = p[2] - cz; if (x * x + y * y + z * z < 90 * 90) r.drawIndexed(n, 1, a); }
   reelDraw(r, cx, cy, cz); r.setVertexBuffer(0, vbCavX); r.setIndexBuffer(ixCavX, 'uint32');
