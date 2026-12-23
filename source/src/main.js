@@ -344,6 +344,7 @@ CAVE.ch.forEach((c) => PLACES.push([c.name, c.x, c.z, 20, c.W])); GREAT.forEach(
 const bShaft = buf(new Float32Array(GREAT.flatMap((g) => g.beams.flatMap(([a, w, b, k]) => [...a, w, ...b, k]))), BU.VERTEX); CAVE.ents.forEach((e, i) => PLACES.push([`${['Sinkhole', 'Blue hole', 'Dark mouth', 'Chimney', 'Well', 'Rift', 'Gullet', 'Drop', 'Shaft', 'Swallow hole'][i]}`, e.x, e.z, 14]));
 const RELI = meshes.length; meshes.push(meshLathe([[0, 0, .5], [.09, 0, .7], [.2, .14, .9], [.23, .3, 1], [.17, .46, 1], [.07, .54, .8], [.07, .62, .9], [.11, .66, 1], [.09, .68, .7], [0, .6, .2]], 18, 0.05, 0).build(), meshLathe([[0, 0, .5], [.12, 0, .8], [.1, .03, .9], [.025, .07, .8], [.025, .19, .8], [.09, .23, .9], [.13, .32, 1], [.13, .4, 1], [.11, .4, .8], [.09, .28, .4], [0, .25, .2]], 18, 0.04, 6).build());
 placeRelics();
+for (const { data: d } of Wd.tiny) for (let i = 0; i < d.length; i += 12) if (RELICS.some((r) => hypot(d[i] - r.p[0], d[i + 1] - r.p[1], d[i + 2] - r.p[2]) < 0.9)) d[i + 3] = 0; // no urchin sits on a relic
 const ibRel = buf(RELD, BU.VERTEX), bMark = buf(RELM, BU.VERTEX), bPB = buf(PBD, BU.VERTEX), bPS = buf(PSD, BU.VERTEX);
 const ibMon = buf(new Float32Array(MON.flatMap((m) => m.inst)), BU.VERTEX);
 let nV = 0, nI = 0;

@@ -709,11 +709,11 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
     var ti = vec3f(.42, .37, .27); var pol = 46.; var amp = 1.; gloss = .12; bump = .5; flu = .3;
     switch sp {
       case 3 { alb = mix(vec3f(.27, .185, .085), vec3f(.33, .25, .13), hue); if (h2 > .72) { alb = vec3f(.145, .165, .27); ti = vec3f(.40, .42, .60); } pol = 62.; }         // staghorn: tan, now and then blue-tipped
-      case 6 { alb = mix(vec3f(.20, .165, .085), vec3f(.26, .17, .115), hue); if (h2 > .8) { alb = vec3f(.15, .19, .105); } pol = 60.; thin = .25; }                               // table
+      case 6 { alb = mix(vec3f(.18, .145, .065), vec3f(.25, .145, .095), hue); if (h2 > .8) { alb = vec3f(.15, .19, .105); } pol = 60.; thin = .25; }                               // table
       case 7 { alb = mix(vec3f(.23, .185, .07), vec3f(.15, .175, .075), hue); ti = alb * 1.15; pol = 0.; }                                                                       // brain
       case 8 { alb = mix(vec3f(.29, .235, .105), vec3f(.22, .19, .10), hue); if (h2 > .8) { alb = vec3f(.225, .175, .23); } ti = alb * 1.35; pol = 95.; amp = .6; }             // pillar: mustard, finely pitted
       case 9 { alb = mix(vec3f(.21, .125, .065), vec3f(.17, .16, .075), hue); if (h2 > .7) { alb = vec3f(.25, .115, .15); } ti = vec3f(.44, .36, .33); pol = 42.; thin = .75; } // leaf: thin plates, a pale rim
-      case 10 { alb = mix(vec3f(.33, .25, .155), vec3f(.27, .245, .15), hue); ti = alb * 1.2; pol = 70.; amp = .7; bump = .15; flu = .42; thin = .3; }                          // leather
+      case 10 { alb = mix(vec3f(.235, .165, .085), vec3f(.175, .17, .08), hue); if (h2 > .75) { alb = vec3f(.22, .135, .15); } ti = alb * 1.25; pol = 70.; amp = .7; bump = .15; flu = .42; thin = .3; }                          // leather
       case 11 { alb = mix(vec3f(.42, .27, .25), vec3f(.38, .32, .29), hue); ti = mix(vec3f(.44, .07, .10), vec3f(.46, .19, .06), step(.45, h2)); if (h2 > .8) { ti = vec3f(.33, .11, .30); } alb = mix(alb, ti, .3); pol = 75.; flu = .42; thin = .9; bump = .1; } // soft tree coral
       case 12 { alb = mix(vec3f(.36, .155, .165), vec3f(.31, .225, .12), step(.55, hue)); ti = alb * 1.35 + .05; pol = 74.; }                                                 // bushy: dusty pink or cream
       case 13 { alb = mix(vec3f(.24, .22, .175), vec3f(.13, .14, .075), ss(.42, .6, B.c)); alb = mix(alb, vec3f(.24, .085, .095), ss(.55, .68, A.c + (C.h - .5) * .4) * .7); ti = alb; pol = 0.; bump = 1.2; flu = 0.; } // broken, dead, overgrown
@@ -729,7 +729,7 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
     if (HIQ && pol > 0. && dist < 7.) { // polyps: cups with a dark mouth on hard corals, little stars on soft ones
       let fd = ss(7., 2.5, dist) * amp; let c = cells(i.op * pol); let cup = ss(.42, .30, c.w); let mouth = ss(.17, .08, c.w);
       alb *= 1. + fd * (.30 * cup - .75 * mouth); micro = -c.xyz * cup * select(2.4, 1.5, soft) * fd; vao = 1. - .35 * fd * ss(.3, .55, c.w);
-    } else if (pol > 0.) { alb *= .86 + .3 * C.h; }
+    } else if (pol > 0.) { alb *= (.80 + .4 * C.h) * (.9 - .5 * ss(.50, .36, C.c)); }
     alb = mix(alb, vec3f(.17, .16, .13), ss(.6, .97, n0.y) * ss(.50, .62, B.c) * select(.35, .0, soft));
     vao *= .3 + .7 * i.ao;
   }
