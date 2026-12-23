@@ -48,7 +48,7 @@ function padTick(dt) {
   const look = hypot(PST[2], PST[3]) * dt * padK; lkx += PST[2] * look * 3; lky += PST[3] * look * (padInv ? -2.1 : 2.1);
   pbst = m & PADRT ? 1 : 0; pmr = PST[0]; pmf = pbst && !PST[0] && !PST[1] ? 1 : -PST[1]; // the scooter pulls ahead by itself
   pmu = (m & (PADA | PADR) ? 1 : 0) - (m & (PADB | PADL) ? 1 : 0);
-  if (hit & PADX) puzzleUse(); if (hit & PADUP) { torchOn = !torchOn; sfx |= 16; }
+  if (hit & PADX) puzzleUse(); if (hit & PADUP) { torchOn = !torchOn; sfx |= 16; } if (hit & PADDN) logKey();
 }
 function padBuzz(g, k) { if (padOn && padRum > 0) g.vibrationActuator?.playEffect?.('dual-rumble', { duration: 90 + 160 * k, strongMagnitude: k * padRum, weakMagnitude: k * padRum * 0.6 })?.catch(() => 0); }
 // left stick or d-pad as steps: 1 up, 2 down, 4 left, 8 right, repeating while held

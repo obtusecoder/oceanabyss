@@ -54,8 +54,8 @@ const tMap = tex(512, 512, 'rgba8unorm', TU.TEXTURE_BINDING | TU.COPY_DST);
 await say('Shaping the ocean floor…', 0.12, 900);
 await genHeight(); // the 5 km open-ocean seabed (outer.js)
 
-const UB = new Float32Array(128), UBS = new Float32Array(128), UBS2 = new Float32Array(128);
-const ubo = device.createBuffer({ size: 512, usage: BU.UNIFORM | BU.COPY_DST }), uboS = device.createBuffer({ size: 512, usage: BU.UNIFORM | BU.COPY_DST }), uboS2 = device.createBuffer({ size: 512, usage: BU.UNIFORM | BU.COPY_DST });
+const UB = new Float32Array(144), UBS = new Float32Array(144), UBS2 = new Float32Array(144);
+const ubo = device.createBuffer({ size: 576, usage: BU.UNIFORM | BU.COPY_DST }), uboS = device.createBuffer({ size: 576, usage: BU.UNIFORM | BU.COPY_DST }), uboS2 = device.createBuffer({ size: 576, usage: BU.UNIFORM | BU.COPY_DST });
 const WT = new Float32Array(4), uboW = device.createBuffer({ size: 16, usage: BU.UNIFORM | BU.COPY_DST });
 
 const VF = SS.VERTEX | SS.FRAGMENT;
@@ -136,7 +136,7 @@ const waterBG = waterViews.map((v) => blitBG(v));
 const waterPass = waterViews.map((v) => ({ colorAttachments: [colorAtt(v, true)] }));
 
 const ALPHA = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } };
-const pPB = scenePipe(mSpr, 'vsPB', 'fsBub', [ibBub], { strip: true, blend: ALPHA }), pSilt = scenePipe(mSpr, 'vsSilt', 'fsSilt', [ibBub], { strip: true, blend: ALPHA }), pMark = scenePipe(mSpr, 'vsMark', 'fsMark', [ibBub], { strip: true, blend: ADD });
+const pPB = scenePipe(mSpr, 'vsPB', 'fsBub', [ibBub], { strip: true, blend: ALPHA }), pSilt = scenePipe(mSpr, 'vsSilt', 'fsSilt', [ibBub], { strip: true, blend: ALPHA }), pMark = scenePipe(mSpr, 'vsMark', 'fsMark', [ibBub], { strip: true, blend: ADD }), pGlow = scenePipe(mSpr, 'vsGlow', 'fsGlow', [ibBub], { strip: true, blend: ADD });
 const pWorm = scenePipe(mSpr, 'vsWorm', 'fsWorm', [ibBub], { strip: true, blend: ADD }), pBeam = scenePipe(mSpr, 'vsBeam', 'fsBeam', [ibBub], { strip: true, blend: ADD }), pPool = scenePipe(mSolid, 'vsPool', 'fsPool', [ibSnow], { strip: true, blend: ALPHA });
 const mRays = mod(W_RAYS), mPost = mod(W_POST), mRB = mod(W_RBLUR);
 const full = (code, format) => { const m = mod(code); return device.createRenderPipeline({ layout: 'auto', vertex: { module: m, entryPoint: 'vs' }, fragment: { module: m, entryPoint: 'fs', targets: [{ format }] } }); };
@@ -541,10 +541,11 @@ function caveTick(dt) {
 }
 // in or near a great cavern: its lights and the haze that shows its size, coming up as you enter
 function greatTick(x, y, z) {
+  const lit = 0.3 + 0.7 * SKY.day * (1 - 0.4 * SKY.s); // daylight through the holes in the roof
   F[CVG] = 0; if (PZ.act >= 0 || F[CVK] < 0.02) { LAMP[31] = 0; return; }
   for (let i = 0; i < GREAT.length; i++) { const g = GREAT[i], d = gIn(g, x, y, z); if (d > 1.7) continue; const k = clamp((1.7 - d) / 0.6, 0, 1); F[CVG] = i + 1; UB[82] = 1e3; UB[83] = 1;
-    for (let j = 0; j < 3; j++) { const l = g.lamps[j], o = j * 8; LAMP[o] = l[0][0]; LAMP[o + 1] = l[0][1]; LAMP[o + 2] = l[0][2]; LAMP[o + 3] = l[1]; for (let q = 0; q < 3; q++) LAMP[o + 4 + q] = l[2][q] * k; }
-    LAMP[27] = 0; for (let q = 0; q < 3; q++) LAMP[24 + q] = g.haze[q] * k; LAMP[31] = k; }
+    for (let j = 0; j < 3; j++) { const l = g.lamps[j], o = j * 8; LAMP[o] = l[0][0]; LAMP[o + 1] = l[0][1]; LAMP[o + 2] = l[0][2]; LAMP[o + 3] = l[1]; for (let q = 0; q < 3; q++) LAMP[o + 4 + q] = l[2][q] * k * lit; }
+    LAMP[27] = 0; for (let q = 0; q < 3; q++) LAMP[24 + q] = g.haze[q] * k * lit; LAMP[31] = k * lit; }
 }
 // draws the open-ocean shadow map (matrix already in uboS2)
 function shadow2(e, cx, cz) {
@@ -577,7 +578,7 @@ let render = () => {
   const zx = cx - PURPLE[0], zz = cz - PURPLE[1]; let zt = (44 - sqrt(zx * zx + zz * zz)) / 18; zt = zt < 0 ? 0 : zt > 1 ? 1 : zt;
   m[51] = zt * zt * (3 - 2 * zt);
   let ek = (-cy - 8) / 26; ek = ek < 0 ? 0 : ek > 1 ? 1 : ek;
-  m[56] = EXPO * (0.6 + 0.4 * ek) * (1 + 0.5 * F[CVK]); m[57] = RAYS; if (cy > 0) m[56] = EXPO * 0.74; m[58] = det; m[59] = F[TOR];
+  m[56] = EXPO * (0.6 + 0.4 * ek) * (1 + 0.5 * F[CVK]); { const x = 1 + (SKY.ex - 1) * (1 - F[CVK]); m[56] *= x; m[59] = F[TOR] / pow(x, 0.7); } m[57] = RAYS; if (cy > 0) m[56] = EXPO * 0.74 * (1 + 1.3 * (1 - SKY.day)); m[58] = det;
   m[76] = F[LGX]; m[77] = F[LGY]; m[78] = F[LGZ]; m[79] = F[SPD];
   // open-ocean shadow map: re-rendered around the camera after it has moved 40 m, or when new tiles have settled in
   let sh2 = false;
@@ -649,6 +650,7 @@ let render = () => {
   crittersDraw(r, 0, 3);
   }
   if (F[CVK] > 0.02) crittersDraw(r, 3, 4);
+  if (sea) encDraw(r);
   // kelp and plants: 9-row blades up close, 5 rows mid-range, a decimated set far away
   if (!BARE && sea) {
   r.setPipeline(pLeaf); r.setVertexBuffer(0, ibBig); drawCells(r, Wd.big.start, Wd.big.lo, Wd.big.hi, 5, false, 18, 0, 24);
@@ -681,6 +683,7 @@ let render = () => {
     if (PZ.act === 1) { r.setPipeline(pBeam); r.setVertexBuffer(0, PZ.bb); r.draw(4, 8); }
   }
   r.setPipeline(pMark); r.setVertexBuffer(0, bMark); r.draw(4, NREL);
+  if (litN || SKY.day < 0.4) { r.setPipeline(pGlow); r.setVertexBuffer(0, bGW); r.draw(4, GSP + GLI); }
   r.setPipeline(pSilt); r.setVertexBuffer(0, bPS); r.draw(4, NP);
   r.setPipeline(pPB); r.setVertexBuffer(0, bPB); r.draw(4, NP);
   }
@@ -746,7 +749,7 @@ function swim(dt, turn, mf, mr, mu, bst) {
   const kick = 1 + 0.22 * (1 - b) * sin(F[STP]);
   const T = (13.5 * (1 - (inWreck ? 0.6 : 0.3 * tight)) * kick * (1 - b) + 68 * (1 - 0.45 * tight) * b), k1 = 0.9, k2 = 0.15 * (1 - b) + 0.021 * b;
   // water velocity: a slow wandering drift, plus the swell's orbital motion fading over the top 15 m; still in the wreck
-  const sw = inWreck ? 0 : 0.55 * exp(F[CY] / 7), dr = inWreck ? 0 : 0.16;
+  const sw = inWreck ? 0 : (0.55 + 1.15 * SKY.s) * exp(F[CY] / (7 + 5 * SKY.s)), dr = inWreck ? 0 : 0.16;
   const wx = dr * sin(t * 0.05 + F[CZ] * 0.004) + sw * sin(t * 0.9 + F[CX] * 0.09), wz = dr * cos(t * 0.041 + F[CX] * 0.003) + sw * 0.4 * cos(t * 0.9 + F[CX] * 0.09);
   const wy = sw * 0.6 * cos(t * 0.9 + F[CX] * 0.09) + 0.05 * sin(F[BRE] * TAU); // lungs: rise a little breathing in
   if (air > 0.02) { walk(dt, ax, ay, az, sub, mu, bst); return camera(dt, turn, mr, on, 0, 0); }
@@ -758,7 +761,7 @@ function swim(dt, turn, mf, mr, mu, bst) {
   // at the surface: fast enough and the diver leaps clear of it; holding Space lifts the head out for a look around
   if (y > -0.9) {
     if (vy > 5.5 && b > 0.25) { leapOff(vx, vy, vz); return camera(dt, turn, mr, on, b, sw); }
-    vy = 0; y = F[CY] + ((mu > 0 ? 0.75 + 0.18 * sin(t * 0.9) : -1) - F[CY]) * (1 - exp(-dt * 5));
+    vy = 0; y = F[CY] + ((mu > 0 ? 0.75 + (0.18 + 0.3 * SKY.s) * sin(t * 0.9) : -1) - F[CY]) * (1 - exp(-dt * 5));
   } else if (y < -262) y = -262;
   F[VX] = vx; F[VY] = vy; F[VZ] = vz; F[MX] = x - F[CX]; F[MY] = y - F[CY]; F[MZ] = z - F[CZ];
   hitV = 0; hardNear(F[CX], F[CY], F[CZ]); collide(); F[NEARD] = CS[0]; F[GRD] = 0;
@@ -850,10 +853,10 @@ function step(dtr) {
     // torch: brighter the deeper it gets and inside the wreck, faint in the sunlit shallows
     shipL(F[CX], F[CY], F[CZ], _sl);
     inWreck = F[CVK] > 0.5 ? 0 : shullOuter(_sl[0], _sl[1], _sl[2]) < 0 && _sl[1] < stopY(_sl[0]) - 0.3 ? 1 : 0;
-    let dk = (-F[CY] - 20) / 22; dk = dk < 0 ? 0 : dk > 1 ? 1 : dk; if (inWreck > dk) dk = inWreck; if (F[CVK] > dk) dk = F[CVK];
+    let dk = (-F[CY] - 20) / 22; dk = dk < 0 ? 0 : dk > 1 ? 1 : dk; if (inWreck > dk) dk = inWreck; if (F[CVK] > dk) dk = F[CVK]; if (F[CY] < 0 && 0.75 * (1 - SKY.day) > dk) dk = 0.75 * (1 - SKY.day);
     F[TOR] += ((torchOn ? 6.5 * (0.12 + 0.88 * dk) + 7 * clamp((-F[CY] - 60) / 60, 0, 1) * (F[CVK] > 0.5 ? 0.85 : 1) : 0) - F[TOR]) * (1 - exp(-dt * 5));
   }
-  fauna(dt); critters(dt); gameTick(dt);
+  skyTick(dt); fauna(dt); critters(dt); gameTick(dt);
   if (F[CVK] < 0.985) tilesUpdate(F[CX], F[CZ]);
   render();
   mapTick(dt);
@@ -874,6 +877,7 @@ const key = (e, v) => {
       else if (e.code === 'KeyU') mute();
       else if (e.code === 'KeyF') { torchOn = !torchOn; sfx |= 16; }
       else if (e.code === 'KeyM') mapKey();
+      else if (e.code === 'KeyL') logKey();
       else if (e.code === 'KeyR') puzzleUse();
       else if (e.code === 'Escape') back();
       else if (mapOn && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) mapPick(e.code === 'ArrowUp' ? -1 : 1);
@@ -885,7 +889,7 @@ const key = (e, v) => {
 // behind the menu only the stats and mute keys work
 // (Esc closes whatever is open: the map, then the menu once the dive has begun)
 addEventListener('keydown', (e) => {
-  if (menu && e.code === 'Escape' && dived && !e.repeat) { go(); return; }
+  if (menu && (e.code === 'Escape' || (e.code === 'KeyL' && !logEl.hidden)) && dived && !e.repeat) { go(); return; }
   if (menu && e.code !== 'KeyH' && e.code !== 'KeyU') return; sound(); if (e.code !== 'Escape') regrab(); key(e, 1);
 });
 addEventListener('keyup', (e) => key(e, 0));
@@ -906,7 +910,7 @@ addEventListener('blur', release);
 let menu = true, front = 0; // front: seconds spent on the front page
 const HOME = new Float64Array(6), bDive = $('d'), ITEMS = [...$('g').children], seen = (b) => !b.hidden && !b.classList.contains(front ? 'pz' : 'fr');
 const mark = (b) => { for (const x of ITEMS) x.classList.toggle('cur', x === b); };
-const panel = (b) => { const on = b && !b.classList.contains('on'); for (const x of ITEMS) x.classList.toggle('on', on && x === b); const P = on ? b.dataset.p.split(' ') : []; for (const k of ['op', 'au', 'k', 'kp', 'gp', 'kt']) $(k).hidden = !P.includes(k); };
+const panel = (b) => { const on = b && !b.classList.contains('on'); for (const x of ITEMS) x.classList.toggle('on', on && x === b); const P = on ? b.dataset.p.split(' ') : []; for (const k of ['op', 'au', 'k', 'kp', 'gp', 'kt', 'lg']) $(k).hidden = !P.includes(k); if (P.includes('lg')) logDraw(); };
 for (const b of ITEMS) { b.onmouseenter = b.onfocus = () => mark(b); if (b.dataset.p) b.onclick = () => panel(b); }
 $('g').onmouseleave = () => mark(ITEMS.find((b) => b.classList.contains('on')) || bDive);
 addEventListener('keydown', (e) => { // arrows walk the list
@@ -933,7 +937,7 @@ const ui = (m) => {
   if (dead) return;
   menu = m; body.className = m ? (front ? 'm f' : 'm') : document.pointerLockElement ? 'g p' : 'g';
   // focus the dive button so Enter works (delayed: it can't take focus while still hidden)
-  if (m) { panel(null); words(); mark(bDive); release(); setTimeout(() => menu && bDive.focus(), 100); } else document.activeElement.blur();
+  if (m) { panel(null); words(); mark(bDive); if (logWant) { logWant = 0; panel($('lb')); mark($('lb')); } release(); setTimeout(() => menu && bDive.focus(), 100); } else document.activeElement.blur();
 };
 const go = () => {
   if (front) { front = 0; F[CX] = HOME[0]; F[CY] = HOME[1]; F[CZ] = HOME[2]; F[YAW] = HOME[3]; F[PIT] = HOME[4]; jump(); }
@@ -953,7 +957,7 @@ document.addEventListener('pointerlockchange', () => {
 });
 
 // draw the first frame and wait for the GPU to finish it (pipelines get compiled on first use) before the reveal
-if (mob) setTouch(true); soundPanel(); lookAt(...POSES[0]); gameLoad(); if (!CAP || CAPQ.has('front')) toFront();
+if (mob) setTouch(true); soundPanel(); lookAt(...POSES[0]); storyInit(); gameLoad(); if (!CAP || CAPQ.has('front')) toFront();
 await say('Letting the light in…', 1, 400);
 if (!CAPQ.has('quick')) render();
 await Q.onSubmittedWorkDone();
@@ -992,6 +996,7 @@ if (CAP) {
   window.__levels = async (on) => { sound(); for (const k in VOLS) setLevel(k, k === 'all' || on.includes(k) ? 1 : 0); menu = false; F[SPD] = 1; const an = new AnalyserNode(AC, { fftSize: 2048 }); OUT.connect(an); await new Promise((r) => setTimeout(r, 900)); let e = 0, n = 0; const d = new Float32Array(2048); for (let i = 0; i < 30; i++) { if (i === 3) for (const k in VOLS) if (k !== 'all') preview(k); F[BST] = 1; await new Promise((r) => setTimeout(r, 60)); an.getFloatTimeDomainData(d); for (const v of d) { e += v * v; n++; } } OUT.disconnect(an); return sqrt(e / n); };
   window.__audio = async () => { sound(); for (let i = 0; i < 40; i++) { step(50); sfx |= i === 20 ? 30 : 0; await new Promise((r) => setTimeout(r, 50)); } return AC.state; };
   window.__bench = async (n) => { menu = false; window.__nodraw = 1; dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB' })); for (let i = 0; i < n; i++) { F[LAST] += 200; step(200); } return info.textContent; };
+  window.__sky = (h, s = 0, fl = 0) => { SKY.h = h; SKY.s = s; skySet(h, s, fl); }; window.__S = SKY; window.__D = DP; window.__come = deepCome; window.__fin = FIN; window.__take = (i) => takeRelic(i); window.__bell = BELL; window.__use = puzzleUse; window.__clue = clue; window.__wc = WCO; window.__wp = (t) => { whalePos(t); return WP3.slice(); }; window.__log = LOG; window.__PG = PGD; window.__sfx = () => sfx;
   window.__poses = () => POSES.map((p) => p.slice());
   window.__h = (x, z) => hAt(x, z);
   window.__ship = () => [SHIP.c, SHIP.q, GAL.nv, GAL.ib.length / 3, GAL.nExt / 3];

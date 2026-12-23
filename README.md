@@ -13,7 +13,9 @@ This version is built on **[Abyssal Garden](https://github.com/Noniv/abyssal-gar
 - **Sound levels** for the ocean, wildlife, diver, effects and music in the menu.
 - **Monuments** out in the open: temple ruins with a fallen colossal head, a fighter-plane wreck, a submarine, a whale fall, an anchor and cannon field, and hydrothermal vents in the deep basin.
 - **Wildlife:** sharks, dolphin pods, humpback whales, seals, sea turtles, eagle rays, mantas, squid, jellyfish and fish schools; octopuses, moray eels and crabs around rocky dens; blind fish in the caves. Octopuses and squid leave a cloud of ink when crowded. Fish scatter as you come near and kelp bends around you.
-- **A reason to explore:** 39 places to discover and 28 relics to recover, tracked on the map and compass. Your dive is saved in the browser.
+- **A story to put together:** 39 places to discover and 28 relics to recover. Each relic is a page of one log, kept in the logbook with a clue to the next. When the last page is in, go back to the galleon and ring her bell. Your dive is saved in the browser.
+- **Day, night and storms:** a day lasts about 18 minutes. The light changes above and below the water, plankton flashes around you in the dark, and now and then a storm crosses with rain, swell and lightning. Time of day and storms can be set under View in the menu.
+- **Rare meetings in the deep:** five animals come up out of the dark over the deepest ground. The logbook keeps the ones you have met.
 - **Swimming with weight:** thrust against water drag, glide, drift and swell, a scooter that spools up, and solid collision with rock, wrecks and the galleon's decks.
 - **A diver's torch.** It gets brighter the deeper you go and inside the wreck.
 - **A map** of the whole ocean with scroll-wheel zoom, your trail, and the distance and direction to every place. Track a place, or right-click to set a waypoint, and the compass leads you there. There is no teleporting.
@@ -35,6 +37,7 @@ Download `index.html`, open it in Chrome or Edge (WebGPU), wait for the world to
 | Clip on or unclip your line, use things in the air chambers | `R` |
 | Close the map or the menu | `Esc` |
 | Torch on / off | `F` |
+| Logbook | `L` |
 | In the air chambers | `W` `A` `S` `D` walk, `Space` jump, `R` or click to use things |
 | Map | `M`, right-click to set or remove a waypoint, click a place to track it, scroll to zoom, drag to move |
 | Menu | `Esc` |
@@ -73,6 +76,7 @@ Connect an Xbox, PlayStation or Switch Pro controller and press any button. It w
 | Scooter (faster) | Hold `RT` |
 | Clip on or unclip your line, use things in the air chambers | `X` |
 | Torch on / off | D-pad up |
+| Logbook | D-pad down |
 | Map | `Y` or View. Left stick moves the pointer, right stick the chart, `LT` / `RT` zoom, `X` waypoint, `A` track a place, D-pad picks from the list, `B` closes |
 | Menu | Menu button. Stick or D-pad to move, `A` to choose, `B` to go back |
 

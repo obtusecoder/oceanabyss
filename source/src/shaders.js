@@ -235,7 +235,8 @@ const WK = array<vec3f, 10>(vec3f(1., 2., 1.), vec3f(-2., 1., .9), vec3f(3., 1.,
 
 // ---------------------------------------------------------------- shared scene code
 const S_G = /*wgsl*/`
-struct G { vp: mat4x4f, sm: mat4x4f, cam: vec4f, right: vec4f, up: vec4f, fwd: vec4f, sun: vec4f, res: vec4f, mis: vec4f, sm2: mat4x4f, dv: vec4f, cv: vec4f, lp: array<vec4f, 8>, pr: vec4f, md: vec4f, av: vec4f };
+struct G { vp: mat4x4f, sm: mat4x4f, cam: vec4f, right: vec4f, up: vec4f, fwd: vec4f, sun: vec4f, res: vec4f, mis: vec4f, sm2: mat4x4f, dv: vec4f, cv: vec4f, lp: array<vec4f, 8>, pr: vec4f, md: vec4f, av: vec4f, dn: vec4f, sn: vec4f, sa: vec4f, wx: vec4f };
+// sky.js: dn skylight colour (1 by day), sn sun or moon colour + storm, sa its direction in the air + lightning, wx evening glow, rain, daylight, bearing of the bolt
 const SIG = vec3f(.058, .0235, .0195);
 const KD = vec3f(.056, .0245, .0170);
 const WCOL = vec3f(.13, .52, .78);
@@ -263,7 +264,7 @@ fn fogIn(ro: vec3f, rd: vec3f, d: f32, z: f32, sun: vec3f) -> vec3f {
   let I = (1. - exp(-a * d)) / a;
   let mu = max(dot(rd, sun), 0.);
   let m2 = mu * mu;
-  return mix(WCOL, PCOL, z) * sg(z) * exp(k * ro.y) * I * (1.22 + .3 * m2 * m2);
+  return mix(WCOL, PCOL, z) * g.dn.rgb * sg(z) * exp(k * ro.y) * I * (1.22 + .3 * m2 * m2);
 }
 `;
 
@@ -340,16 +341,16 @@ fn lamps(p: vec3f, n: vec3f, v: vec3f, gl: f32) -> vec3f {
   if (g.cv.z > 500.) { return c + g.lp[6].rgb * (1.1 + .7 * n.y); }
   return c + vec3f(.030, .066, .076) * (.65 + .35 * n.y); // glow-worm light
 }
-fn sunE(y: f32, z: f32) -> vec3f { return SUNC * exp(kd(z) * (min(y, 0.) / g.sun.y)) * (.5 + .5 * sat(-y / 30.)); }
+fn sunE(y: f32, z: f32) -> vec3f { return SUNC * g.sn.rgb * exp(kd(z) * (min(y, 0.) / g.sun.y)) * (.5 + .5 * sat(-y / 30.)); }
 // 0 in the garden, 1 at its edge: its light, sand and colours run into the open ocean's
 fn edgeK(p: vec3f) -> f32 { return ss(158., 187., max(abs(p.x), abs(p.z))); }
 fn vol(p: vec3f) -> vec4f { return select(vec4f(1., 1., 0., 0.), mix(textureSampleLevel(tV, sC, (p - vec3f(-192., -56., -192.)) / vec3f(384., 60., 384.), 0.), vec4f(1., 1., 0., 0.), edgeK(p)), inG(p)); }
 fn amb(p: vec3f, n: vec3f, sky: f32, z: f32) -> vec3f {
   let up = n.y * .5 + .5;
-  return mix(vec3f(.22, .60, .80), vec3f(.34, .56, .82), z) * exp(kd(z) * min(p.y, 0.) * 1.2) * (.3 + .7 * sky) * (.24 + .76 * up * up) * 1.3 * (.55 + .45 * sat(-p.y / 30.)) + vec3f(.003, .010, .016);
+  return mix(vec3f(.22, .60, .80), vec3f(.34, .56, .82), z) * g.dn.rgb * exp(kd(z) * min(p.y, 0.) * 1.2) * (.3 + .7 * sky) * (.24 + .76 * up * up) * 1.3 * (.55 + .45 * sat(-p.y / 30.)) + vec3f(.003, .010, .016);
 }
 fn zone(p: vec3f) -> f32 { return mix(g.sun.w, select(0., textureSampleLevel(tM, sC, p.xz / 384. + .5, 0.).b, inG(p)), .2); }
-fn side(p: vec3f, n: vec3f, open: f32, z: f32) -> vec3f { return mix(WCOL, PCOL, z) * exp(kd(z) * min(p.y, 0.)) * open * (1. - abs(n.y)) * .7; }
+fn side(p: vec3f, n: vec3f, open: f32, z: f32) -> vec3f { return mix(WCOL, PCOL, z) * g.dn.rgb * exp(kd(z) * min(p.y, 0.)) * open * (1. - abs(n.y)) * .7; }
 // skylight at most 150 m along the ray: past that, terrain and the background behind it (vsB) get the same haze
 fn fog(c: vec3f, wp: vec3f, z: f32) -> vec3f {
   let v = wp - g.cam.xyz; let d = length(v); let rd = v / d;
@@ -905,7 +906,11 @@ fn animF(r: vec3f) -> mat3x3f {
   else if (k < 2.5) {                                                                       // dolphins and whales beat it up and down
     l.y += sin(ph - au * 4.) * (tail * .13 + .008);
     l.y += sin(ph * .5) * max(ax - .11, 0.) * .3 * step(1.5, k);
-  } else if (k > 9.5) { l.x += sin(ph * 3. - au * 5.) * (tail * .2 + .01); }                // cave fish
+  } else if (k > 13.5) { let q = max(-.02 - l.z, 0.); let w = q * q * .9; l.x += sin(ph * 1.1 + q * 9.) * w * .32; l.y += cos(ph * .8 + q * 7.) * w * .26; l.y += sin(ph * 2. - l.z * 20.) * .02 * ss(.05, .1, ax) * step(.28, l.z); } // giant squid: arms and tentacles trail and curl
+  else if (k > 12.5) { l.x += sin(ph * 2. - au * 3.) * tail * .12; let lu = ss(.12, .3, l.y) * step(.1, l.z); l.x += lu * sin(ph * .7) * .03; l.y += lu * sin(ph * .9 + 1.) * .02; } // anglerfish: the lure sways
+  else if (k > 11.5) { l.x += sin(ph * 1.3 - l.z * 13.) * .030 * (1.15 - au); l.y += sin(ph * .4 - l.z * 5.) * .022 * (1. - au); } // oarfish: long slow waves
+  else if (k > 10.5) { l.y += sin(ph - au * 4.) * (tail * .13 + .006); }                    // sperm whale
+  else if (k > 9.5) { l.x += sin(ph * 3. - au * 5.) * (tail * .2 + .01); }                // cave fish
   else if (k > 8.5) {                                                                       // crabs: legs step in turn
     let g1 = ss(.17, .44, ax) * step(l.z, .2); let q = ph + step(0., l.x) * 3.1 + floor((l.z + .3) * 9.) * 2.2; l.y += max(sin(q), 0.) * .09 * g1 * i.c.z; l.x += cos(q) * .05 * g1 * i.c.z; l.y += step(.2, l.z) * sin(ph * .3 + s * 9.) * .012;
   } else if (k > 7.5) {                                                                     // moray: sways out of its den, head level, mouth working
@@ -958,6 +963,15 @@ fn spot(p: vec3f, c: vec3f, r: f32) -> f32 { return ss(r, r * .7, distance(vec3f
     alb *= 1. - .6 * bel * ss(.0, .4, sin(p.x * 330.)) * step(-.02, p.z) * step(abs(p.x), .11);
     alb = mix(alb, vec3f(.42, .41, .36), ss(.70, .78, b.a) * ss(.2, .34, p.z) * .8);
     eye = spot(p, vec3f(.103, -.03, .30), .006); gl = .3;
+  } else if (k > 13.5) {                             // giant squid: torn brick-red skin over silver, eyes like plates
+    alb = mix(vec3f(.46, .10, .065), vec3f(.62, .42, .36), ss(.42, .74, a.a * .55 + cell * .45)); alb *= .75 + .5 * b.b; eye = spot(p, vec3f(.042, .003, .052), .013); gl = .7; pw = 40.;
+  } else if (k > 12.5) {                             // anglerfish: near-black, loose skin, pale teeth, a lit lure
+    alb = vec3f(.034, .025, .022) * (.5 + 1.1 * b.b); alb = mix(alb, vec3f(.30, .28, .22), ss(.375, .40, p.z) * ss(.105, .085, abs(p.x)) * ss(-.10, -.075, p.y) * step(p.y, .1) * .8); eye = spot(p, vec3f(.115, .135, .235), .016); gl = .55; pw = 30.;
+  } else if (k > 11.5) {                             // oarfish: silver ribbon with dark bars, coral-red fin and crest
+    alb = mix(vec3f(.60, .66, .70), vec3f(.25, .30, .34), ss(.5, .72, a.a * .6 + b.b * .4) * .7); alb = mix(alb, vec3f(.62, .09, .06), max(ss(.029, .034, p.y), ss(-.035, -.045, p.y))); eye = spot(p, vec3f(.0125, .008, .462), .011); gl = 1.3; pw = 50.;
+  } else if (k > 10.5) {                             // sperm whale: slate, wrinkled behind the head, white about the jaw, old scars
+    alb = vec3f(.105, .108, .115) * (.65 + .7 * b.b); alb *= 1. - .35 * ss(.2, .8, sin(p.z * 150. + b.r * 7.)) * ss(.12, -.02, p.z) * ss(-.36, -.2, p.z); alb = mix(alb, vec3f(.42, .42, .41), ss(-.070, -.082, p.y) * ss(.12, .2, p.z) * .8);
+    alb = mix(alb, vec3f(.36), ss(.70, .74, a.b) * step(.18, p.z) * .5); eye = spot(p, vec3f(.076, -.045, .15), .005); gl = .4;
   } else if (k > 9.5) {                              // blind cave fish: pale, a flush of pink through the skin, no eyes
     alb = mix(vec3f(.40, .29, .265), vec3f(.44, .38, .345), ss(-.1, .06, p.y + m)) * (.85 + .3 * b.b); alb = mix(alb, vec3f(.45, .17, .15), ss(.06, .0, abs(p.z - .26)) * ss(.09, .02, abs(p.y + .02)) * .55); gl = .7; pw = 50.;
   } else if (k > 8.5) {                              // shore crab: olive to brick shell, pale beneath, dark claw tips
@@ -989,6 +1003,7 @@ fn spot(p: vec3f, c: vec3f, r: f32) -> f32 { return ss(r, r * .7, distance(vec3f
   var c = alb * (E * nd * (.3 + ca * 1.1) + amb(i.wp, vec3f(n.x, n.y * .8 + .15, n.z), vv.g, z) * 1.15 + side(i.wp, n, 1., z) * .8 + tl);
   c += (E * (.3 + ca) * .6 + tl) * pow(sat(dot(n, normalize(V + L))), pw) * gl;
   c += amb(i.wp, vec3f(0., 1., 0.), vv.g, z) * pow(1. - sat(dot(n, V)), 4.) * .22;
+  if (k > 12.5 && k < 13.5) { c += vec3f(.35, .95, .80) * ss(.045, .02, distance(p, vec3f(0., .30, .455))) * 5.; }
   return fin(fog(c, i.wp, z));
 }
 `;
@@ -1006,7 +1021,7 @@ struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f };
 @fragment fn fs(i: VO) -> @location(0) vec4f {
   let v = i.wp - g.cam.xyz; let d = length(v); let V = v / d;
   let fl = ss(260., 60., d);
-  let s = (textureSample(tW, sR, i.wp.xz / 13.).ba + textureSample(tW, sR, i.wp.zx / 4.7 + .2).ba * .7 + textureSample(tW, sR, i.wp.xz / 37. + .6).ba * .8) * fl;
+  let s = (textureSample(tW, sR, i.wp.xz / 13.).ba + textureSample(tW, sR, i.wp.zx / 4.7 + .2).ba * .7 + textureSample(tW, sR, i.wp.xz / 37. + .6).ba * .8) * fl * (1. + .7 * g.sn.w) + (textureSample(tW, sR, i.wp.xz / 1.1 + g.cam.w * vec2f(.9, .7)).ba - .5) * g.wx.y * .5 * ss(30., 4., d);
   let n = normalize(vec3f(-s.x * .8, -1., -s.y * .8));
   let ci = sat(dot(V, -n));
   let k = 1. - 1.769 * (1. - ci * ci);
@@ -1014,7 +1029,7 @@ struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f };
   let rr = refract(V, n, 1.33);
   let sd = max(dot(rr, g.sun.xyz), 0.);
   let fr = pow(1. - sqrt(max(k, 0.)), 5.);
-  let sky = (vec3f(.30, .78, 1.) * 1.3 * clamp(1. + 3.8 * (s.x * .6 - s.y * .8), .25, 3.) + vec3f(1., .95, .85) * (pow(sd, 60.) * 1.3 + pow(sd, 500.) * 12.)) * (1. - fr);
+  let sky = (vec3f(.30, .78, 1.) * g.dn.rgb * 1.3 * clamp(1. + 3.8 * (s.x * .6 - s.y * .8), .25, 3.) + vec3f(1., .95, .85) * g.sn.rgb * (pow(sd, 60.) * 1.3 + pow(sd, 500.) * 12.)) * (1. - fr);
   let z = zone(i.wp);
   let R = reflect(V, n);
   let refl = fogIn(i.wp, R, 300., z, g.sun.xyz) * 1.15;
@@ -1102,6 +1117,15 @@ fn quad(i: u32) -> vec2f { return vec2f(f32(i & 1u), f32(i >> 1u)) * 2. - 1.; }
   let c = mix(vec3f(.40, .37, .30), vec3f(.035, .022, .02), i.pr.w) * (sunE(i.wp.y, z) * i.pr.z * .55 + amb(i.wp, u, 1., z) * .8 + torch(i.wp, normalize(g.cam.xyz - i.wp)) * .7);
   return vec4f(ok3(fog(c, i.wp, z)) * al, al);
 }
+// points of living light. a.w: birth of a spark in the wake (b = velocity + size), or -1 for a steady light (b = colour + size)
+@vertex fn vsGlow(@builtin(vertex_index) vi: u32, @location(0) a: vec4f, @location(1) b: vec4f) -> VO {
+  var o: VO; let q = quad(vi); let t = g.cam.w - a.w; let st = a.w > -1.5 && a.w < -.5;
+  if (b.w <= 0. || (!st && (t < 0. || t > 1.8 || a.w < 0.))) { o.cp = vec4f(0., 0., 2., 1.); return o; }
+  let p = a.xyz + select(b.xyz * (1. - exp(-t * 2.)) * .5, vec3f(0.), st); let d = distance(p, g.cam.xyz); let z = select(min(b.w * 3., d * .016), b.w * 3., st); let r = max(z, d * .0045); let k = z / r;
+  let w = p + (g.right.xyz * q.x + g.up.xyz * q.y) * r; o.cp = g.vp * vec4f(w, 1.); o.uv = q; o.wp = p;
+  o.pr = vec4f(select(vec3f(.07, .50, .95) * ss(0., .08, t) * exp(-t * 2.4), b.xyz, st) * k * k * exp(-SIG * d) * ss(.2, .9, d), 0.); return o;
+}
+@fragment fn fsGlow(i: VO) -> @location(0) vec4f { let r = dot(i.uv, i.uv); return vec4f(min(i.pr.rgb * (exp(-r * 22.) * 7. + exp(-r * 4.) * .55) * ss(1., .7, r), vec3f(20.)), 0.); }
 // glow-worms: a point of light and its thread (a = position + size, b = seed, thread length)
 @vertex fn vsWorm(@builtin(vertex_index) vi: u32, @location(0) a: vec4f, @location(1) b: vec4f) -> VO {
   var o: VO; let q = quad(vi); let d = distance(a.xyz, g.cam.xyz); if (d > 70.) { o.cp = vec4f(0., 0., 2., 1.); return o; }
@@ -1230,7 +1254,7 @@ const W_RAYS = S_G + W_FS + /*wgsl*/`
   let mu = max(dot(rd, sx), 0.);
   let ph = mix(.2 + 2.0 * mu * mu * mu, .8, g.sun.w);
   let wc = mix(WCOL + vec3f(.04, .07, .05), PCOL + vec3f(.05, .07, .05), g.sun.w);
-  return vec4f((1. - g.cv.x) * min(acc * dt * sgz * wc * SUNC * ph * g.mis.y * (1. - .55 * g.sun.w), vec3f(20.)), zl);
+  return vec4f((1. - g.cv.x) * min(acc * dt * sgz * wc * SUNC * g.sn.rgb * ph * g.mis.y * (1. - .55 * g.sun.w), vec3f(20.)), zl);
 }
 `;
 // depth-aware 3x3 blur of the half-res shafts (hides the sampling dither)

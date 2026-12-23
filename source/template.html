@@ -71,6 +71,7 @@ button { border: 0; padding: 0; background: none; color: inherit; font: inherit;
 
 /* bottom line: what has been found, and where the game came from */
 #fo { position: absolute; left: var(--x); right: max(calc(6.2 * var(--vw)), 2em); bottom: calc(5.9 * var(--vh)); display: flex; justify-content: space-between; gap: 2em; font-size: .92em; }
+#fo { pointer-events: none; } #fo a { pointer-events: auto; }
 #fo span { opacity: .75; }
 #f { display: flex; gap: 1.6em; }
 .l #f, .l #ft { visibility: hidden; }
@@ -82,10 +83,22 @@ a:hover, a:focus-visible { opacity: 1; text-decoration: underline; text-underlin
 .l #pn, .g #pn, #pn [hidden] { display: none; }
 #op, #au, #gp { display: grid; grid-template-columns: 11.5em 1fr 3em; align-items: center; gap: min(1.25em, calc(3 * var(--vh))) 0; }
 #pn output { text-align: right; font-variant-numeric: tabular-nums; }
-#q, #au p, #gp p { display: flex; gap: 1.6em; grid-column: 2 / 4; }
-#q button, #au button, #gp button, #kt button { opacity: .65; padding: .2em 0; border-bottom: 2px solid #0000; }
-#q button:hover, #au button:hover, #gp button:hover { opacity: 1; }
-#q .on { opacity: 1; border-color: #ffd36b; pointer-events: none; }
+#op p, #au p, #gp p { display: flex; gap: 1.6em; grid-column: 2 / 4; }
+#op button, #au button, #gp button, #kt button, #lg button { opacity: .65; padding: .2em 0; border-bottom: 2px solid #0000; }
+#op button:hover, #au button:hover, #gp button:hover, #lg button:hover { opacity: 1; }
+#op .on, #lg .on { opacity: 1; border-color: #ffd36b; }
+#op .on, .lt .on, .ll .on { pointer-events: none; }
+/* the logbook: chapters, the pages of one, the page itself, the next clue */
+#lg { display: grid; gap: min(1.3em, calc(2.6 * var(--vh))); font-size: .98em; }
+.lt { display: flex; flex-wrap: wrap; gap: .3em 1.4em; }
+#lg .ll p { line-height: 1.75; }
+#lg .ll button { padding: 0; }
+.ll span { opacity: .4; }
+.le { min-height: 7.6em; padding-left: 1.2em; border-left: 2px solid #ffd36b; font-size: 1.12em; line-height: 1.5; text-wrap: pretty; }
+.le i { display: block; margin-bottom: .4em; font-size: .84em; font-style: normal; opacity: .7; }
+@media (max-height: 30em), (orientation: portrait) and (pointer: coarse) and (max-width: 30em) { #lg { font-size: .9em; gap: .9em; } .ll { columns: 2; } #lg .ll p { line-height: 1.6; } .le { min-height: 5.5em; } #pn:has(#lg:not([hidden])) { width: calc(56 * var(--vw)); } }
+.lc p { opacity: .85; text-wrap: pretty; }
+.lc p + p { margin-top: .4em; opacity: 1; }
 input[type=range] { font: inherit; -webkit-appearance: none; appearance: none; width: 100%; height: 1.8em; margin: 0; background: linear-gradient(var(--t, #fff), var(--t, #fff)) 0 50% / var(--v, 50%) 2px no-repeat, linear-gradient(#ffffff40, #ffffff40) 0 50% / 100% 2px no-repeat; cursor: pointer; }
 input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 1em; height: 1em; border-radius: 50%; background: var(--t, #fff); }
 input[type=range]::-moz-range-thumb { width: 1em; height: 1em; border: 0; border-radius: 50%; background: var(--t, #fff); }
@@ -149,8 +162,13 @@ html:not(.pad) #kp, html:not(.pads) #gp, .pad #k, .touch #k, .pad #kt, html:not(
 #ts.on { opacity: 1; transform: none; }
 #ts b { display: block; font-size: 2.5em; font-weight: 300; letter-spacing: .04em; line-height: 1.2; }
 #ts span { font-size: .95em; font-weight: 600; color: #ffd36b; }
-#ht { position: absolute; bottom: 15%; left: 0; right: 0; text-align: center; font-weight: 600; opacity: 0; transition: opacity .8s; }
+#ht { position: absolute; bottom: 15%; left: 50%; width: min(46em, calc(56 * var(--vw))); transform: translateX(-50%); text-wrap: balance; text-align: center; font-weight: 600; opacity: 0; transition: opacity .8s; }
 #ht.on { opacity: .95; }
+#en { position: absolute; left: 50%; bottom: 13%; width: min(36em, calc(52 * var(--vw))); transform: translateX(-50%); text-align: center; opacity: 0; transition: opacity 1s; text-wrap: balance; }
+#en.on { opacity: 1; }
+#en b { display: block; font-size: 1.25em; font-weight: 500; }
+#en i { display: block; font-size: .82em; font-style: normal; font-weight: 600; color: #ffd36b; }
+#en p { margin-top: .5em; font-size: 1.12em; font-weight: 500; line-height: 1.5; }
 body:has(#i:not(:empty)) #cp { opacity: 0; }
 #ln { position: absolute; left: 1.7em; bottom: 5.4em; font-size: .85em; font-weight: 600; color: #ffb36b; }
 #pr { position: absolute; top: 58%; left: 0; right: 0; text-align: center; font-weight: 600; opacity: 0; transition: opacity .15s; }
@@ -214,7 +232,7 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
 </head>
 <body class=l>
 <canvas id=c></canvas>
-<div id=hd><canvas id=cp></canvas><div id=dw><b id=dp>0</b><span>m deep</span></div><div id=pg></div><div id=ln></div><div id=ts></div><div id=ht></div><div id=pr data-t=use></div></div>
+<div id=hd><canvas id=cp></canvas><div id=dw><b id=dp>0</b><span>m deep</span></div><div id=pg></div><div id=ln></div><div id=ts></div><div id=ht></div><div id=en></div><div id=pr data-t=use></div></div>
 <div id=mp hidden><canvas id=mc width=1024 height=1024></canvas><div id=ml></div><div id=mk><svg viewBox="0 0 24 24"><path d="M2 1l7 20 3.2-8.2L20.5 10z"/></svg><span id=mq></span></div></div>
 <div id=tc>
   <div id=st><i id=sn></i></div>
@@ -240,6 +258,7 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
       <div id=g>
         <button id=d>Dive in</button>
         <button id=nw class=fr hidden>New dive</button>
+        <button id=lb data-p=lg>Logbook</button>
         <button id=mm class=pz>Map</button>
         <button class=fr data-p="op au">Settings</button>
         <button class=pz data-p=op>View</button>
@@ -250,11 +269,14 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
     </div>
   </div>
   <div id=pn>
+    <div id=lg hidden></div>
     <div id=op hidden>
       <label for=op-look>Look speed</label><input id=op-look type=range min=.3 max=2 step=.05><output id=on-look></output>
       <label for=op-fov>Field of view</label><input id=op-fov type=range min=.8 max=1.4 step=.02><output id=on-fov></output>
       <label for=op-fx>Camera motion</label><input id=op-fx type=range min=0 max=1 step=.05><output id=on-fx></output>
       <span>Detail</span><p id=q><button>Low</button><button>Medium</button><button>High</button></p>
+      <span>Time of day</span><p id=td><button>Passing</button><button>Day</button><button>Night</button></p>
+      <span>Storms</span><p><button id=wt>On</button></p>
     </div>
     <div id=au hidden>
       <label for=vo-all>Master</label><input id=vo-all type=range min=0 max=1.5 step=.05><output id=vn-all></output>
@@ -271,6 +293,7 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
       <b>Shift</b><span>Scooter. Race up to leap out of the water</span>
       <b>F</b><span>Torch</span>
       <b>M</b><span>Map. Right-click sets a waypoint</span>
+      <b>L</b><span>Logbook</span>
       <b>R</b><span>Clip on your line, use things in the air chambers</span>
       <b>Space</b><span>Jump, in the air chambers</span>
       <b>1 to 6</b><span>Viewpoints</span>
@@ -288,6 +311,7 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
       <b data-b="{X}"></b><span>Clip on your line, use things in chambers</span>
       <b data-b="{Y}"></b><span>Map</span>
       <b data-b="D-pad up"></b><span>Torch</span>
+      <b data-b="D-pad down"></b><span>Logbook</span>
       <b data-b="{MENU}"></b><span>Pause</span>
     </div>
     <div id=gp hidden>

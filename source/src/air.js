@@ -9,7 +9,6 @@ struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) u
   var o: VO; let p = vec2f(f32(i & 1u), f32(i >> 1u)) * 2. - 1.;
   o.wp = g.fwd.xyz + g.right.xyz * (p.x * g.right.w) + g.up.xyz * (p.y * g.up.w); o.uv = p * vec2f(g.right.w, g.up.w); o.cp = vec4f(p, 1e-7, 1.); return o;
 }
-const SA = vec3f(.690, .375, -.620); // the late sun: same bearing as below, lower
 fn ha(p: vec3f) -> f32 { var q = fract(p * vec3f(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 fn vn3(p: vec3f) -> f32 {
   let i = floor(p); let f = fract(p); let u = f * f * (3. - 2. * f); let e = vec2f(0., 1.);
@@ -23,15 +22,24 @@ const RT = mat2x2f(.8, .6, -.6, .8);
 fn fb2(p0: vec2f, n: i32) -> f32 { var p = p0; var a = .5; var s = 0.; for (var i = 0; i < n; i++) { s += a * vn2(p); p = RT * p * 2.03 + 17.3; a *= .5; } return s; }
 // clear sky
 fn dome(rd: vec3f) -> vec3f {
-  let h = max(rd.y, 0.); let mu = max(dot(rd, SA), 0.);
-  var c = mix(vec3f(.66, .86, 1.04), vec3f(.075, .29, .80), 1. - exp(-h * 3.4));
-  c = mix(c, vec3f(1.35, .93, .60), exp(-h * 8.) * (.12 + .72 * pow(mu, 3.)));
-  return c + vec3f(1., .68, .36) * (.32 * pow(mu, 9.) + .6 * pow(mu, 90.));
+  let h = max(rd.y, 0.); let mu = max(dot(rd, g.sa.xyz), 0.); let D = g.wx.z; let st = g.sn.w;
+  var c = mix(vec3f(.66, .86, 1.04), vec3f(.075, .29, .80), 1. - exp(-h * 3.4)) * D;
+  c = mix(c, vec3f(1.35, .93, .60) * min(D * 1.6, 1.), exp(-h * 8.) * min((.12 + .72 * pow(mu, 3.)) * g.wx.x, .92));
+  c += vec3f(1., .68, .36) * g.sn.rgb * (.32 * pow(mu, 9.) + .6 * pow(mu, 90.));
+  c += (vec3f(.012, .020, .042) + vec3f(.018, .028, .045) * exp(-h * 4.)) * (1. - D);
+  c = mix(c, vec3f(.30, .345, .385) * (.55 + .45 * exp(-h * 3.)) * (D + .045), st * .93);
+  return c + vec3f(.10, .12, .17) * g.sa.w;
+}
+fn stars(rd: vec3f) -> vec3f {
+  let k = (1. - g.wx.z) * (1. - g.sn.w) * ss(.0, .16, rd.y); if (k < .01) { return vec3f(0.); }
+  var s = 0.; for (var i = 0; i < 2; i++) { let p = rd * select(95., 170., i == 1); let c = floor(p); let r = ha(c + 7.); if (r > .955) { let q = fract(p) - .3 - .4 * vec3f(ha(c + 11.), ha(c + 23.), ha(c + 37.)); s += ss(.17, .0, length(q)) * (.12 + 1.9 * pow((r - .955) / .045, 4.)) * (.75 + .25 * sin(g.cam.w * (2. + r * 9.) + r * 400.)); } }
+  let b = rd - vec3f(.42, .55, .72) * dot(rd, vec3f(.42, .55, .72)); let mw = ss(.34, .0, abs(dot(rd, normalize(vec3f(.8, .1, -.55))))) * fb2(b.xz * 5. + 3., 5);
+  return k * (vec3f(.80, .88, 1.) * s * 1.1 + vec3f(.022, .026, .038) * mw * mw * 7.);
 }
 fn cloudD(p: vec3f, fine: bool) -> f32 {
   let h = (p.y - 1300.) / 1500.; if (h < 0. || h > 1.) { return 0.; }
   let q = p.xz + vec2f(4., 2.) * g.cam.w; let cv = fb2(q / 2900. + 3.7, 3);
-  var d = ss(.47, .72, cv) * ss(0., .07, h) - h * .92; if (d <= 0.) { return 0.; }
+  var d = ss(.47 - .40 * g.sn.w, .72 - .42 * g.sn.w, cv) * ss(0., .07, h) - h * .92; if (d <= 0.) { return 0.; }
   let r = vec3f(q.x, p.y, q.y); d -= (1. - vn3(r / 330.)) * .24 + (1. - vn3(r / 128.)) * .12; if (fine) { d -= (1. - vn3(r / 47.)) * .07; }
   return sat(d * 2.6);
 }
@@ -39,31 +47,37 @@ fn cloudD(p: vec3f, fine: bool) -> f32 {
 fn clouds(rd: vec3f, j: f32) -> vec4f {
   if (rd.y < .035) { return vec4f(0., 0., 0., 1.); }
   let N = select(40, 18, LOW); let t0 = 1300. / rd.y; let t1 = min(2500. / rd.y, t0 + 7500.); let st = (t1 - t0) / f32(N);
-  var T = 1.; var c = vec3f(0.); let mu = dot(rd, SA); let clr = ss(.945, .995, mu); let ph = .55 + .9 * pow(max(mu, 0.), 5.) + .7 * pow(max(mu, 0.), 40.);
+  var T = 1.; var c = vec3f(0.); let mu = dot(rd, g.sa.xyz); let clr = ss(.945, .995, mu) * (1. - g.sn.w); let ph = .55 + .9 * pow(max(mu, 0.), 5.) + .7 * pow(max(mu, 0.), 40.);
   for (var i = 0; i < N; i++) {
     let p = rd * (t0 + (f32(i) + j) * st) + vec3f(g.cam.x, 0., g.cam.z); let d = cloudD(p, true) - clr; if (d <= .004) { continue; }
-    let l = cloudD(p + SA * 90., false) * 90. + cloudD(p + SA * 260., false) * 200. + cloudD(p + SA * 600., false) * 320.;
+    let l = cloudD(p + g.sa.xyz * 90., false) * 90. + cloudD(p + g.sa.xyz * 260., false) * 200. + cloudD(p + g.sa.xyz * 600., false) * 320.;
     let li = exp(-l * .011) + .32 * exp(-l * .0028); let hh = (p.y - 1300.) / 1500.;
-    let s = vec3f(2.9, 2.25, 1.55) * li * ph * (1. - .45 * exp(-d * 5.)) + mix(vec3f(.42, .50, .66), vec3f(.62, .78, 1.02), hh);
+    let s = vec3f(2.9, 2.25, 1.55) * g.sn.rgb * li * ph * (1. - .45 * exp(-d * 5.)) + mix(vec3f(.42, .50, .66), vec3f(.62, .78, 1.02), hh) * g.dn.rgb * (1. - .25 * g.sn.w) + vec3f(.30, .36, .54) * g.sa.w * vn3(p / 700.);
     let e = exp(-d * st * .0105); c += T * (1. - e) * s; T *= e; if (T < .02) { break; }
   }
   let f = exp(-t0 / 15000.); return vec4f(mix(dome(rd) * (1. - T), c, f), T);
 }
 fn sky(rd: vec3f, j: f32) -> vec3f {
-  var c = dome(rd); let mu = max(dot(rd, SA), 0.);
-  if (rd.y > .03) { let q = rd.xz / (rd.y + .12) * 2.1; let w = fb2(vec2f(q.x * .5 + q.y * .3, q.y * 1.7 - q.x * .8) + vn2(q * .7) * 1.4, 5); c = mix(c, vec3f(1., .95, .9), ss(.5, .85, w) * .42 * ss(.03, .25, rd.y)); }
-  c += vec3f(1., .86, .62) * (ss(.99985, .99993, mu) * 34. + pow(mu, 1400.) * 5.);
-  let k = clouds(rd, j); return c * k.a + k.rgb;
+  var c = dome(rd) + stars(rd); let mu = max(dot(rd, g.sa.xyz), 0.);
+  if (rd.y > .03) { let q = rd.xz / (rd.y + .12) * 2.1; let w = fb2(vec2f(q.x * .5 + q.y * .3, q.y * 1.7 - q.x * .8) + vn2(q * .7) * 1.4, 5); c = mix(c, vec3f(1., .95, .9) * g.dn.rgb, ss(.5, .85, w) * .42 * ss(.03, .25, rd.y)); }
+  c += vec3f(1., .86, .62) * g.sn.rgb * (ss(.99985, .99993, mu) * 34. + pow(mu, 1400.) * 5.);
+  c = mix(c, vec3f(1.15, 1.18, 1.12) * (.62 + .5 * vn2((rd.xz - g.sa.xz) * 130. + 5.)), ss(.99955, .99966, mu) * ss(.25, .05, g.wx.z) * (1. - g.sn.w)); // the moon
+  let k = clouds(rd, j); c = c * k.a + k.rgb;
+  if (g.sa.w > .01) { // a bolt under the clouds
+    var a = atan2(rd.x, -rd.z) - g.wx.w; a -= 6.2831853 * round(a / 6.2831853); let y = rd.y; let w = abs(a - (vn2(vec2f(y * 11., g.wx.w * 50.)) - .5) * .16 - (vn2(vec2f(y * 41., g.wx.w * 90.)) - .5) * .045 - (vn2(vec2f(y * 170., 3.)) - .5) * .016);
+    c += vec3f(.75, .82, 1.) * (exp(-w * 800.) * 26. + exp(-w * 45.) * .9) * ss(.32, .24, y) * g.sa.w;
+  }
+  return c;
 }
 // the swell: sharp-crested trains from all quarters, each pushed along by the ones before; 0 at the highest crest
-const WH = 1.9;
+fn wh() -> f32 { return 1.9 + 2.3 * g.sn.w; }
 fn sea(p0: vec2f, n: i32) -> f32 {
   var p = p0; var a = 1.; var k = .155; var th = .6; var s = 0.; var w = 0.;
   for (var i = 0; i < n; i++) {
     let d = vec2f(cos(th), sin(th)); let x = dot(d, p) * k + g.cam.w * sqrt(9.8 * k) * .9 + f32(i) * 1.9; let e = exp(sin(x) - 1.);
     p -= d * (e * cos(x) * a * .34 / k); s += e * a; w += a; a *= .825; k *= 1.2; th += 2.17;
   }
-  return (s / w - 1.) * WH;
+  return (s / w - 1.) * wh();
 }
 struct IL { c: vec2f, r: f32, h: f32 };
 const ISL = array<IL, 8>(IL(vec2f(3300., -5200.), 1900., 760.), IL(vec2f(6900., -2500.), 1200., 300.), IL(vec2f(1300., -6300.), 1300., 380.), IL(vec2f(-4700., -4200.), 1500., 470.),
@@ -88,15 +102,15 @@ fn islands(ro: vec3f, rd: vec3f, tm: f32) -> vec4f {
     var al = mix(vec3f(.050, .125, .024), vec3f(.15, .21, .045), v) * (.55 + .7 * v2);
     al = mix(al, vec3f(.27, .235, .19) * (.6 + .6 * vn2(vec2f(p.x + p.z, p.y * 7.) / 60.)), ss(.74, .55, n.y + (v - .5) * .16));
     al = mix(al, vec3f(.62, .53, .38), ss(9., 5., p.y + v * 3.)); al = mix(al, vec3f(.75, .8, .8), ss(1.7, .8, p.y + v2) * .8);
-    let sh = ss(-40., 25., (p.y + SA.y * 160.) - land(p.xz + SA.xz * 160., I, 3));
-    c = al * (vec3f(3.0, 2.35, 1.6) * max(dot(n, SA), 0.) * (.25 + .75 * sh) + vec3f(.30, .42, .60) * (.55 + .45 * n.y));
-    c = mix(c, dome(normalize(vec3f(rd.x, .02, rd.z))) * vec3f(.86, .93, 1.), 1. - exp(-t / 7800.));
+    let sh = ss(-40., 25., (p.y + g.sa.xyz.y * 160.) - land(p.xz + g.sa.xyz.xz * 160., I, 3));
+    c = al * (vec3f(3.0, 2.35, 1.6) * g.sn.rgb * max(dot(n, g.sa.xyz), 0.) * (.25 + .75 * sh) + vec3f(.30, .42, .60) * g.dn.rgb * (.55 + .45 * n.y));
+    c = mix(c, dome(normalize(vec3f(rd.x, .02, rd.z))) * vec3f(.86, .93, 1.), 1. - exp(-t * (1. + 2.2 * g.sn.w) / 7800.));
   }
   return vec4f(c, select(-1., best, best < tm));
 }
 // gulls wheeling over the place where the diver came up
 fn gulls(ro: vec3f, rd: vec3f, c0: vec3f) -> vec3f {
-  var c = c0; let t = g.cam.w;
+  var c = c0; let t = g.cam.w; if (g.wx.z < .3 || g.sn.w > .6) { return c; } // gulls roost at night and sit out a storm
   for (var i = 0; i < 9; i++) {
     let f = f32(i); let w = .16 + .05 * fract(f * .618); let a = t * w * select(1., -1., i > 5) + f * 2.4; let R = 24. + 9. * f; let y = 13. + 5. * fract(f * .73) * 4. + 2. * sin(t * .3 + f);
     let b = vec3f(g.av.x + cos(a) * R, y, g.av.y + sin(a) * R) - ro; let L = dot(b, rd); if (L < 2.) { continue; }
@@ -109,13 +123,13 @@ fn gulls(ro: vec3f, rd: vec3f, c0: vec3f) -> vec3f {
     if (au < 1.) {
       let ly = ux * (fl * (1.4 * au - 1.1 * au * au) * .75) - hx * (.16 * au * au); let e = q - sx * u * .62 - ly; let ch = length(hx) * .10 * (1. - au * .75) + .016;
       let wing = ss(ch + .012, ch, length(e)); let body = ss(.075, .055, length(vec2f(length(q - hx * clamp(dot(q, hx), -.2, .22)), 0.)));
-      let k = max(wing, body); let col = mix(vec3f(.82, .84, .88), vec3f(.10, .11, .12), ss(.78, .9, au)) * (.55 + .6 * max(dot(up, SA), 0.)); c = mix(c, col, k * .95);
+      let k = max(wing, body); let col = mix(vec3f(.82, .84, .88), vec3f(.10, .11, .12), ss(.78, .9, au)) * (.55 + .6 * max(dot(up, g.sa.xyz), 0.)) * g.dn.rgb; c = mix(c, col, k * .95);
     }
   }
   return c;
 }
 fn ocean(ro: vec3f, rd: vec3f, t0: f32, j: f32) -> vec3f {
-  var t = t0; let far = -(ro.y + WH * .62) / rd.y;
+  var t = t0; let far = -(ro.y + wh() * .62) / rd.y;
   if (t0 < 700.) { let N = select(30, 16, LOW); for (var i = 0; i < N; i++) { let p = ro + rd * t; let d = p.y - sea(p.xz, 9); if (d < .002 * t || t > far * 2.6) { break; } t += d / (-rd.y + .42); } } t = mix(t, far, ss(350., 700., t));
   let p = ro + rd * t; let nf = select(26, 17, LOW); let e = max(.012, t * .0011); let h = sea(p.xz, nf); let oc = clamp(i32(27. - log2(1. + t * .16) * 2.6), 9, nf);
   let h0 = sea(p.xz, oc); let hx = sea(p.xz + vec2f(e, 0.), oc); let hz = sea(p.xz + vec2f(0., e), oc);
@@ -123,16 +137,17 @@ fn ocean(ro: vec3f, rd: vec3f, t0: f32, j: f32) -> vec3f {
   // a slope facing away from the eye is hidden behind the one in front
   let fa = dot(n, rd); if (fa > -.02) { n = normalize(n - rd * (fa + .02)); }
   var R = reflect(rd, n); R.y = abs(R.y) + .012; R = normalize(R); let F = .02 + .98 * pow(1. - max(dot(n, -rd), 0.), 5.) * (1. - .35 * fl);
-  var rf = dome(R); let cq = R.xz * (2000. / (R.y + .06)) + ro.xz + vec2f(4., 2.) * g.cam.w; rf = mix(rf, vec3f(1.15, 1.02, .9), ss(.44, .68, fb2(cq / 2900. + 3.7, 3)) * .55 * ss(.0, .2, R.y));
-  let rs = max(dot(R, SA), 0.); let sp = vec3f(1., .80, .52) * (pow(rs, mix(900., 60., sqrt(fl))) * mix(30., 3.4, sqrt(fl)) + pow(rs, 24.) * .30);
-  let up = sat(1. + h / WH); let mu = max(dot(rd, normalize(vec3f(SA.x, 0., SA.z))), 0.);
-  var c = vec3f(.006, .082, .135) + vec3f(.016, .24, .225) * (up * up * (.35 + 1.2 * pow(mu, 3.)) * ss(420., 0., t)) + vec3f(.01, .055, .06) * max(dot(n, SA), 0.) * .8;
+  var rf = dome(R); let cq = R.xz * (2000. / (R.y + .06)) + ro.xz + vec2f(4., 2.) * g.cam.w; rf = mix(rf, vec3f(1.15, 1.02, .9) * g.dn.rgb, (1. - g.sn.w) * ss(.44, .68, fb2(cq / 2900. + 3.7, 3)) * .55 * ss(.0, .2, R.y));
+  let rs = max(dot(R, g.sa.xyz), 0.); let sp = vec3f(1., .80, .52) * g.sn.rgb * (1. - .9 * g.sn.w) * (pow(rs, mix(900., 60., sqrt(fl))) * mix(30., 3.4, sqrt(fl)) + pow(rs, 24.) * .30);
+  let up = sat(1. + h / wh()); let mu = max(dot(rd, normalize(vec3f(g.sa.xyz.x, 0., g.sa.xyz.z))), 0.);
+  var c = vec3f(.006, .082, .135) + vec3f(.016, .24, .225) * (up * up * (.35 + 1.2 * pow(mu, 3.)) * ss(420., 0., t)) + vec3f(.01, .055, .06) * max(dot(n, g.sa.xyz), 0.) * .8;
+  c *= g.dn.rgb;
   c = c * (1. - F) + rf * F + sp;
   // whitecaps, and the ring of foam left by the jump
   let fq = p.xz + vec2f(1.1, .5) * g.cam.w * .3; let fn1 = fb2(fq * 2.6 + .5 * vn2(fq * 1.1), 6);
-  var fm = ss(.60, .80, up) * ss(.42, .66, fn1) * ss(.50, .72, vn2(fq / 21.)) * .8 * ss(600., 60., t);
+  var fm = ss(.60 - .22 * g.sn.w, .80 - .16 * g.sn.w, up) * ss(.42, .66, fn1) * ss(.50, .72, vn2(fq / 21.)) * .8 * ss(600., 60., t);
   let dq = p.xz - g.av.xy; let r = length(dq); let s = g.av.z; let R1 = 1.2 + 3.4 * sqrt(s); fm = max(fm, (ss(1.6, 0., abs(r - R1)) * .9 + ss(R1, 0., r) * .6) * ss(.36, .60, fn1 + .22 * exp(-s)) * exp(-s * .22));
-  c = mix(c, vec3f(1.0, .96, .90) * (.55 + .6 * max(dot(n, SA), 0.)), sat(fm));
+  c = mix(c, vec3f(1.0, .96, .90) * (.55 * g.dn.rgb + .6 * g.sn.rgb * max(dot(n, g.sa.xyz), 0.)), sat(fm));
   let hz2 = dome(normalize(vec3f(rd.x, .004, rd.z))); return mix(c, hz2, 1. - exp(-pow(t / 9000., 1.3)));
 }
 @fragment fn fs(i: VO) -> @location(0) vec4f {
@@ -150,6 +165,11 @@ fn ocean(ro: vec3f, rd: vec3f, t0: f32, j: f32) -> vec3f {
   let L = islands(ro, rd, min(ts, 1.2e4)); var c: vec3f;
   if (L.w > 0.) { c = L.rgb; } else if (rd.y < -.0004) { c = ocean(ro, rd, ts, j); } else { c = sky(rd, j); }
   if (rd.y > -.05) { c = gulls(ro, rd, c); }
+  let rn = g.wx.y; if (rn > .01) { // rain: a grey veil towards the horizon, streaks close by
+    c = mix(c, dome(normalize(vec3f(rd.x, .03, rd.z))), rn * .5 * exp(-abs(rd.y) * 9.)); let u = i.uv / g.up.w;
+    for (var k = 0; k < 3; k++) { let f = f32(k); let sc = 16. + 15. * f; let x = (u.x + u.y * (.10 + .03 * f)) * sc + f * 5.3; let id = floor(x); let y = u.y * (1.1 + .5 * f) + g.cam.w * (3.1 - .5 * f) + ha(vec3f(id, f, 1.)) * 9.;
+      let on = step(.45, ha(vec3f(id, floor(y), f + 3.))); c += (g.dn.rgb * .30 + .012) * on * ss(.10, .0, abs(fract(x) - .5)) * ss(.0, .5, fract(y)) * ss(1., .8, fract(y)) * rn * (.42 - .1 * f) * ss(.9, .5, abs(rd.y)); }
+  }
   return fin(c);
 }
 `;

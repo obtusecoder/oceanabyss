@@ -30,6 +30,7 @@ function mkSound(ac) {
   // surface wash + water rush: the same noise played at another speed, so the loops never line up
   const wash = G(0.25, sea.d), wave = G(1, wash), rush = G(0, diver.d), rushF = BQ('bandpass', 300, 0.9, rush);
   const wind = G(0, sea.d); src(1.31, BQ('bandpass', 1400, 0.35, wind), BQ('bandpass', 520, 0.6, wind)); // in the open air
+  const rain = G(0, sea.d), rainF = BQ('bandpass', 3200, 0.4, rain); src(2.7, rainF); const roll = G(0, sea.d, G(0.5, sea.w)), rollF = BQ('lowpass', 220, 0.5, roll); src(0.8, rollF); // rain, thunder
   src(0.63, BQ('bandpass', 420, 0.5, wave), rushF); lfo(0.09, 0.3, wave.gain); lfo(0.151, 0.25, wave.gain);
   // drone: stacked fifths on D, each note a pair of slightly detuned sines that slowly beat
   const pad = G(1, music.d, G(1.5, music.w));
@@ -58,6 +59,10 @@ function mkSound(ac) {
   // a sample of a group while its slider is moved
   preview = (k) => { const t = ac.currentTime + 0.03; if (k === 'life') { whistle(t, 0, 0.8, false); play(whale, t + 0.5, 210, 300, 1.8, 0.1, 0.7); } else if (k === 'fx') [0, 7, 12].forEach((n, i) => play(fx, t + i * 0.12, 293.7 * pow(2, n / 12), 293.7 * pow(2, n / 12), 1.4, 0.085, 0.03)); else if (k === 'diver') { brF.frequency.setTargetAtTime(1500, t, 0.05); br.gain.setTargetAtTime(0.13, t, 0.1); pvT = t + 0.9; } else if (k === 'music') play(chime, t, 440, 440, 3, 0.05, 0.03); else for (let i = 0; i < 5; i++) { const f = rr(380, 1300); play(bub, t + i * 0.11, f, f * 1.8, 0.09, 0.07, 0.006); } };
   let pvT = 0;
+  // the galleon's bell: deep, long, its partials beating
+  const toll = () => { const t = ac.currentTime + 0.01; [[0.5, 0.13, 9], [1, 0.17, 7], [1.004, 0.1, 7], [1.19, 0.09, 5], [1.5, 0.06, 4], [2, 0.09, 3.4], [2.74, 0.04, 2], [4.1, 0.02, 1]].forEach(([m, v, d]) => { const g = G(0, fxb.d, G(1.1, fxb.w)), o = N(OscillatorNode, { frequency: 164.8 * m }, g); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.006); g.gain.exponentialRampToValueAtTime(1e-4, t + d); o.stop(t + d + 0.1); }); };
+  // the ending: slow chords that open upwards
+  const choir = () => { const t0 = ac.currentTime + 0.1; [[146.8, 220, 293.7], [174.6, 220, 349.2], [196, 293.7, 392], [220, 329.6, 440], [146.8, 293.7, 440, 587.3], [146.8, 293.7, 370, 587.3]].forEach((C, i) => C.forEach((f, j) => { const t = t0 + i * 7, g = G(0, music.d, G(1.3, music.w)); for (const q of [1, 1.003]) { const o = N(OscillatorNode, { frequency: f * q, type: 'triangle' }, g); o.stop(t + 11); } g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.035 - j * 0.006, t + 3); g.gain.linearRampToValueAtTime(0, t + 10.5); })); };
   // a struck bell, at once: strike tone and its inharmonic partials
   chimeNow = (f) => { const t = ac.currentTime + 0.01; [[1, 0.16, 3.5], [2.02, 0.09, 2.4], [2.76, 0.07, 1.8], [5.4, 0.04, 0.7]].forEach(([m, v, d]) => { const g = G(0, fxb.d, G(0.8, fxb.w)), o = N(OscillatorNode, { frequency: f * m }, g); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.004); g.gain.exponentialRampToValueAtTime(1e-4, t + d); o.stop(t + d); }); };
   out.gain.setTargetAtTime(VOL * VOLS.all * VOLS.all, lt, 1);
@@ -78,11 +83,14 @@ function mkSound(ac) {
     if (inWreck && t > tK) { let tt = t; const f = rr(70, 150); for (let n = 2 + rnd() * 5 | 0; n--;) { play(amb, tt, f * rr(0.9, 1.3), f * rr(0.7, 1.5), rr(0.12, 0.5), rr(0.04, 0.1), 0.03); tt += rr(0.08, 0.35); } tK = tt + rr(5, 16); }
     if (q & 2) [0, 7, 12, 16].forEach((n, i) => play(fx, t + i * 0.16, 293.7 * pow(2, n / 12), 293.7 * pow(2, n / 12), 3.2, 0.085, 0.05));
     if (q & 4) [12, 19, 24].forEach((n, i) => play(fx, t + i * 0.09, 293.7 * pow(2, n / 12), 293.7 * pow(2, n / 12), 1.8, 0.07, 0.01));
+    if (q & 4096) toll(); if (q & 16384) choir(); if (q & 8192) { const f = rr(150, 230); play(whale, t, f, f * 1.7, 2.6, 0.2, 1, rr(-0.5, 0.5)); play(whale, t + 2.3, f * 1.5, f * 0.8, 3, 0.16, 1, rr(-0.5, 0.5)); }
+    const st = SKY.s * (F[CVK] > 0.5 || front ? 0 : 1), up_ = F[CY] > 0, dp = exp(min(F[CY], 0) / 14); rain.gain.setTargetAtTime(st > 0.25 ? (st - 0.25) * (up_ ? 1.5 : 0.7 * dp) : 0, t, 0.4); rainF.frequency.setTargetAtTime(up_ ? 3200 : 1300, t, 0.1);
+    if (q & 2048 && st > 0) { const g = roll.gain, v = up_ ? 1.5 : 0.35 + 0.75 * dp; rollF.frequency.setTargetAtTime(up_ ? 320 : 130, t, 0.05); g.cancelScheduledValues(t); g.setTargetAtTime(v, t, 0.06); g.setTargetAtTime(v * 0.35, t + 0.5, 0.25); g.setTargetAtTime(v * 0.6, t + 1.3, 0.3); g.setTargetAtTime(0, t + 2.2, 1.1); }
     if (q & 8) play(knock, t, 95, 42, 0.35, 0.3, 0.006);
     if (q & 16) play(fx, t, 1900, 1500, 0.05, 0.04, 0.003);
     // caves: the sea falls silent, drips echo; footsteps, splashes, a jump
     const cv = F[CVK], dry = UB[81]; if (cv > 0.5) { wash.gain.setTargetAtTime(0, t, 0.5); rum.gain.setTargetAtTime(dry ? 0.03 : 0.16, t, 0.6); }
-    const open = F[CY] > 0; wind.gain.setTargetAtTime(open ? 0.22 + 0.4 * min(v / 20, 1) : 0, t, open ? 0.12 : 0.05); if (open) rum.gain.setTargetAtTime(0.02, t, 0.1);
+    const open = F[CY] > 0; wind.gain.setTargetAtTime(open ? 0.22 + 0.45 * SKY.s + 0.4 * min(v / 20, 1) : 0, t, open ? 0.12 : 0.05); if (open) rum.gain.setTargetAtTime(0.02, t, 0.1);
     if (cv > 0.9 && t > tK) { const f = rr(700, 1900); play(amb, t, f, f * rr(1.3, 1.9), 0.09, rr(0.02, 0.07), 0.003); tK = t + rr(0.4, dry ? 1.6 : 5); }
     if (q & 64) play(step_, t, rr(120, 160), 60, 0.12, 0.16, 0.004); if (q & 128) play(splash, t, rr(300, 420), rr(700, 900), 0.18, 0.05, 0.03); if (q & 256) for (let i = 0; i < 5; i++) play(splash, t + i * 0.05, rr(250, 600), rr(700, 1200), 0.2, 0.09, 0.01);
     if (q & 512) play(splash, t, 130, 70, 0.22, 0.28, 0.008); // brushed against an animal
