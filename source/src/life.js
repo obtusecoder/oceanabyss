@@ -109,3 +109,12 @@ function makeJellies() {
   }
   return new Float32Array(J);
 }
+// a jellyfish as a net of parameters, given its shape in the shader (W_SPR vsJel): x = angle round the bell, y = way down
+// the part 0..1, z = side of a ribbon, part (4th normal component): 0 bell, 1 its underside, 2 mouth arms, 3 tentacles
+function jellyMesh(fine) {
+  const m = new Mesh(), N = fine ? 32 : 14, K = fine ? 10 : 5, net = (part, nx, ny, f) => { const o = m.p.length / 3; for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) { const [a, v, s] = f(i / nx, j / ny); m.v(a, v, s, part / 4); } for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const q = o + i * (ny + 1) + j; m.quad(q, q + 1, q + ny + 2, q + ny + 1); } };
+  net(0, N, K, (a, v) => [a * TAU, v, 0]); if (fine) net(1, N, 5, (a, v) => [a * TAU, 0.35 + v * 0.65, 0]);
+  for (let i = 0; i < 4; i++) net(2, fine ? 2 : 1, fine ? 16 : 6, (a, v) => [(i + 0.5) * TAU / 4, v, a * 2 - 1]);
+  const T = fine ? 24 : 10; for (let i = 0; i < T; i++) net(3, 1, fine ? 12 : 5, (a, v) => [i / T * TAU, v, a * 2 - 1]);
+  return m;
+}

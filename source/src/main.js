@@ -139,6 +139,7 @@ const waterBG = waterViews.map((v) => blitBG(v));
 const waterPass = waterViews.map((v) => ({ colorAttachments: [colorAtt(v, true)] }));
 
 const ALPHA = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } };
+const pJel = scenePipe(mSpr, 'vsJel', 'fsJel', [vbSolid, ibAnim], { blend: ALPHA });
 const pPB = scenePipe(mSpr, 'vsPB', 'fsBub', [ibBub], { strip: true, blend: ALPHA }), pSilt = scenePipe(mSpr, 'vsSilt', 'fsSilt', [ibBub], { strip: true, blend: ALPHA }), pMark = scenePipe(mSpr, 'vsMark', 'fsMark', [ibBub], { strip: true, blend: ADD }), pGlow = scenePipe(mSpr, 'vsGlow', 'fsGlow', [ibBub], { strip: true, blend: ADD });
 const pWorm = scenePipe(mSpr, 'vsWorm', 'fsWorm', [ibBub], { strip: true, blend: ADD }), pBeam = scenePipe(mSpr, 'vsBeam', 'fsBeam', [ibBub], { strip: true, blend: ADD }), pPool = scenePipe(mSolid, 'vsPool', 'fsPool', [ibSnow], { strip: true, blend: ALPHA });
 const mRays = mod(W_RAYS), mPost = mod(W_POST), mRB = mod(W_RBLUR);
@@ -329,9 +330,10 @@ meshes.push(meshFluke(), meshChunk(9, 0).build(), // 11: free
 // sponges and corals, then small life (reef.js): [fine mesh, plain mesh]
 const PROPM = [], reefM = (f, n) => { for (let i = 0; i < n; i++) { const a = f(i, 1).build(), b = HIQ || LV < 2 ? f(i, 0).build() : a; meshes.push(a); if (b !== a) meshes.push(b); PROPM.push([b, a]); } }; reefM(propMesh, NPROP); reefM(tinyMesh, NTINY);
 const FISHM = FSP.map((_, i) => { const a = fishMesh(i, 0).build(), b = HIQ ? fishMesh(i, 1).build() : a; meshes.push(a); if (b !== a) meshes.push(b); return [b, a]; }); // [fine, plain] of each small fish (fish.js)
+const JELM = jellyMesh(HIQ).build(); meshes.push(JELM);
 const MONI = meshes.length; for (const m of MON) meshes.push(m.mesh);
 const SWI = meshes.length; for (const m of await buildLife()) meshes.push(m);
-const LIFE = makeLife(); faunaInit(LIFE, Wd.mantas); const JEL = makeJellies(), ibJel = buf(JEL, BU.VERTEX);
+const LIFE = makeLife(); faunaInit(LIFE, Wd.mantas); const JEL = makeJellies(), ibJel = buf(JEL, BU.VERTEX), JELB = Array.from({ length: JEL.length / 560 }, (_, b) => { let x = 0, z = 0; for (let i = 0; i < 70; i++) { x += JEL[b * 560 + i * 8] / 70; z += JEL[b * 560 + i * 8 + 2] / 70; } return [x, z]; }); // blooms of 70: their middles
 // caves: rock, dripstone and crystals; guideline, chamber furniture and puzzle pieces in the galleon's vertex format
 await say('Hollowing out the caves…', 0.97, 1500);
 await buildCaves(); critterInit();
@@ -664,6 +666,7 @@ let render = () => {
     if ((a.k === 4) !== sw4) { sw4 = !sw4; r.setPipeline(sw4 ? pManta : pSwim); }
     const m = a.k === 4 ? MANTA : meshes[SWI + a.k - (a.k > 4 ? 1 : 0)]; r.drawIndexed(m.ib.length, 1, m.i0, m.v0, a.o / 12);
   }
+  if (CAP && window.__zoo) for (const q of window.__zoo) { const k = q[9], b = q.b ||= buf(new Float32Array(q), BU.VERTEX), m = k === 4 ? MANTA : meshes[SWI + k - (k > 4 ? 1 : 0)]; r.setPipeline(k === 4 ? pManta : pSwim); r.setVertexBuffer(1, b); r.drawIndexed(m.ib.length, 1, m.i0, m.v0, 0); }
   crittersDraw(r, 0, 3);
   }
   if (F[CVK] > 0.02) crittersDraw(r, 3, 4);
@@ -692,7 +695,11 @@ let render = () => {
   r.setPipeline(pBub); r.setVertexBuffer(0, ibBubbles); r.draw(4, nBub);
   r.setPipeline(pGl); r.setVertexBuffer(0, ibGl); r.draw(4, nGl);
   r.setPipeline(pSnow); r.setVertexBuffer(0, ibSnowB); r.draw(4, nSnow);
-  r.setPipeline(pJelly); r.setVertexBuffer(0, ibJel); r.draw(4, JEL.length / 8);
+  if (sea) for (let b = 0; b < JELB.length; b++) { // a bloom you are in or near: bodies close by, pictures further off
+    const dx = JELB[b][0] - cx, dz = JELB[b][1] - cz, d = hypot(dx, dz); if (d > 170 || !inView(dx, -30 - cy, dz, 62)) continue;
+    r.setPipeline(pJelly); r.setVertexBuffer(0, ibJel); r.draw(4, 70, 0, b * 70);
+    if (d < 88) { r.setPipeline(pJel); r.setVertexBuffer(0, vbMesh); r.setVertexBuffer(1, ibJel); r.setIndexBuffer(ibMesh, 'uint32'); r.drawIndexed(JELM.ib.length, 70, JELM.i0, JELM.v0, b * 70); }
+  }
   if (F[CVG] > 0) { r.setPipeline(pBeam); r.setVertexBuffer(0, bShaft); r.draw(4, 3, 0, (F[CVG] - 1) * 3); }
   if (PZ.act >= 0) {
     r.setPipeline(pPool); r.setVertexBuffer(0, bPool); r.draw(4, 1, 0, PZ.act);
@@ -1025,6 +1032,7 @@ if (CAP) {
   window.__sky = (h, s = 0, fl = 0) => { SKY.h = h; SKY.s = s; skySet(h, s, fl); }; window.__S = SKY; window.__D = DP; window.__come = deepCome; window.__fin = FIN; window.__take = (i) => takeRelic(i); window.__bell = BELL; window.__use = puzzleUse; window.__clue = clue; window.__land = LAND; window.__lt = LT; window.__at = (x, z) => landAt(x, z); window.__home1 = () => { toFront(); return [HOME[0], HOME[1], HOME[2]]; }; window.__ls = LS; window.__pos = () => [F[CX], F[CY], F[CZ]]; window.__rel = (i) => !!RELGOT[i]; window.__use2 = () => { const u = landUse(); return u && u.label; }; window.__air1 = () => [F[AIR], F[GRD], F[SUB], AR.dive]; window.__wc = WCO; window.__wp = (t) => { whalePos(t); return WP3.slice(); }; window.__log = LOG; window.__PG = PGD; window.__sfx = () => sfx;
   window.__poses = () => POSES.map((p) => p.slice());
   window.__h = (x, z) => hAt(x, z);
+  window.__jel = () => Array.from(JEL);
   window.__sch = (i, t) => { const s = Wd.schools[i], f = Wd.fish, o = s[5] * 8, R = f[o + 3], a = t * f[o + 5] + f[o + 7] * 6.3; return [s[0] + R * cos(a), s[1] + 2.2 * sin(3 * a + f[o + 7] * 17), s[2] + R * 0.6 * sin(a), s[4]]; };
   window.__row = (x, y, z, st, yaw) => { FISHM.forEach((m, k) => { m[1] = m[0]; Wd.schools[k].splice(0, 7, x, y, z, 20, k, k, 1); Q.writeBuffer(ibFish, k * 32, new Float32Array([x + (k % 3 - 1) * st, y - ((k / 3 | 0) - 1) * st * 0.6, z, -1, 0.2 + k * 0.07, yaw, 0.33, 0])); }); }; // a row of the small fish, side on (with ?row)
   // one of every living thing in rows on the open seabed round (x, z): k from .. to, seeds from sd

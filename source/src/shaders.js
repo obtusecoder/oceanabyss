@@ -1333,16 +1333,57 @@ fn quad(i: u32) -> vec2f { return vec2f(f32(i & 1u), f32(i >> 1u)) * 2. - 1.; }
   o.pr = vec4f(fade * tw, shadow1(p), gr, d);
   return o;
 }
-// jellyfish (life.js): camera-facing, a pulsing translucent bell with trailing tentacles; a = position + size, b.x = seed
+// jellyfish (life.js): a = position + size, b.x = seed. Near ones have a body
+fn jelP(a: vec4f, sd: f32) -> vec3f {
+  let t = g.cam.w; let p = a.xyz + vec3f(sin(t * .07 + sd) * 3., sin(t * .11 + sd * 1.3) * 1.5, cos(t * .06 + sd * .7) * 3.);
+  let me = p - g.dv.xyz; let ml = length(me); return p + me / max(ml, .05) * max(.7 + a.w - ml, 0.) * .9; // the bow wave carries them aside
+}
+struct JO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n: vec3f, @location(2) uv: vec3f, @location(3) @interpolate(flat) pr: vec4f, @location(4) @interpolate(flat) part: f32 };
+@vertex fn vsJel(@location(0) q: vec3f, @location(1) qn: vec4f, @location(2) a: vec4f, @location(3) b: vec4f) -> JO {
+  var o: JO; let sd = b.x * 100.; let p = jelP(a, sd); let d = distance(p, g.cam.xyz); if (d > 40.) { o.cp = vec4f(0., 0., 2., 1.); return o; }
+  let t = g.cam.w; let part = floor(abs(qn.w) * 4. + .5); let kd = step(.45, fract(b.x * 7.3)); // 0: moon jelly, a wide shallow dish; 1: sea nettle, a tall bell with long arms
+  let ph = (t * (.7 + b.x * .4) + sd) * 2.4; let ca = cos(q.x); let sa = sin(q.x); var l = vec3f(0.); var n = vec3f(0., 1., 0.);
+  let vv = select(1., q.y, part < 1.5); let co = .5 + .5 * sin(ph - vv * 1.1); let th = vv * mix(1.42, 1.72, kd); // the squeeze runs down the bell to its rim
+  let R = mix(.56, .46, kd) * (1. - .20 * co * vv * vv); let H = mix(.24, .44, kd) * (1. + .16 * co); let ins = select(1., .84, part == 1.);
+  let sc = 1. + ss(.86, 1., vv) * .035 * cos(q.x * 16.); let rim = vec3f(ca * R * sin(th) * sc, H * cos(th) - .05 * ss(.8, 1., vv) * (1. - co), sa * R * sin(th) * sc);
+  if (part < 1.5) { l = rim * vec3f(ins, ins, ins); n = normalize(vec3f(ca * sin(th) / R, cos(th) / H + .02, sa * sin(th) / R)) * select(1., -1., part == 1.); }
+  else {
+    let v = q.y; let L = select(mix(.42, 1.45, kd), mix(.16, 1.75, kd) * (.75 + .25 * sin(q.x * 37. + sd)), part > 2.5);
+    let sw = v * v * L * .16 + v * .02; let dr = vec3f(sin(t * .7 - v * 4. + q.x * 1.3 + sd), 0., cos(t * .6 - v * 3.4 + q.x * 2.1 + sd * 1.7)) * sw; let out = vec3f(ca, 0., sa);
+    if (part > 2.5) { l = rim * vec3f(.98, 1., .98) - vec3f(0., v * L * (1. - .12 * co), 0.) - out * v * .10 + dr; let side = normalize(cross(vec3f(0., 1., 0.), g.cam.xyz - p) + vec3f(1e-4, 0., 0.)); l += side * q.z * max(.007 * (1. - .7 * v), d * .0009 / a.w); n = out; }
+    else { let w = .085 * (1. - v * .85) * ss(0., .12, v) + .012; let fr = sin(v * 34. + q.x * 5. + t * .5) * ss(.1, .4, v); let T2 = vec3f(-sa, 0., ca); // mouth arms: lace folded along its edges
+      l = vec3f(0., H * .45, 0.) + out * (.07 + .05 * sin(v * 3.)) - vec3f(0., v * L, 0.) + dr + T2 * q.z * w * (1. + .3 * fr) + out * fr * .04 * abs(q.z) * (1. - v * .5); n = normalize(out + T2 * fr * q.z * .8); }
+  }
+  let tl = .28 * vec2f(sin(t * .05 + sd * 1.9), cos(t * .043 + sd)); let ux = normalize(vec3f(1., -tl.x, 0.)); let uy = normalize(vec3f(tl.x, 1., tl.y)); let uz = normalize(cross(ux, uy));
+  let w = p + (ux * l.x + uy * l.y + uz * l.z) * a.w; o.cp = g.vp * vec4f(w, 1.); o.wp = w; o.n = ux * n.x + uy * n.y + uz * n.z; o.uv = q; o.part = part;
+  o.pr = vec4f(ss(40., 34., d) * ss(.25, .8, d), kd, fract(sd * 3.1), shadow1(p)); return o;
+}
+@fragment fn fsJel(i: JO) -> @location(0) vec4f {
+  let V0 = g.cam.xyz - i.wp; let d = length(V0); let V = V0 / d; let n = normalize(i.n); let nv = abs(dot(n, V)); let kd = i.pr.y; let v = i.uv.y; let an = i.uv.x; let L = g.sun.xyz;
+  let hue = mix(mix(vec3f(.62, .70, .82), vec3f(.80, .66, .78), i.pr.z), mix(vec3f(.72, .40, .14), vec3f(.62, .24, .15), i.pr.z), kd); var al = 0.; var c = hue; var thick = 0.;
+  if (i.part < 1.5) {
+    al = .10 + .55 * pow(1. - nv, 2.2) + .22 * ss(.90, 1., v); // clear in the middle, milky where you look along the wall
+    let ry = ss(.80, 1., cos(an * 16.)) * ss(.25, .6, v); al += .10 * ry;
+    if (kd < .5) { let q4 = (fract(an / TAU * 4.) - .5) * TAU / 4.; let r0 = sin(v * 1.42) * .56; let q = vec2f(r0 * cos(q4) - .20, r0 * sin(q4)); let ho = ss(.030, .012, abs(length(q) - .075)) * ss(-.075, -.02, q.x + .02); c = mix(c, vec3f(.78, .48, .66), ho); al += ho * .5 * step(i.part, .5); } // four horseshoes: the moon jelly's gonads
+    else { let st = ss(.70, .90, cos(an * 8.)) * ss(.12, .4, v); c = mix(c, vec3f(.30, .085, .035), st * .9); al += st * .36; }
+    al *= select(1., .6, i.part > .5);
+  } else if (i.part < 2.5) { al = (.34 + .30 * ss(.5, 1., abs(i.uv.z))) * (1. - v * .6); c = mix(c, vec3f(.80, .66, .56), .35); }
+  else { al = .5 * (1. - v * .75) * min(1., .007 * 900. / max(d, 6.) * .9); c = mix(c, vec3f(.55, .20, .14), kd * .5); }
+  // light passes right through: the side away from the sun glows as much as the lit one
+  let E = sunE(i.wp.y) * i.pr.w; let li = E * (.42 + .3 * abs(dot(n, L)) + .8 * pow(sat(dot(-V, L)), 3.)) + amb(i.wp, vec3f(0., 1., 0.), 1.) * 1.1 + torch(i.wp, V) * .22;
+  let sp = (E * pow(sat(dot(n, normalize(V + L))), 60.) * .8 + torch(i.wp, V) * pow(nv, 40.) * .1) * step(i.part, .5);
+  let T = exp(-SIG.g * d); al = sat(al) * i.pr.x; return vec4f(min(max(ok3((c * li * al + sp * i.pr.x) * T), vec3f(0.)), vec3f(4.)), al * T * .55);
+}
+// far off: camera-facing, a pulsing translucent bell with trailing tentacles; a = position + size, b.x = seed
 @vertex fn vsJelly(@builtin(vertex_index) vi: u32, @location(0) a: vec4f, @location(1) b: vec4f) -> VO {
   var o: VO; let q = quad(vi); let t = g.cam.w; let sd = b.x * 100.;
-  var p = a.xyz + vec3f(sin(t * .07 + sd) * 3., sin(t * .11 + sd * 1.3) * 1.5, cos(t * .06 + sd * .7) * 3.);
-  let me = p - g.dv.xyz; let ml = length(me); p += me / max(ml, .05) * max(.7 + a.w - ml, 0.) * .9; // the bow wave carries them aside
+  let p = jelP(a, sd);
   let d = length(p - g.cam.xyz);
   if (d > 120.) { o.cp = vec4f(0., 0., 2., 1.); return o; }
   let w = p + (g.right.xyz * q.x * .6 + g.up.xyz * (q.y * 1.1 - .45)) * a.w;
   o.cp = g.vp * vec4f(w, 1.); o.uv = q; o.wp = p;
-  o.pr = vec4f(ss(120., 80., d) * ss(.3, 1.5, d), fract(sd), t * (.7 + b.x * .4) + sd, d);
+  if (d < 34.) { o.cp = vec4f(0., 0., 2., 1.); return o; } // vsJel draws those
+  o.pr = vec4f(ss(120., 80., d) * ss(34., 40., d), fract(sd), t * (.7 + b.x * .4) + sd, d);
   return o;
 }
 @fragment fn fsJelly(i: VO) -> @location(0) vec4f {
