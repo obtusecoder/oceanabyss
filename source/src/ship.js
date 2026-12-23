@@ -110,7 +110,7 @@ fn sdCyl(p: vec3f, r: f32, h: f32) -> f32 { let d = vec2f(length(p.xz) - r, abs(
 fn smin(a: f32, b: f32, k: f32) -> f32 { let h = sat(.5 + .5 * (b - a) / k); return mix(b, a, h) - k * h * (1. - h); }
 fn hash11(n: f32) -> f32 { return fract(sin(n * 127.1) * 43758.5453); }
 `;
-const W_SHIP = SDF_HEAD + /*wgsl*/`
+const W_SHIP = () => SDF_HEAD + W_DRIFT + /*wgsl*/`
 fn sst(a: f32, b: f32, x: f32) -> f32 { let t = sat((x - a) / (b - a)); return t * t * (3. - 2. * t); }
 fn xbow(y: f32) -> f32 { return 23.4 + 5.2 * pow(sat((y + 7.4) / 11.), .6); }
 fn xstern(y: f32) -> f32 { return -28. - .13 * max(y, 0.); }
@@ -150,7 +150,14 @@ fn iron(q: vec3f) -> f32 {
   d = min(d, sdBox(lq - vec3f(0., 1.25, 0.), vec3f(.3, .38, .3)) - .05);
   return d;
 }
+// what lies on and round her: drifts of silt and the big timbers on the seabed (WRECKAGE in galleon.js)
 fn shipSDF(q: vec3f) -> f32 {
+  var d = hullSDF(q); let out = abs(q.z) - hb(q.x, q.y);
+  for (var k = 0; k < NDRIFT; k++) { var e = drift(q, DRIFT[k * 3].xyz, DRIFT[k * 3 + 1].xyz, DRIFT[k * 3 + 2].xy); if (DRIFT[k * 3].w > 0.) { e = max(e, -.1 - out); } d = min(d, e); }
+  for (var k = 0; k < NTIMB; k++) { d = min(d, sdCapsule(q, TIMB[k * 2].xyz, TIMB[k * 2 + 1].xyz, TIMB[k * 2].w)); }
+  return d;
+}
+fn hullSDF(q: vec3f) -> f32 {
   let ho = hullOuter(q);
   if (ho > 2.6 && q.y < .5) { return 2.5; }
   let hi = hullInner(q);
@@ -428,9 +435,10 @@ fn gat(c: vec3i) -> f32 { let n = vec3i(u.n.xyz); let k = clamp(c, vec3i(0), n -
   }
   O[vi] = clamp(vis / max(ws, 1e-4) * .92 + .08, 0., 1.) * mix(.35, 1., near / max(nw, 1e-4));
 }`;
+const wv4 = (a) => { const o = []; for (let k = 0; k < a.length; k += 4) o.push(`vec4f(${a.slice(k, k + 4).map((v) => v.toFixed(3)).join(', ')})`); return o.join(', '); };
 async function buildShip() {
   const g = meshGalleon(), nv = g.n, P = g.p, B = g.b; let hs = 2166136261; for (let i = 0; i < nv * 5; i += 7) hs = Math.imul(hs ^ round(P[i] * 1000), 16777619);
-  const code = W_SHIP.replace('/*CARGO*/', `const NPOST = ${POSTS.length}; const POSTS = array<vec3f, ${POSTS.length}>(${POSTS.map((c) => `vec3f(${c.map((v) => v.toFixed(3)).join(', ')})`).join(', ')}); const NCARGO = ${CARGO.length}; const CARGO = array<vec4f, ${CARGO.length}>(${CARGO.map((c) => `vec4f(${c.map((v) => v.toFixed(3)).join(', ')})`).join(', ')});`) + SDF_PASSES;
+  const code = W_SHIP().replace('/*CARGO*/', `const NDRIFT = ${WRECKAGE.drift.length}; const DRIFT = array<vec4f, ${WRECKAGE.drift.length * 3}>(${WRECKAGE.drift.map((c) => wv4([c[0], c[1], c[2], c[8], c[3], c[4], c[5], 0, c[6], c[7], 0, 0])).join(', ')}); const NTIMB = ${WRECKAGE.timber.length}; const TIMB = array<vec4f, ${WRECKAGE.timber.length * 2}>(${WRECKAGE.timber.map((c) => wv4([...c[0], c[2], ...c[1], 0])).join(', ')}); const NPOST = ${POSTS.length}; const POSTS = array<vec3f, ${POSTS.length}>(${POSTS.map((c) => `vec3f(${c.map((v) => v.toFixed(3)).join(', ')})`).join(', ')}); const NCARGO = ${CARGO.length}; const CARGO = array<vec4f, ${CARGO.length}>(${CARGO.map((c) => `vec4f(${c.map((v) => v.toFixed(3)).join(', ')})`).join(', ')});`) + SDF_PASSES;
   const pack = await memo('Galleon', code + W_AOV + hs + nv, async () => {
     const { bg, br, ub } = await sdfGrid(code, SMIN, SN, SVS); bodyGrid(SHIP, new Float32Array(br.getMappedRange())); br.unmap(); br.destroy();
     const V = new Float32Array(nv * 4), uu = new Uint32Array(ub), out = new Uint8Array(SHIP.g.length + nv); out.set(new Uint8Array(SHIP.g.buffer));
@@ -449,7 +457,7 @@ async function buildShip() {
   const ng = SHIP.cn[0] * SHIP.cn[1] * SHIP.cn[2]; SHIP.g = new Int8Array(pack.buffer, 0, ng);
   const vb = new ArrayBuffer(nv * 28), f = new Float32Array(vb), u = new Uint8Array(vb), bu8 = new Uint8Array(B.buffer);
   for (let i = 0; i < nv; i++) { const k = i * 7, q = i * 28, s = i * 8; f[k] = P[i * 5]; f[k + 1] = P[i * 5 + 1]; f[k + 2] = P[i * 5 + 2]; u[q + 12] = bu8[s]; u[q + 13] = bu8[s + 1]; u[q + 14] = bu8[s + 2]; u[q + 15] = pack[ng + i]; f[k + 4] = P[i * 5 + 3]; f[k + 5] = P[i * 5 + 4]; u[q + 24] = bu8[s + 4]; u[q + 25] = bu8[s + 5]; u[q + 26] = bu8[s + 6]; }
-  return { vb: u, ib: g.ib, nExt: g.nExt, nv };
+  return { vb: u, ib: g.ib, nExt: g.nExt, nBig: g.nBig, fine: g.fine, nv };
 }
 // mesh and collision grid of a solid body, as one packed array (so the verification tools can keep it)
 async function buildBody(b, name, code, o, n, vs) {

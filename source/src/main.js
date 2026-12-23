@@ -323,7 +323,7 @@ const meshes = [meshChunk(1, 3), meshChunk(7, 3), meshChunk(13, 3), meshChunk(22
   meshCoral(0), meshCoral(1), meshTubes()].map((m) => m.build());
 const MON = await buildMons();
 const GAL = await buildShip(), vbShip = buf(GAL.vb, BU.VERTEX), ixShip = buf(GAL.ib, BU.INDEX), inShipB = buf(new Float32Array([...SHIP.c, 1, ...SHIP.q]), BU.VERTEX);
-const drawShip = (r, n) => { r.setVertexBuffer(0, vbShip); r.setVertexBuffer(1, inShipB); r.setIndexBuffer(ixShip, 'uint32'); r.drawIndexed(n); };
+const SL3 = [0, 0, 0], drawShip = (r, n) => { r.setVertexBuffer(0, vbShip); r.setVertexBuffer(1, inShipB); r.setIndexBuffer(ixShip, 'uint32'); r.drawIndexed(n); };
 meshes.push(meshFluke(), meshFish().build(), // 11: free
   meshManta().build(), meshFish().build(),
   meshChunk(3).build(), meshChunk(11).build(), meshChunk(29).build(), meshChunk(5, 3).build(), meshChunk(17, 3).build(), meshChunk(41, 3).build(), meshChunk(9, 1).build(), meshCoral(0, 1).build(), meshCoral(1, 1).build(), meshChunk(5, 2, 1).build(), meshChunk(17, 2, 1).build(), meshChunk(41, 2, 1).build());
@@ -385,7 +385,7 @@ Q.writeTexture({ texture: tMap }, Wd.gm, { bytesPerRow: 2048 }, [512, 512]);
   const all = !LV && !CAPQ.has('quick'); // ?quick: the verification tools skip them
   if (all) for (let i = 0; i < NCHUNK; i++) { r.setVertexBuffer(1, ibChunk[i]); r.drawIndexed(meshes[14 + i].ib.length, Wd.chunks[i].n, meshes[14 + i].i0, meshes[14 + i].v0, 0); }
   if (all) for (let i = 0; i < 6; i++) if (Wd.props[i].n) { r.setVertexBuffer(1, ibProp[i]); r.drawIndexed(meshes[4 + i].ib.length, Wd.props[i].n, meshes[4 + i].i0, meshes[4 + i].v0, 0); }
-  r.setPipeline(pShipSh); drawShip(r, GAL.ib.length);
+  r.setPipeline(pShipSh); drawShip(r, GAL.nBig);
   r.setPipeline(pLeafSh); r.setVertexBuffer(0, ibBig); r.draw(6, Wd.big.n);
   r.end();
   Q.submit([e.finish()]);
@@ -630,7 +630,9 @@ let render = () => {
   for (let i = 0; i < 12; i++) { const g = Wd.solids.ranges[i]; if (g[1] && inGarden) r.drawIndexed(meshes[i].ib.length, g[1], meshes[i].i0, meshes[i].v0, g[0]); }
   // the galleon: rooms, cargo and fine rigging only from close by
   if (sea && bodyVis(SHIP, cx, cy, cz, 200)) {
-    const dx = cx - SHIP.c[0], dy = cy - SHIP.c[1], dz = cz - SHIP.c[2]; r.setPipeline(pShip); drawShip(r, dx * dx + dy * dy + dz * dz < 62 * 62 ? GAL.ib.length : GAL.nExt);
+    shipL(cx, cy, cz, SL3); const ex = max(abs(SL3[0]) - 29, 0), ey = max(abs(SL3[1]) - 7, 0), ez = max(abs(SL3[2]) - 7, 0), away = hypot(ex, ey, ez); // metres from her hull
+    r.setPipeline(pShip); drawShip(r, away < (LV ? 30 : 40) ? GAL.nBig : GAL.nExt);
+    if (away < 16) for (let k = 0; k < GAL.fine.length; k++) if (GAL.fine[k][1] && abs(SL3[0] - (k * 8 - 28)) < 20) r.drawIndexed(GAL.fine[k][1], 1, GAL.fine[k][0]);
     r.setPipeline(pSolid); r.setVertexBuffer(0, vbMesh); r.setIndexBuffer(ibMesh, 'uint32');
   }
   if (inCaveZ) { drawCaves(r, cx, cy, cz); r.setPipeline(pSolid); r.setVertexBuffer(0, vbMesh); r.setIndexBuffer(ibMesh, 'uint32'); }
@@ -1016,7 +1018,7 @@ if (CAP) {
   window.__sky = (h, s = 0, fl = 0) => { SKY.h = h; SKY.s = s; skySet(h, s, fl); }; window.__S = SKY; window.__D = DP; window.__come = deepCome; window.__fin = FIN; window.__take = (i) => takeRelic(i); window.__bell = BELL; window.__use = puzzleUse; window.__clue = clue; window.__land = LAND; window.__lt = LT; window.__at = (x, z) => landAt(x, z); window.__home1 = () => { toFront(); return [HOME[0], HOME[1], HOME[2]]; }; window.__ls = LS; window.__pos = () => [F[CX], F[CY], F[CZ]]; window.__rel = (i) => !!RELGOT[i]; window.__use2 = () => { const u = landUse(); return u && u.label; }; window.__air1 = () => [F[AIR], F[GRD], F[SUB], AR.dive]; window.__wc = WCO; window.__wp = (t) => { whalePos(t); return WP3.slice(); }; window.__log = LOG; window.__PG = PGD; window.__sfx = () => sfx;
   window.__poses = () => POSES.map((p) => p.slice());
   window.__h = (x, z) => hAt(x, z);
-  window.__ship = () => [SHIP.c, SHIP.q, GAL.nv, GAL.ib.length / 3, GAL.nExt / 3];
+  window.__ship = () => [SHIP.c, SHIP.q, GAL.nv, GAL.ib.length / 3, GAL.nExt / 3, GAL.nBig / 3];
   window.__ready = true;
 } else {
   ui(true);

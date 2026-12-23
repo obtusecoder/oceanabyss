@@ -97,7 +97,24 @@ function skin(x, y, sd, off) {
   return [X - clamp(dx, -3, 3) * l * off, y - clamp(dy, -2.5, 2.5) * l * off, sd * (max(b, 0) + l * off)];
 }
 
+// what lies on her decks and round her on the seabed, in her own frame. drift: see growDrift(), the last number 1 where the
+// silt is heaped against the outside of the hull; timber: from, to, radius (these and the drifts are solid, ship.js)
+let WRECKAGE = null;
+function shipGround(x, z) { let y = -6; for (let k = 0; k < 4; k++) { const p = shipW(x, y, z); y += hAt(p[0], p[2]) - p[1]; } return y; }
+function layWreckage() {
+  const drift = [ // aboard: under the holes, in the corners the current leaves quiet
+    [-16.4, -6.2, 4.1, 2.6, 0.6, 1.5, 0, 0.05, 0], [5.2, -6.2, -4.4, 2.6, 0.55, 1.4, 0, -0.05, 0], [-25.2, -6.2, -1.2, 1.7, 0.4, 1.5, 0, 0, 0], [18.6, -3.2, 3.1, 1.9, 0.34, 1.3, 0, 0, 0], [-4.2, -3.2, -4.4, 1.7, 0.3, 1.2, 0, 0, 0], [-11.2, 0.1, 4, 0.9, 0.26, 1.7, 0, 0, 0], [13.1, 0.1, -3.4, 1, 0.24, 1.6, 0, 0, 0]], timber = [];
+  for (const [x, sd, rx, ry, rz] of [[-22.5, 1, 2.8, 0.9, 1.6], [2.5, 1, 3.2, 1.1, 1.9], [12, 1, 3.6, 1.3, 1.9], [-20, -1, 3, 0.9, 1.7], [-8, -1, 3.2, 0.9, 1.7], [15.5, -1, 2.6, 0.8, 1.5]]) {
+    let z = 0, y = -6; for (let k = 0; k < 4; k++) { z = sd * (max(shb(x, y + 0.3), 0) + 0.5); y = shipGround(x, z); } const e = 1.2, c = (v) => clamp(v, -0.5, 0.5);
+    drift.push([x, y - 0.12, z, rx, ry, rz, c((shipGround(x + e, z) - shipGround(x - e, z)) / (2 * e)), c((shipGround(x, z + e) - shipGround(x, z - e)) / (2 * e)), 1]);
+  }
+  for (const [x, z, a, L, r] of [[-7.4, 8.7, 0.5, 3.6, 0.17], [-3.2, 9.2, 2.5, 4.2, 0.18], [-0.4, 8.3, 1.1, 2.4, 0.15], [-18.6, 7.7, 0.25, 3.2, 0.17], [-13.8, 8.4, 2.2, 2.8, 0.15], [8.6, -9, 2.7, 3, 0.16], [-14.5, -8.6, 0.35, 3.8, 0.18], [-27, 5.6, 1.9, 3, 0.16]]) {
+    const q = [-1, 1].map((s) => { const X = x + cos(a) * L * 0.5 * s, Z = z + sin(a) * L * 0.5 * s; return [X, shipGround(X, Z) + r * 0.5 + (s > 0 ? 0.18 : 0), Z]; }); timber.push([q[0], q[1], r]);
+  }
+  return { drift, timber };
+}
 function meshGalleon() {
+  WRECKAGE = layWreckage();
   rseed(700); const m = new Hard(), EXT = m.g[0], INT = m.g[1];
   const sheer = (x) => (x < 0 ? 1.7 : 1.2) * (x / 28) * (x / 28), holeAt = (row, sd, y) => { const L = []; for (const [s, hx, hy, rx, ry] of BREACH) if (s === sd) { const d = (y - hy) / ry; if (abs(d) < 1) { const w = rx * sqrt(1 - d * d); L.push([hx - w * (0.75 + 0.5 * ihash(row, 1, s + 5)), hx + w * (0.75 + 0.5 * ihash(row, 2, s + 5))]); } } return L; };
   // ---- side planking, outside and in
@@ -337,7 +354,31 @@ function meshGalleon() {
   for (let k = 0; k < 60; k++) { const x = rr(-11, 11.5), z = rr(-1, 1) * (shb(x, -6) - 0.6); m.set(STONE); m.at(x, -6.14, z, rnd() * 6, rnd() * 3, rnd() * 3, rr(0.07, 0.2), () => m.lathe([[0, -0.8], [0.75, -0.55], [1, 0.05], [0.7, 0.6], [0, 0.85]], [0, 0, 0], [0, 1, 0], 7)); }
   for (let k = 0; k < 34; k++) { const g = rnd() < 0.5, x = rr(-13, 12), z = rr(-1, 1) * (g ? 3.6 : 4.8), y = g ? -6.165 : -3.165, a = rnd() * TAU, L = rr(0.6, 2.2); m.set(rnd() < 0.5 ? DECK : OAK); if (!g && HATCHES.some((h) => h[3] === -3.3 && [0, 0.25, 0.5, 0.75, 1].some((t) => { const X = x + cos(a) * L * t, Z = z + sin(a) * L * t; return X > h[0] - 0.3 && X < h[1] + 0.3 && abs(Z) < h[2] + 0.3; }))) continue; m.beam([[x, y, z], [x + cos(a) * L, y + rr(0, 0.12), z + sin(a) * L]], rr(0.12, 0.26), 0.05); }
 
-  // ---- one buffer: exterior first, then what only shows from close by
-  const ib = new Uint32Array(EXT.length + INT.length); ib.set(EXT); ib.set(INT, EXT.length);
-  return { n: m.n, p: m.p.subarray(0, m.n * 5), b: m.b.subarray(0, m.n * 8), ib, nExt: EXT.length };
+  // ---- silt, and what fell off her
+  const seed0 = _seed; rseed(2207); m.i = EXT; for (const d of WRECKAGE.drift) { m.i = d[8] || d[1] > -0.5 ? EXT : INT; growDrift(m, d, d[8] ? (x, y, z) => abs(z) > shb(x, y) - 0.2 : null); }
+  m.i = EXT; for (const [a, b, r] of WRECKAGE.timber) { m.set(OAK, rnd()); const w = mix3(a, b, 0.5); w[1] += rr(-0.04, 0.06); m.beam([a, w, b], r * 1.8, r * 1.7, [0, 1, 0], 0.03); for (let k = 0; k < 3; k++) { const e = rr(-0.1, 0.1), f = rr(-0.08, 0.08), l = rr(0.15, 0.5); m.beam([[b[0], b[1] + e, b[2] + f], [b[0] + (b[0] - a[0]) * l * 0.25, b[1] + e + rr(-0.05, 0.05), b[2] + f + (b[2] - a[2]) * l * 0.25]], 0.08, 0.07, [0, 1, 0], 0.015); } }
+  for (const [cx, cz, sx, sz, n] of [[-3.9, 8.9, 5, 1.6, 22], [10.2, -8.8, 3.4, 1.4, 14], [-16.6, 8.2, 3.6, 1.7, 18], [5, -8.4, 3.4, 1.2, 12], [-28.5, 0, 2, 4, 12]]) for (let k = 0; k < n; k++) {
+    const x = cx + rr(-1, 1) * sx, z = cz + rr(-1, 1) * sz, y = shipGround(x, z), a = rnd() * TAU, L = rr(0.4, 2.1); if (abs(z) < shb(x, y) + 0.4 && x > -28) continue;
+    if (rnd() < 0.3) { m.set(STONE); m.at(x, y + 0.02, z, rnd() * 6, rnd() * 3, rnd() * 3, rr(0.09, 0.24), () => m.lathe([[0, -0.8], [0.75, -0.55], [1, 0.05], [0.7, 0.6], [0, 0.85]], [0, 0, 0], [0, 1, 0], 7)); }
+    else { const X = x + cos(a) * L, Z = z + sin(a) * L; if (abs(Z) < shb(X, y) + 0.2 && X > -28) continue; m.set(rnd() < 0.5 ? DECK : OAK); m.beam([[x, y + 0.03, z], [X, shipGround(X, Z) + rr(0.02, 0.2), Z]], rr(0.14, 0.28), 0.055, [0, 1, 0], 0.012); }
+  }
+  // ---- what grows on her: thick where there is light and moving water, thin on the gun deck, next to nothing in the hold.
+  // Fewer pieces on Medium, fewer still on Low (?lush: the verification tools see them all)
+  const BIG = [], FINE_ = Array.from({ length: 8 }, () => []), amt = CAPQ.has('lush') ? 1 : [1, 0.34, 0.12][LV], fineAt = (x) => FINE_[clamp(floor((x + 32) / 8), 0, 7)], bare = new Set([ROPE, CANVAS, GLASS, CLOTH, BRASS, SAND, GROW, WEED]);
+  const aboard = [[-23.4, 1.1, 0.4], [-23, 3.34, 1.6], [-16.6, 1.04, -0.5], [5, -3.16, 3.4], [19, -3.16, -1], [9.8, -6.16, 0.5], [-18, -6.16, 0.8]]; // the relics: nothing on top of them
+  const light = (p, n) => { const x = p[0] + n[0] * 0.3, y = p[1] + n[1] * 0.3, z = p[2] + n[2] * 0.3; if (abs(z) > shb(x, y) + 0.05 || y > stopY(x) || x < strn(y) || x > sxb(y)) return n[1] < -0.5 ? 0.6 : 1; if (y > (x < -20 ? 6.1 : x < -12 ? 3.2 : x > 14 ? 2.8 : 0)) return 0.8; let l = 0.12; for (const [s, a, b, c, d] of BREACH.slice(0, 3)) l = max(l, 0.75 - 0.22 * hypot(max(abs(x - a) - c, 0), y - b, z - s * shb(a, b))); return l; };
+  const grow = (list, n) => overMesh(m, list, round(n * amt), (x, y, z, t) => !bare.has(t), (p, q) => {
+    const l = light(p, q); const pt = sstep(0.44, 0.6, fbm(p[0] * 0.45, p[1] * 0.45, p[2] * 0.45 + 9, 2)); if (rnd() > pow(l, 1.4) * (0.12 + 0.95 * pt)) return; // in colonies if (aboard.some((a) => hypot(p[0] - a[0], p[1] - a[1], p[2] - a[2]) < 0.9)) return;
+    if (l === 0.8 && q[1] > 0.7 && rnd() < 0.75) return; growSpot(m, p, q, l, BIG, fineAt(p[0]));
+    if (l === 1 && abs(q[2]) > 0.6) for (let k = 0; k < 4 * pt; k++) { const x = p[0] + rr(-0.7, 0.7), y = p[1] + rr(-0.45, 0.45), sd = p[2] > 0 ? 1 : -1; if (x > -27 && x < 25 && y < stopY(x) - 0.2 && !inBreach(x, y, sd, 1.1) && !SIDEPORTS.some((a) => abs(a[0] - x) < a[1] + 0.1 && y > a[2] - 0.1 && y < a[3] + 0.1)) growSpot(m, skin(x, y, sd, 0.05), q, l, BIG, fineAt(x)); } });
+  grow([...EXT], 3400); grow([...INT], 1100);
+  // weed hanging from the rails, the port sills and lintels, the channels and the rigging
+  m.i = BIG; const hang = (n, f) => { for (let k = 0; k < round(n * amt); k++) f(rnd() < 0.5 ? 1 : -1); };
+  hang(420, (sd) => { const x = rr(-27, 26), y = stopY(x); if (!inBreach(x, 1, sd, 1.1) && fbm(x * 0.6, 3, sd * 7, 2) > 0.44) growWeed(m, skin(x, y - 0.02, sd, 0.13), [0, 0, sd], rr(0.4, 1.5), 4 + rnd() * 4 | 0); });
+  for (const q of SIDEPORTS) for (const sd of [1, -1]) hang(2.4, () => { const x = q[0] + rr(-0.9, 0.9) * q[1]; growWeed(m, skin(x, rnd() < 0.55 ? q[2] - 0.08 : q[3] + 0.06, sd, 0.12), [0, 0, sd], rr(0.2, 0.55), 3 + rnd() * 3 | 0); });
+  for (const L of [EXT, INT]) overMesh(m, [...L], round(150 * amt), (x, y, z, t) => t === ROPE && y > 0.8 && (y > stopY(x) || abs(z) > shb(x, y)), (p, n) => { if (rnd() < 0.25) growCushion(m, p, n, rr(0.04, 0.1), GHUE.orange); else growWeed(m, p, [0, 0, 0], rr(0.25, 1), 2 + rnd() * 4 | 0); });
+
+  // ---- one buffer: exterior first, then what only shows from closer by, then the barnacles in slices along her length
+  const parts = [EXT, INT, BIG, ...FINE_], ib = new Uint32Array(parts.reduce((a, b) => a + b.length, 0)), at = []; let o = 0; for (const p of parts) { ib.set(p, o); at.push([o, p.length]); o += p.length; }
+  _seed = seed0; return { n: m.n, p: m.p.subarray(0, m.n * 5), b: m.b.subarray(0, m.n * 8), ib, nExt: EXT.length, nBig: at[3][0], fine: at.slice(3) };
 }

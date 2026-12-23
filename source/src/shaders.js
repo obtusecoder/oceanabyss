@@ -419,13 +419,14 @@ struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
 struct SI { @location(0) p: vec3f, @location(1) n: vec4f, @location(2) uv: vec2f, @location(3) m: vec4u, @location(4) a: vec4f, @location(5) q: vec4f };
 struct SO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n: vec3f, @location(2) uv: vec2f, @location(3) @interpolate(flat) m: vec2f, @location(4) ao: f32, @location(5) op: vec3f, @location(6) cut: f32 };
 @vertex fn vsShip(i: SI) -> SO {
-  var o: SO; let w = i.a.xyz + qrot(i.q, i.p);
+  var o: SO; var w = i.a.xyz + qrot(i.q, i.p);
+  if (i.m.x == 15u) { let s = vec2f(sin(g.cam.w * .9 + w.x * 1.7 + w.y * 1.3), cos(g.cam.w * .7 + w.z * 1.5 + w.y)); w += vec3f(s.x, 0., s.y) * .09 * pow(max(i.uv.y, 0.), 1.4); } // weed moves with the water, its root stays put
   o.cp = g.vp * vec4f(w, 1.); o.wp = w; o.n = qrot(i.q, i.n.xyz); o.uv = i.uv; o.m = vec2f(f32(i.m.x), f32(i.m.y) / 255.); o.ao = i.n.w; o.op = i.p; o.cut = select((f32(i.m.z) - 64.) / 63., 1., i.m.z == 0u); return o;
 }
 @vertex fn vsShipS(i: SI) -> @builtin(position) vec4f { return g.vp * vec4f(i.a.xyz + qrot(i.q, i.p), 1.); }
 fn growHue(r: f32) -> vec3f { // barnacle, mussel, orange and yellow sponge, soft coral, purple sponge, bleached
-  if (r < .35) { return vec3f(.40, .37, .31); } if (r < .5) { return vec3f(.05, .055, .070); } if (r < .62) { return vec3f(.46, .17, .045); } if (r < .72) { return vec3f(.42, .31, .075); }
-  if (r < .82) { return vec3f(.36, .10, .085); } if (r < .91) { return vec3f(.20, .095, .15); } return vec3f(.46, .44, .38);
+  if (r < .35) { return vec3f(.25, .225, .18); } if (r < .5) { return vec3f(.05, .055, .070); } if (r < .62) { return vec3f(.33, .125, .04); } if (r < .72) { return vec3f(.26, .185, .055); }
+  if (r < .82) { return vec3f(.36, .10, .085); } if (r < .91) { return vec3f(.20, .095, .15); } return vec3f(.34, .32, .27);
 }
 // what years under the sea lay over a surface; shared by everything man-made. b1, b2, b3 are the detail texture at about
 // 9 m, 2.7 m and 0.6 m; ex how much light and open water it gets, tk how readily it is overgrown
@@ -440,7 +441,7 @@ fn seaGrowth(n: vec3f, b1: vec4f, b2: vec4f, b3: vec4f, ex: f32, tk: f32) -> Sea
   // relief in metres: the crust stands up to 4 cm proud, silt lies as a soft skin that fills the grain
   o.h = o.crust * (.012 + .030 * lump * lump) + o.silt * (.012 + .010 * b2.b) + o.film * .003 * b3.b;
   let old = ss(.60, .72, b3.b); // dead white barnacle shell on the high spots
-  o.c = mix(mix(vec3f(.21, .07, .06), vec3f(.29, .19, .11), ss(.42, .6, b2.a)), vec3f(.13, .15, .07), ss(.56, .68, b1.b)); o.c = mix(o.c, vec3f(.36, .34, .29), old) * (.35 + 1.0 * lump);
+  o.c = mix(mix(vec3f(.21, .07, .06), vec3f(.29, .19, .11), ss(.42, .6, b2.a)), vec3f(.13, .15, .07), ss(.56, .68, b1.b)); o.c = mix(o.c, vec3f(.27, .25, .21), old) * (.35 + 1.0 * lump);
   return o;
 }
 fn hueOf(r: f32) -> vec3f { // cloth, leather and book bindings
@@ -451,9 +452,9 @@ fn hueOf(r: f32) -> vec3f { // cloth, leather and book bindings
   var n0 = normalize(i.n); if ((mt == 4 || mt == 15) && !ff) { n0 = -n0; }
   // textures along the piece (grain) and over the whole ship (growth, silt)
   let uv = i.uv + vec2f(rn * 17.3, rn * 5.1);
-  let g1 = textureSample(tD, sR, uv * vec2f(.09, 1.1)); let g2 = textureSample(tD, sR, uv * vec2f(.45, 5.)); let g3 = textureSample(tD, sR, uv * vec2f(1.9, 1.9));
+  let g1 = textureSample(tD, sR, uv * vec2f(.09, 1.1)); var g2 = g1.gbar; if (!LOW) { g2 = textureSample(tD, sR, uv * vec2f(.45, 5.)); } let g3 = textureSample(tD, sR, uv * vec2f(1.9, 1.9));
   let P = i.op; let b1 = textureSample(tD, sR, P.xy * .11 + P.z * .07); let b2 = textureSample(tD, sR, P.xz * .37 + P.y * .23); let b3 = textureSample(tD, sR, (P.zy + P.x * .3) * 1.7);
-  let rq = P.x + P.z * .6; let rs1 = textureSample(tD, sR, vec2f(rq * .9, P.y * .05)); let rs2 = textureSample(tD, sR, vec2f(rq * 3.1, P.y * .13 + .4));
+  let rq = P.x + P.z * .6; var rs1 = vec4f(.5); var rs2 = vec4f(.5); if (!LOW) { rs1 = textureSample(tD, sR, vec2f(rq * .9, P.y * .05)); rs2 = textureSample(tD, sR, vec2f(rq * 3.1, P.y * .13 + .4)); }
   let ca = caus(i.wp, dist); let near = ss(28., 5., dist);
   let wood = mt < 2 || mt == 5 || mt == 6 || mt == 10;
   if (i.cut + (g3.b - .5) * .35 + (g1.a - .5) * .2 < 0.) { discard; } // torn sails
@@ -488,7 +489,7 @@ fn hueOf(r: f32) -> vec3f { // cloth, leather and book bindings
     case 8 { let vd = ss(.4, .62, b3.a * .6 + b2.b * .35); alb = mix(vec3f(.40, .27, .10), vec3f(.10, .23, .18), vd); gloss = mix(.9, .15, vd); metal = 1. - vd; }
     case 9 { alb = mix(vec3f(.12, .12, .11), vec3f(.24, .23, .20), b3.b) * tone; }
     case 10 { let worn = ss(.44, .60, b2.a * .4 + g1.b * .35 + g3.a * .3); alb = mix(vec3f(.29, .185, .055) * (.8 + .4 * gr), vec3f(.075, .058, .042), worn) * (.85 + .3 * rn); }
-    case 12 { alb = growHue(rn) * (.45 + .85 * b3.b) * (.8 + .4 * g3.b); gloss = .12; } // things that grow (growth.js)
+    case 12 { alb = growHue(rn) * (.55 + .8 * b3.b) * mix(.4, 1.05, ss(.34, .52, b3.b * .45 + g3.b * .55)); gloss = .12; } // things that grow (growth.js)
     case 15 { alb = mix(select(vec3f(.095, .125, .030), select(vec3f(.17, .045, .035), vec3f(.075, .17, .035), rn > .82), rn > .6), vec3f(.16, .11, .04), ss(.5, .8, g3.a) * .6) * (.6 + .6 * g3.b); gloss = .15; }
     case 16 { alb = mix(vec3f(.195, .18, .145), vec3f(.27, .25, .205), b1.a) * (.72 + .4 * b3.b); gloss = .03; }
     case 14 { alb = vec3f(.95, .36, .04); gloss = .35; } // the diver's own line
