@@ -1019,23 +1019,33 @@ struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f };
   o.cp = g.vp * vec4f(o.wp, 1.);
   return o;
 }
+// the swell of air.js (the same wave trains, so the sea does not change as you come up): height (0 at the highest crest) and slope
+fn swell(p0: vec2f) -> vec3f {
+  var p = p0; var a = 1.; var k = .155; var th = .6; var s = vec3f(0.); var w = 0.;
+  for (var i = 0; i < ${LV > 1 ? 5 : 8}; i++) {
+    let d = vec2f(cos(th), sin(th)); let x = dot(d, p) * k + g.cam.w * sqrt(9.8 * k) * .9 + f32(i) * 1.9; let e = exp(sin(x) - 1.); let c = e * cos(x);
+    p -= d * (c * a * .34 / k); s += a * vec3f(e, c * k * d); w += a; a *= .825; k *= 1.2; th += 2.17;
+  }
+  let H = 1.9 + 2.3 * g.sn.w; return vec3f((s.x / w - 1.) * H, s.yz / w * H);
+}
 @fragment fn fs(i: VO) -> @location(0) vec4f {
-  let v = i.wp - g.cam.xyz; let d = length(v); let V = v / d;
-  let fl = ss(260., 60., d);
-  let s = (textureSample(tW, sR, i.wp.xz / 13.).ba + textureSample(tW, sR, i.wp.zx / 4.7 + .2).ba * .7 + textureSample(tW, sR, i.wp.xz / 37. + .6).ba * .8) * fl * (1. + .7 * g.sn.w) + (textureSample(tW, sR, i.wp.xz / 1.1 + g.cam.w * vec2f(.9, .7)).ba - .5) * g.wx.y * .5 * ss(30., 4., d);
-  let n = normalize(vec3f(-s.x * .8, -1., -s.y * .8));
-  let ci = sat(dot(V, -n));
-  let k = 1. - 1.769 * (1. - ci * ci);
-  let win = ss(0., .22, k);
-  let rr = refract(V, n, 1.33);
-  let sd = max(dot(rr, g.sun.xyz), 0.);
-  let fr = pow(1. - sqrt(max(k, 0.)), 5.);
-  let sky = (vec3f(.30, .78, 1.) * g.dn.rgb * 1.3 * clamp(1. + 3.8 * (s.x * .6 - s.y * .8), .25, 3.) + vec3f(1., .95, .85) * g.sn.rgb * (pow(sd, 60.) * 1.3 + pow(sd, 500.) * 12.)) * (1. - fr);
- 
+  let v0 = i.wp - g.cam.xyz; let V = normalize(v0);
+  // meet the waves themselves, not the flat sheet they are drawn on: crests stand up and hide what is behind them
+  let far = ss(330., 90., length(v0)); let up = max(V.y, .06); var q = i.wp.xz; var w = vec3f(-1.1, 0., 0.);
+  if (far > 0.) { for (var n = 0; n < 3; n++) { w = swell(q); let t = max((w.x - g.cam.y) / up, .05); q = mix(q, g.cam.xz + V.xz * t, .85); } }
+  let wp = vec3f(q.x, min(w.x * far, 0.), q.y); let d = length(wp - g.cam.xyz); let fl = ss(170., 25., d);
+  // wind chop on the swell, and rings of rain
+  let s = w.yz * far * 1.25 + ((textureSample(tW, sR, q / 13.).ba + textureSample(tW, sR, q.yx / 4.7 + .2).ba * .6) * .62 * fl + textureSample(tW, sR, q / 41. + .6).ba * .45 * far) * (1. + .7 * g.sn.w)
+    + (textureSample(tW, sR, q / 1.1 + g.cam.w * vec2f(.9, .7)).ba - .5) * g.wx.y * .5 * ss(30., 4., d);
+  let n = normalize(vec3f(s.x, -1., s.y));
+  let ci = sat(dot(V, -n)); let k = 1. - 1.769 * (1. - ci * ci); // > 0 inside the bright window (Snell), below it a mirror
+  let rr = refract(V, n, 1.33); let el = max(rr.y, 0.); let sd = max(dot(rr, g.sun.xyz), 0.);
+  let cr = (1.33 * ci - sqrt(max(k, 0.))) / (1.33 * ci + sqrt(max(k, 0.)) + 1e-4); let T = (1. - cr * cr) * ss(0., .05, k);
+  // the whole sky squeezed into the window: pale round its rim, deeper blue overhead, the sun broken up by the waves
+  let sky = mix(vec3f(.62, .90, 1.), vec3f(.20, .50, .86), pow(el, .7)) * g.dn.rgb * 1.5 + vec3f(1., .95, .85) * g.sn.rgb * (pow(sd, 14.) * .3 + pow(sd, 90.) * 1.8 + pow(sd, 700.) * 16.);
   let R = reflect(V, n);
-  let refl = fogIn(i.wp, R, 300., g.sun.xyz) * 1.15;
-  let c = mix(refl, sky, win);
-  return fin(fog(c, i.wp));
+  let refl = fogIn(vec3f(wp.x, min(wp.y, -.1), wp.z), vec3f(R.x, min(R.y, -.05), R.z), 220., g.sun.xyz) * .62;
+  return fin(fog(mix(refl, sky, T), i.wp));
 }
 // behind everything: where no terrain is drawn (it stops at ~240 m) the water looks as it does at that distance
 @vertex fn vsB(@builtin(vertex_index) i: u32) -> VO {
