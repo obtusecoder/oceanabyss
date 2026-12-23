@@ -106,7 +106,7 @@ const shadowPipe = (m, vsE, buffers, o = {}) => device.createRenderPipeline({ la
 const LDR = 'rgb10a2unorm'; // graded image before the final upscale
 await say('Compiling shaders…', 0.05, 300);
 planCaves(); landInit();
-const mSolid = mod(W_SOLID.replace('/*ENT*/', `const NENT = ${CAVE.ents.length}; const ENT = array<vec3f, ${CAVE.ents.length}>(${CAVE.ents.map((e) => `vec3f(${e.x.toFixed(2)}, ${e.z.toFixed(2)}, ${(e.r + 5).toFixed(2)})`).join(', ')});\n`)), mLeaf = mod(W_LEAF), mAnim = mod(W_ANIM), mSurf = mod(W_SURF), mSpr = mod(W_SPR);
+const mSolid = mod(W_SOLID.replace('/*ENT*/', `const NENT = ${CAVE.ents.length}; const ENT = array<vec3f, ${CAVE.ents.length}>(${CAVE.ents.map((e) => `vec3f(${e.x.toFixed(2)}, ${e.z.toFixed(2)}, ${(e.r + 5).toFixed(2)})`).join(', ')});\n`)), mLeaf = mod(W_LEAF), mAnim = mod(CAP && CAPQ.has('row') ? W_ANIM.replace('/*ROW*/', 'if (i.a.w < 0.) { let q = i.p * i.b.z; let c0 = cos(i.b.y); let s0 = sin(i.b.y); let w = i.a.xyz + vec3f(q.x * c0 + q.z * s0, q.y, q.z * c0 - q.x * s0); o.cp = g.vp * vec4f(w, 1.); o.wp = w; o.n = vec3f(i.n.x * c0 + i.n.z * s0, i.n.y, i.n.z * c0 - i.n.x * s0); o.op = i.p; o.sd = i.b.x; o.lt = 1.; o.ax = i.n.w; return o; }') : W_ANIM), mSurf = mod(W_SURF), mSpr = mod(W_SPR);
 const pTerrain = scenePipe(mSolid, 'vs', 'fs', [vbSolid, ibSolid], { cull: 'back' });
 const vbGrid = { arrayStride: 4, attributes: [A(0, 0, 'uint16x2')] }, ibPatch = { arrayStride: 32, stepMode: 'instance', attributes: [A(1, 0, 'float32x4'), A(2, 16, 'float32x4')] };
 const vbShipL = { arrayStride: 28, attributes: [A(0, 0, 'float32x3'), A(1, 12, 'snorm8x4'), A(2, 16, 'float32x2'), A(3, 24, 'uint8x4')] }, ibShipL = { arrayStride: 32, stepMode: 'instance', attributes: [A(4, 0, 'float32x4'), A(5, 16, 'float32x4')] };
@@ -315,18 +315,20 @@ for (let j = 0; j < WN; j++) { const z = W0 + (j + 0.5) * WC; if (abs(z) < 186) 
 D = Wd.gy = T.smp = null; // with gy goes the generator's working memory (about 200 MB)
 
 await say('Building set pieces…', 0.94, 1200);
-// mesh ids: 0-3 boulders, 4-9 free, 10 whale fluke, 11 free, 12 manta, 13 fish,
+// mesh ids: 0-3 boulders, 4-9 free, 10 whale fluke, 11 free, 12 manta, 13 free,
 // 14-20 rock chunks + pebbles, 21-22 free, 23-25 far LOD of the large rock chunks
 const meshes = [meshChunk(1, 3), meshChunk(7, 3), meshChunk(13, 3), meshChunk(22, 3),
   ...[0, 1, 2, 3, 4, 5].map(() => meshChunk(9, 0))].map((m) => m.build());
 const MON = await buildMons();
 const GAL = await buildShip(), vbShip = buf(GAL.vb, BU.VERTEX), ixShip = buf(GAL.ib, BU.INDEX), inShipB = buf(new Float32Array([...SHIP.c, 1, ...SHIP.q]), BU.VERTEX);
 const SL3 = [0, 0, 0], drawShip = (r, n) => { r.setVertexBuffer(0, vbShip); r.setVertexBuffer(1, inShipB); r.setIndexBuffer(ixShip, 'uint32'); r.drawIndexed(n); };
-meshes.push(meshFluke(), meshFish().build(), // 11: free
-  meshManta().build(), meshFish().build(),
+meshes.push(meshFluke(), meshChunk(9, 0).build(), // 11: free
+  meshManta().build(), meshChunk(9, 0).build(), // 13: free
+ 
   meshChunk(3).build(), meshChunk(11).build(), meshChunk(29).build(), meshChunk(5, 3).build(), meshChunk(17, 3).build(), meshChunk(41, 3).build(), meshChunk(9, 1).build(), meshChunk(9, 0).build(), meshChunk(9, 0).build(), meshChunk(5, 2, 1).build(), meshChunk(17, 2, 1).build(), meshChunk(41, 2, 1).build());
 // sponges and corals, then small life (reef.js): [fine mesh, plain mesh]
 const PROPM = [], reefM = (f, n) => { for (let i = 0; i < n; i++) { const a = f(i, 1).build(), b = HIQ || LV < 2 ? f(i, 0).build() : a; meshes.push(a); if (b !== a) meshes.push(b); PROPM.push([b, a]); } }; reefM(propMesh, NPROP); reefM(tinyMesh, NTINY);
+const FISHM = FSP.map((_, i) => { const a = fishMesh(i, 0).build(), b = HIQ ? fishMesh(i, 1).build() : a; meshes.push(a); if (b !== a) meshes.push(b); return [b, a]; }); // [fine, plain] of each small fish (fish.js)
 const MONI = meshes.length; for (const m of MON) meshes.push(m.mesh);
 const SWI = meshes.length; for (const m of await buildLife()) meshes.push(m);
 const LIFE = makeLife(); faunaInit(LIFE, Wd.mantas); const JEL = makeJellies(), ibJel = buf(JEL, BU.VERTEX);
@@ -361,8 +363,8 @@ const REEF_N = HIQ ? 7 : 3, TINY_D = LV > 1 ? 9 : 22; // how far out (m) the fin
 const ibBig = buf(new Uint8Array(Wd.big.buf), BU.VERTEX), ibBigF = buf(new Uint8Array(Wd.bigF.buf), BU.VERTEX), ibSmall = buf(new Uint8Array(Wd.small.buf), BU.VERTEX);
 const ibFish = buf(Wd.fish, BU.VERTEX), ibBubbles = buf(Wd.bubbles, BU.VERTEX), ibSnowB = buf(Wd.snow, BU.VERTEX);
 const ibGl = buf(Wd.glints, BU.VERTEX), nGl = Wd.glints.length / 8;
-const nFish = Wd.fish.length / 8, nBub = Wd.bubbles.length / 8, nSnow = Wd.snow.length / 4;
-const MANTA = meshes[12], FISH = meshes[13];
+const nBub = Wd.bubbles.length / 8, nSnow = Wd.snow.length / 4;
+const MANTA = meshes[12];
 Q.writeTexture({ texture: tVol }, Wd.volD, { bytesPerRow: NX, rowsPerImage: NY / 2 }, [NX / 2, NY / 2, NZ / 2]);
 Q.writeTexture({ texture: tMap }, Wd.gm, { bytesPerRow: 2048 }, [512, 512]);
 
@@ -652,7 +654,10 @@ let render = () => {
   }
   if (!BARE && sea) for (let i = 0; i < NTINY; i++) { const c = Wd.tiny[i], [a, b] = PROPM[NPROP + i]; if (!c.n) continue; r.setVertexBuffer(1, ibTiny[i]); if (a !== b) drawCells(r, c.start, c.lo, c.hi, 1, a, 0, 0, 3); drawCells(r, c.start, c.lo, c.hi, 1, b, 0, a !== b ? 3 : 0, TINY_D); }
   if (sea) {
-  r.setPipeline(pFish); r.setVertexBuffer(1, ibFish); r.drawIndexed(FISH.ib.length, nFish, FISH.i0, FISH.v0, 0);
+  r.setPipeline(pFish); r.setVertexBuffer(1, ibFish); for (const [x, y, z, R, k, a, n] of Wd.schools) { // only the schools in view, the fine fish only when the school is around you
+    const dx = x - cx, dy = y - cy, dz = z - cz, d = hypot(dx, dz) - R; if (d > 140 || !inView(dx, dy, dz, R)) continue;
+    const m = FISHM[k][d < 4 ? 0 : 1]; r.drawIndexed(m.ib.length, n, m.i0, m.v0, a);
+  }
   r.setVertexBuffer(1, ibAn); r.setPipeline(pSwim); let sw4 = false;
   for (let i = 0; i < nearN; i++) {
     const a = NEARA[i], dx = a.x - cx, dy = a.y - cy, dz = a.z - cz; if (dx * dx + dz * dz > 230 * 230 || !inView(dx, dy, dz, a.len * 1.3)) continue;
@@ -1020,6 +1025,8 @@ if (CAP) {
   window.__sky = (h, s = 0, fl = 0) => { SKY.h = h; SKY.s = s; skySet(h, s, fl); }; window.__S = SKY; window.__D = DP; window.__come = deepCome; window.__fin = FIN; window.__take = (i) => takeRelic(i); window.__bell = BELL; window.__use = puzzleUse; window.__clue = clue; window.__land = LAND; window.__lt = LT; window.__at = (x, z) => landAt(x, z); window.__home1 = () => { toFront(); return [HOME[0], HOME[1], HOME[2]]; }; window.__ls = LS; window.__pos = () => [F[CX], F[CY], F[CZ]]; window.__rel = (i) => !!RELGOT[i]; window.__use2 = () => { const u = landUse(); return u && u.label; }; window.__air1 = () => [F[AIR], F[GRD], F[SUB], AR.dive]; window.__wc = WCO; window.__wp = (t) => { whalePos(t); return WP3.slice(); }; window.__log = LOG; window.__PG = PGD; window.__sfx = () => sfx;
   window.__poses = () => POSES.map((p) => p.slice());
   window.__h = (x, z) => hAt(x, z);
+  window.__sch = (i, t) => { const s = Wd.schools[i], f = Wd.fish, o = s[5] * 8, R = f[o + 3], a = t * f[o + 5] + f[o + 7] * 6.3; return [s[0] + R * cos(a), s[1] + 2.2 * sin(3 * a + f[o + 7] * 17), s[2] + R * 0.6 * sin(a), s[4]]; };
+  window.__row = (x, y, z, st, yaw) => { FISHM.forEach((m, k) => { m[1] = m[0]; Wd.schools[k].splice(0, 7, x, y, z, 20, k, k, 1); Q.writeBuffer(ibFish, k * 32, new Float32Array([x + (k % 3 - 1) * st, y - ((k / 3 | 0) - 1) * st * 0.6, z, -1, 0.2 + k * 0.07, yaw, 0.33, 0])); }); }; // a row of the small fish, side on (with ?row)
   // one of every living thing in rows on the open seabed round (x, z): k from .. to, seeds from sd
   window.__studio = (x, z, a, b, sd, sc, w = 1.5) => { const s = slotKey.indexOf(floor(x / TS) * 4096 + floor(z / TS)); if (s < 0) return 'no tile'; for (let k = 0; k < RK; k++) slotNR[s * RK + k] = 0; slotNL[s] = 0; const n = b - a, W = min(n, 6); for (let i = 0; i < n; i++) { const k = RP + a + i, px = x + (i % W - (W - 1) / 2) * w, pz = z - (i / W | 0) * w * 1.1, sp = k < RT ? k - RP : k - RT, q = i * 0.7; Q.writeBuffer(bOutR, (s * RK + k) * RCAP * 48, new Float32Array([px, hAt(px, pz) - 0.04 * (k < RT ? 1 : 0), pz, sc, 0, sin(q), 0, cos(q), k < RT ? isSponge(sp) ? 4 : 5 : 14, (sd + i * 0.377) % 1, 1, sp])); slotNR[s * RK + k] = 1; } return s; };
   window.__ship = () => [SHIP.c, SHIP.q, GAL.nv, GAL.ib.length / 3, GAL.nExt / 3, GAL.nBig / 3];

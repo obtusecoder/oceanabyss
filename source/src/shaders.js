@@ -921,8 +921,10 @@ struct GO { @builtin(position) cp: vec4f, @location(0) uv: vec2f, @location(1) @
 const W_ANIM = S_B + /*wgsl*/`
 struct VI { @location(0) p: vec3f, @location(1) n: vec4f, @location(2) a: vec4f, @location(3) b: vec4f };
 struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n: vec3f, @location(2) op: vec3f, @location(3) @interpolate(flat) sd: f32, @location(4) lt: f32 };
-@vertex fn vsFish(i: VI) -> VO {
-  var o: VO;
+// ---- small fish (fish.js): n.w = species and whether it is fin
+struct FO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n: vec3f, @location(2) op: vec3f, @location(3) @interpolate(flat) sd: f32, @location(4) lt: f32, @location(5) @interpolate(flat) ax: f32 };
+@vertex fn vsFish(i: VI) -> FO {
+  var o: FO; /*ROW*/
   let s = i.b.x; let h = vec3f(hs(s), hs(s + .37), hs(s + .71));
   let R = i.a.w; let t = g.cam.w;
   let ta = t * i.b.y + i.b.w * 6.3 + (h.x - .5) * (26. / R);
@@ -937,25 +939,59 @@ struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
   let calm = g.md.x; let fk = ss(mix(7. + 5. * g.dv.w, 2.4, calm), .6, fd); let fa = fl0 / max(fd, .1);
   let hl = P + T * ((h.x - .5) * 2.) - g.pr.xyz; let hd = length(hl); let hk = ss(6.5, 1., hd) * g.pr.w; let ha = hl / max(hd, .1);
   T = normalize(T + fa * fk * 1.6 + ha * hk * 1.4);
-  let S = normalize(cross(vec3f(0., 1., 0.), T)); let Up = cross(T, S);
+  var S = normalize(cross(vec3f(0., 1., 0.), T)); var Up = cross(T, S);
   let off = S * ((h.y - .5) * 5. + sin(t * .6 + s * 40.) * .5) + Up * ((h.z - .5) * 3.2 + cos(t * .5 + s * 31.) * .4);
   var l = i.p * i.b.z * (.75 + .5 * h.z);
   l.z += sin(t * 9. + s * 50. + l.x * 5.) * .22 * (.25 * i.b.z - l.x);
   var ct = P + off + fa * (fk * mix(3. + 2. * h.y, 1. + h.y, calm)) + ha * (hk * (2.5 + 2. * h.y));
   let me = ct - g.dv.xyz; let ml = length(me); ct += me / max(ml, .05) * max(.95 + .5 * h.x - ml, 0.); // never through the diver
+  // they roll a little as they go, and more in a turn that runs through the school: the flanks catch the light one after another
+  let rl = .22 * sin(t * .9 + s * 60.) + .75 * pow(sat(sin(ta * 3. - t * .9 + h.y)), 12.) + fk * .5 * (h.y - .5); let S0 = S; S = S0 * cos(rl) + Up * sin(rl); Up = Up * cos(rl) - S0 * sin(rl);
   let w = ct + T * l.x + Up * l.y + S * l.z;
-  o.cp = g.vp * vec4f(w, 1.); o.wp = w; o.n = T * i.n.x + Up * i.n.y + S * i.n.z; o.op = i.p; o.sd = s;
+  o.cp = g.vp * vec4f(w, 1.); o.wp = w; o.n = T * i.n.x + Up * i.n.y + S * i.n.z; o.op = i.p; o.sd = s; o.ax = i.n.w;
   o.lt = shadow1(w);
   return o;
 }
-@fragment fn fsFish(i: VO) -> @location(0) vec4f {
-  let n = normalize(i.n); let L = g.sun.xyz; let V = normalize(g.cam.xyz - i.wp);
-  let vv = vol(i.wp);
-  var alb = mix(vec3f(.50, .68, .80), vec3f(.10, .22, .40), ss(-.05, .2, i.op.y));
-  alb = mix(alb, vec3f(.95, .8, .3), step(.86, fract(i.sd * 7.7)) * .6);
-  let E = sunE(i.wp.y) * i.lt;
-  var c = alb * (E * (.25 + .75 * sat(dot(n, L))) + amb(i.wp, n, vv.g) * 1.3 + torch(i.wp, n));
-  c += E * pow(sat(dot(n, normalize(V + L))), 24.) * 1.6 + vec3f(.3, .6, .7) * pow(1. - sat(dot(n, V)), 3.) * .25 * vv.g;
+fn bar(x: f32, c: f32, w: f32) -> f32 { return ss(w, w * .6, abs(x - c)); }
+@fragment fn fsFish(i: FO) -> @location(0) vec4f {
+  var n = normalize(i.n); let L = g.sun.xyz; let V = normalize(g.cam.xyz - i.wp); if (dot(n, V) < 0.) { n = -n; }
+  let vv = vol(i.wp); let dist = distance(g.cam.xyz, i.wp); let kf = i32(floor(i.ax * 20.)); let k = kf / 2; let fin1 = (kf & 1) == 1;
+  let x = i.op.x; let y = i.op.y; let v1 = fract(i.sd * 7.7); let tl = ss(-.32, -.37, x);
+  // lv: how silver the flank is; eye: x, y, radius; fc: colour of the fins, clr: how clear they are
+  var alb = vec3f(0.); var lv = .5; var eye = vec3f(.41, .012, .021); var iris = vec3f(.55, .54, .48); var fc = vec3f(.40, .42, .38); var clr = .6;
+  switch k {
+    case 0 { alb = mix(vec3f(.62, .65, .66), vec3f(.045, .13, .15), ss(.022, .045, y)); lv = .85 * ss(.05, .02, y); alb *= 1. - .75 * ss(.013, .008, length(vec2f((fract(x * 11.) - .5) / 11., y - .022))) * step(-.2, x) * step(x, .28); eye = vec3f(.425, .005, .02); }                                  // sardine: blue-green back, mirror flank, a row of dots
+    case 1 { alb = mix(vec3f(.50, .56, .62), vec3f(.055, .20, .36), ss(-.055, .0, y)); alb = mix(alb, vec3f(.62, .48, .07), bar(y, .045 - .03 * x, .022) * ss(.42, .34, x)); lv = .45 * ss(.03, -.03, y); eye = vec3f(.42, .012, .02); fc = mix(vec3f(.42, .47, .50), vec3f(.02, .025, .035), tl * ss(.10, .14, abs(y))); clr = mix(.6, .1, tl); } // fusilier: blue with a yellow stripe, black tail tips
+    case 2 { alb = mix(vec3f(.60, .56, .50), vec3f(.62, .43, .06), ss(-.075, -.045, y)); let q = (y - .005 - .10 * x * x) / .042; let st = step(-1.5, q) * step(q, 2.5) * step(-.28, x); let e = abs(fract(q) - .5); alb = mix(alb, vec3f(.13, .12, .09), ss(.34, .29, e) * st); alb = mix(alb, vec3f(.40, .55, .66), ss(.25, .19, e) * st); lv = .18; eye = vec3f(.385, .045, .034); iris = vec3f(.60, .50, .22); fc = vec3f(.64, .46, .05); clr = .2; } // bluestripe snapper
+    case 3 { alb = mix(vec3f(.56, .60, .58), vec3f(.52, .48, .12), ss(.08, .17, y)); var b = 0.; for (var j = 0; j < 5; j++) { let c = .255 - f32(j) * .128; b = max(b, bar(x + y * .05, c, .031 - f32(j) * .002)); } alb = mix(alb, vec3f(.022, .024, .03), b * ss(-.21, -.14, y)); lv = .3 * (1. - b); eye = vec3f(.40, .035, .027); fc = vec3f(.17, .18, .17); clr = .45; } // sergeant major: five bars
+    case 4 { alb = vec3f(.028, .10, .42); let p0 = ss(-.03, .02, y - .055 + .25 * max(x - .18, 0.)) * step(-.40, x) * step(x, .42); let p1 = ss(.12, .10, length(vec2f((x - .02) * .75, y - .005))); let hook = bar(y + .16 * (x + .25), -.03, .05) * ss(.10, .0, x); alb = mix(alb, vec3f(.012, .013, .022), max(p0, hook) * (1. - p1)); alb = mix(alb, vec3f(.60, .46, .04), ss(.05, .03, abs(y)) * ss(-.27, -.33, x)); lv = .04; eye = vec3f(.405, .035, .02); iris = vec3f(.03, .03, .05);
+      fc = mix(mix(vec3f(.03, .10, .40), vec3f(.012, .013, .022), ss(.045, .06, abs(y) - .17)), mix(vec3f(.62, .47, .04), vec3f(.012, .013, .022), ss(.105, .12, abs(y))), tl); clr = .08; }                        // blue tang: black palette mark, yellow tail
+    case 5 { let e = x * .55 + y; alb = mix(vec3f(.66, .68, .66), vec3f(.62, .40, .035), ss(.17, .20, y + .10 * x)); alb = mix(alb, vec3f(.10, .075, .035), ss(.225, .265, x + .12 * abs(y))); lv = .12; eye = vec3f(.395, .02, .021); iris = vec3f(.14, .11, .06); fc = mix(mix(vec3f(.62, .42, .05), vec3f(.60, .44, .10), e), vec3f(.70, .71, .69), tl); clr = .12; } // pyramid butterflyfish: white flank, yellow back, dark mask
+    case 6 { alb = mix(vec3f(.60, .63, .62), vec3f(.07, .15, .16), ss(.035, .10, y)); alb *= 1. - .8 * ss(.02, .012, length(vec2f(x - .245, (y - .035) * .8))); lv = .8 * ss(.10, .03, y); eye = vec3f(.405, .018, .027); fc = mix(vec3f(.36, .38, .28), vec3f(.45, .40, .10), tl); clr = .4; alb = mix(alb, vec3f(.33, .35, .33), bar(y, 0., .010) * ss(-.12, -.2, x)); }  // jack
+    default { alb = mix(vec3f(.60, .30, .25), vec3f(.52, .075, .045), ss(-.13, .03, y)); alb = mix(alb, vec3f(.10, .015, .015), bar(x + .35 * y * y, .245, .02) * ss(-.09, -.05, y)); lv = .22; eye = vec3f(.385, .035, .052); iris = vec3f(.40, .06, .04); fc = mix(vec3f(.58, .11, .07), vec3f(.75, .68, .64), max(ss(.215, .25, y), max(ss(-.21, -.25, y), tl * ss(.13, .16, abs(y))))); clr = .25; }  // soldierfish: red, big night eyes
+  }
+  alb *= .88 + .24 * v1;
+  let E = sunE(i.wp.y) * i.lt; var c = vec3f(0.); let tc = torch(i.wp, n);
+  if (fin1) { // thin webs on bony rays: the light behind them comes through
+    let rt = select(sin((x + abs(y) * .5) * 260.), sin(atan2(y, -(x + .24)) * 62.), x < -.30); let ry = 1. - .30 * ss(.2, .9, rt) * ss(9., 2., dist);
+    let thr = sat(-dot(n, L)) * .75 + .35 * pow(sat(dot(-V, L)), 3.);
+    c = fc * ry * (E * (.2 + .55 * abs(dot(n, L)) + thr) + amb(i.wp, n, vv.g) * 1.3 + tc);
+    c = mix(c, amb(i.wp, -V, vv.g) * 1.15 + E * .04, clr * (.55 + .2 * ry));
+  } else {
+    var gl = 1.; let near = ss(7., 1.5, dist);
+    if (HIQ && near > 0.) { // scales in offset rows, gill cover, mouth
+      let q = vec2f(x * 62., y * 74.); let r = floor(q.y); let c0 = vec2f(q.x + .5 * (r - 2. * floor(r * .5)), q.y); let f = fract(c0) - vec2f(.5); let id = floor(c0); let body = ss(.29, .26, x + .4 * y * y);
+      let sc = ss(.30, .56, length(f + vec2f(.25, 0.))); alb *= 1. - .30 * sc * near * body; gl = 1. + (hs(id.x * .37 + id.y * 1.71) - .5) * .4 * near * body; n = normalize(n + (vec3f(hs(id.x * 1.3 + id.y * .7), hs(id.x * .9 + id.y * 2.1), hs(id.y * 1.7 - id.x)) - .5) * .09 * near * body);
+      alb *= 1. - .55 * near * ss(.010, .003, abs(length(vec2f((x - .36) * 1.0, (y + .005) * .62)) - .085)) * step(x, .335) * ss(.13, .08, abs(y)); alb *= 1. - .6 * near * ss(.006, .002, abs(y - eye.y + .034 - (.5 - x) * .10)) * step(.445, x);
+    }
+    let er = distance(vec2f(x, y), eye.xy) / eye.z * ss(-.005, .005, abs(i.op.z)); let em = ss(1.06, .94, er);
+    alb = mix(alb, mix(iris, vec3f(.006), ss(.60, .50, er)), em); lv *= 1. - em;
+    c = alb * (E * (.22 + .78 * sat(dot(n, L))) + amb(i.wp, n, vv.g) * 1.3 + tc);
+    // silver: the flank is a mirror for the water around, and flashes as it turns through the sun
+    let R = reflect(-V, n); let fr = pow(1. - sat(dot(n, V)), 3.); let H = normalize(V + L);
+    c = mix(c, (amb(i.wp, R, vv.g) * 1.7 + E * .10) * (.35 + alb) * gl, lv * .62);
+    c += E * (pow(sat(dot(n, H)), 22.) * (.25 + 3.2 * lv) * gl + pow(sat(dot(n, H)), 160.) * em * 6.) + tc * lv * pow(sat(dot(n, V)), 10.) * 1.3 + amb(i.wp, vec3f(0., 1., 0.), vv.g) * fr * .3;
+  }
   return fin(fog(c, i.wp));
 }
 // where a larger animal is and how it lies (fauna.js): instance a = position + tail phase, b = yaw, pitch, roll, length,
