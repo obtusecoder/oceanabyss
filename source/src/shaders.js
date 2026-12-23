@@ -1173,16 +1173,18 @@ fn quad(i: u32) -> vec2f { return vec2f(f32(i & 1u), f32(i >> 1u)) * 2. - 1.; }
 }
 @vertex fn vsSnow(@builtin(vertex_index) vi: u32, @location(0) a: vec4f) -> VO {
   var o: VO; let q = quad(vi); let t = g.cam.w;
-  let B = 44.;
+  let fine = a.w < .66; let B = select(40., 15., fine); let gr = fract(a.w * 37.7);
   var p = a.xyz * B + vec3f(t * .22, t * .05, t * .13) + .5 * vec3f(sin(t * .3 + a.x * 60.), sin(t * .23 + a.y * 50.), cos(t * .27 + a.z * 70.));
   p = g.cam.xyz + (fract((p - g.cam.xyz) / B + .5) - .5) * B;
   let d = length(p - g.cam.xyz);
-  let sz = (.012 + .045 * a.w * a.w * a.w);
-  let w = p + (g.right.xyz * q.x + g.up.xyz * q.y) * max(sz, d * .0011);
+  let sz = select(.005 + .017 * gr * gr * gr, .0013 + .0032 * gr * gr, fine); let px = 1.1 * g.up.w / g.res.y;
+  let w = p + (g.right.xyz * q.x + g.up.xyz * q.y) * max(sz, d * px);
   o.cp = g.vp * vec4f(w, 1.); o.uv = q; o.wp = p;
-  let fade = ss(B * .5, B * .32, d) * ss(.6, 2.5, d) * min(1., sz / (d * .0011)) * ss(-.3, -1.5, p.y) * (1. - g.cv.y);
-  let tw = .6 + .4 * sin(t * (1. + a.w * 2.) + a.x * 100.);
-  o.pr = vec4f(fade * tw, shadow1(p), a.w, d);
+  // it drifts in loose clouds, thicker where the water is hazy
+  let cl = ss(.8, -.5, sin(p.x * .13 + 1.3 * sin(p.z * .09 + t * .02)) + sin(p.z * .11 + p.y * .21) * .8 - (g.sun.w - 1.) * 3.);
+  let fade = ss(B * .5, B * .3, d) * ss(.25, select(2., .9, fine), d) * min(1., sz / (d * px)) * ss(-.3, -1.5, p.y) * (1. - g.cv.y) * (.3 + .7 * cl);
+  let tw = .8 + .2 * sin(t * (.6 + gr) + a.x * 100.);
+  o.pr = vec4f(fade * tw, shadow1(p), gr, d);
   return o;
 }
 // jellyfish (life.js): camera-facing, a pulsing translucent bell with trailing tentacles; a = position + size, b.x = seed
@@ -1216,7 +1218,7 @@ fn quad(i: u32) -> vec2f { return vec2f(f32(i & 1u), f32(i >> 1u)) * 2. - 1.; }
   let r = length(i.uv);
   let m = ss(1., .2, r);
  
-  let c = (sunE(i.wp.y) * i.pr.y * .8 + amb(i.wp, vec3f(0., 1., 0.), 1.) * .3) * mix(vec3f(1.), vec3f(.7, 1., .9), i.pr.z);
+  let c = (sunE(i.wp.y) * i.pr.y * .8 + amb(i.wp, vec3f(0., 1., 0.), 1.) * .3) * mix(vec3f(1., .97, .9), vec3f(.8, .95, .85), i.pr.z);
   return vec4f(min(max(c * m * m * i.pr.x * exp(-SIG.g * i.pr.w), vec3f(0.)), vec3f(8.)), 0.);
 }
 `;

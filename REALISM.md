@@ -3,7 +3,7 @@
 Progress (a stage starts only when the user says so; ticked off when done):
 
 - [x] Stage 0: Floating rock and natural colours
-- [ ] Stage 1: Water and light
+- [x] Stage 1: Water and light (the plant sparkle line is on hold, see below)
 - [ ] Stage 2: Galleon
 - [ ] Stage 3: Reef and seabed
 - [ ] Stage 4: Animals
