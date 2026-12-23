@@ -5,41 +5,7 @@
 // name, site, yaw, solid material (shaders.js W_SOLID), grid corner, grid size (metres), voxel size, WGSL body of SDF(q)
 // and MAT(q) (true: the second material); then, for some, the visible model (wrecks.js)
 const MONS = [
-  ['Temple ruins', 0, 0.4, 6, [-23, -1.5, -18], [46, 14.5, 36], 0.15, /*wgsl*/`
-fn SDF(q: vec3f) -> f32 {
-  var d = sdBox(q - vec3f(0., .2, 0.), vec3f(16., .8, 10.)) - .08;
-  d = min(d, sdBox(q - vec3f(0., 1.2, 0.), vec3f(14.6, .4, 8.6)) - .05);
-  d = min(d, sdBox(q - vec3f(0., 1.8, 0.), vec3f(13.2, .3, 7.2)) - .04);
-  let ci = clamp(round(q.x / 4.), -3., 3.);
-  let cx = q.x - ci * 4.; let sd = select(-1., 1., q.z > 0.); let cz = abs(q.z) - 5.4;
-  let id = ci * 2. + sd;
-  let full = sd > 0. && ci <= 0.;
-  let hgt = select(mix(1.5, 7.5, hash11(id * 7.31 + 1.7)), 9., full);
-  let a = atan2(cz, cx);
-  let rr = .68 - .04 * (q.y - 2.1) / 9. + .025 * cos(a * 20.);
-  var col = max(length(vec2f(cx, cz)) - rr, abs(q.y - (2.1 + hgt * .5)) - hgt * .5);
-  col = max(col, select(q.y - (2.1 + hgt) - .35 * cx + .25 * cz, -1e3, full));
-  col = min(col, sdBox(vec3f(cx, q.y - 2.35, cz), vec3f(.95, .25, .95)));
-  col = min(col, select(1e3, sdBox(vec3f(cx, q.y - 11.25, cz), vec3f(.95, .25, .95)), full));
-  d = min(d, col);
-  d = min(d, sdBox(q - vec3f(-6., 11.95, 5.4), vec3f(7.2, .45, .9)));
-  d = min(d, sdCapsule(q, vec3f(3., .45, -12.5), vec3f(11., .5, -15.), .62));
-  d = min(d, sdCapsule(q, vec3f(-9., .5, 12.2), vec3f(-15.5, .4, 16.), .6));
-  d = min(d, sdCyl(q - vec3f(14.5, .55, 12.), .68, .55));
-  d = min(d, sdCyl(q - vec3f(16.2, .45, 9.6), .66, .45));
-  d = min(d, sdBox(q - vec3f(-17., .5, -6.), vec3f(1.2, .6, .8)) - .08);
-  d = min(d, sdBox(q - vec3f(18., .4, -3.), vec3f(.9, .45, 1.4)) - .08);
-  var hq = q - vec3f(-20., 1.3, 4.);
-  let hr = rot2(.5) * hq.xz; hq = vec3f(hr.x, hq.y, hr.y);
-  var head = sdEll(hq, vec3f(1.5, 1.9, 1.7));
-  head = smin(head, sdCapsule(hq, vec3f(1.45, .25, 0.), vec3f(1.85, -.35, 0.), .32), .2);
-  head = smin(head, sdEll(hq - vec3f(1.2, -1.05, 0.), vec3f(.6, .35, .8)), .25);
-  head = max(head, -sdEll(hq - vec3f(1.35, .55, .62), vec3f(.3, .2, .32)));
-  head = max(head, -sdEll(hq - vec3f(1.35, .55, -.62), vec3f(.3, .2, .32)));
-  d = min(d, head);
-  return d + (vn(q * 1.7) - .5) * .06 + (vn(q * .4) - .5) * .1;
-}
-fn MAT(q: vec3f) -> bool { return false; }`],
+  ['Temple ruins', 0, 0.4, 6, [-23, -1.5, -18], [46, 15, 36], 0.15, W_TEMPLE, meshTemple],
   ['Fighter wreck', 1, 2.2, 7, [-6, -1, -6.5], [12, 4, 15], 0.08, W_FTR, meshFighter],
   ['Submarine', 2, -0.5, 7, [-32, -2.5, -8], [64, 14, 16], 0.2, W_SUB, meshSub],
   ['Whale fall', 3, 1.1, 8, [-15, -1.5, -6], [29, 5, 12], 0.1, W_WHALE, meshWhale],
