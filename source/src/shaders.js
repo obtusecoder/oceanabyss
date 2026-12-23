@@ -423,24 +423,56 @@ struct SO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
   o.cp = g.vp * vec4f(w, 1.); o.wp = w; o.n = qrot(i.q, i.n.xyz); o.uv = i.uv; o.m = vec2f(f32(i.m.x), f32(i.m.y) / 255.); o.ao = i.n.w; o.op = i.p; o.cut = select((f32(i.m.z) - 64.) / 63., 1., i.m.z == 0u); return o;
 }
 @vertex fn vsShipS(i: SI) -> @builtin(position) vec4f { return g.vp * vec4f(i.a.xyz + qrot(i.q, i.p), 1.); }
+fn growHue(r: f32) -> vec3f { // barnacle, mussel, orange and yellow sponge, soft coral, purple sponge, bleached
+  if (r < .35) { return vec3f(.40, .37, .31); } if (r < .5) { return vec3f(.05, .055, .070); } if (r < .62) { return vec3f(.46, .17, .045); } if (r < .72) { return vec3f(.42, .31, .075); }
+  if (r < .82) { return vec3f(.36, .10, .085); } if (r < .91) { return vec3f(.20, .095, .15); } return vec3f(.46, .44, .38);
+}
+// what years under the sea lay over a surface; shared by everything man-made. b1, b2, b3 are the detail texture at about
+// 9 m, 2.7 m and 0.6 m; ex how much light and open water it gets, tk how readily it is overgrown
+struct Sea { crust: f32, silt: f32, film: f32, h: f32, c: vec3f };
+fn seaGrowth(n: vec3f, b1: vec4f, b2: vec4f, b3: vec4f, ex: f32, tk: f32) -> Sea {
+  var o: Sea; let lump = b3.b * .65 + b2.b * .35;
+  // silt settles on whatever faces up, thickest in the hollows
+  o.silt = ss(.42, .92, n.y) * ss(.26, .58, b2.a * .45 + b1.b * .3 + (1. - b3.b) * .3);
+  // coralline crust, sponge skin and barnacle beds: patches with a raised, lumpy edge
+  let k = b1.a * .5 + b2.b * .3 + b3.a * .25; o.crust = ss(.525, .60, k + tk) * ex * (1. - .85 * o.silt);
+  o.film = ss(.42, .64, b1.b * .55 + b2.a * .45) * ex * (1. - o.silt);
+  // relief in metres: the crust stands up to 4 cm proud, silt lies as a soft skin that fills the grain
+  o.h = o.crust * (.012 + .030 * lump * lump) + o.silt * (.012 + .010 * b2.b) + o.film * .003 * b3.b;
+  let old = ss(.60, .72, b3.b); // dead white barnacle shell on the high spots
+  o.c = mix(mix(vec3f(.21, .07, .06), vec3f(.29, .19, .11), ss(.42, .6, b2.a)), vec3f(.13, .15, .07), ss(.56, .68, b1.b)); o.c = mix(o.c, vec3f(.36, .34, .29), old) * (.35 + 1.0 * lump);
+  return o;
+}
 fn hueOf(r: f32) -> vec3f { // cloth, leather and book bindings
   if (r < .15) { return vec3f(.36, .33, .26); } if (r < .35) { return vec3f(.17, .09, .05); } if (r < .5) { return vec3f(.07, .10, .075); } if (r < .65) { return vec3f(.06, .075, .11); } if (r < .8) { return vec3f(.13, .10, .06); } return vec3f(.20, .045, .04);
 }
 @fragment fn fsShip(i: SO, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
   let mt = i32(i.m.x + .5); let rn = i.m.y; let dist = length(i.wp - g.cam.xyz); let V = normalize(g.cam.xyz - i.wp);
-  var n0 = normalize(i.n); if (mt == 4 && !ff) { n0 = -n0; }
+  var n0 = normalize(i.n); if ((mt == 4 || mt == 15) && !ff) { n0 = -n0; }
   // textures along the piece (grain) and over the whole ship (growth, silt)
   let uv = i.uv + vec2f(rn * 17.3, rn * 5.1);
   let g1 = textureSample(tD, sR, uv * vec2f(.09, 1.1)); let g2 = textureSample(tD, sR, uv * vec2f(.45, 5.)); let g3 = textureSample(tD, sR, uv * vec2f(1.9, 1.9));
   let P = i.op; let b1 = textureSample(tD, sR, P.xy * .11 + P.z * .07); let b2 = textureSample(tD, sR, P.xz * .37 + P.y * .23); let b3 = textureSample(tD, sR, (P.zy + P.x * .3) * 1.7);
+  let rq = P.x + P.z * .6; let rs1 = textureSample(tD, sR, vec2f(rq * .9, P.y * .05)); let rs2 = textureSample(tD, sR, vec2f(rq * 3.1, P.y * .13 + .4));
   let ca = caus(i.wp, dist); let near = ss(28., 5., dist);
   let wood = mt < 2 || mt == 5 || mt == 6 || mt == 10;
   if (i.cut + (g3.b - .5) * .35 + (g1.a - .5) * .2 < 0.) { discard; } // torn sails
+  let inCv = f32(g.cv.x > .5); // no sea growth in the caves, only dust
+  let aoS = i.ao; let up = n0.y; let grown = mt == 12 || mt == 15 || mt == 16;
+  var sea = seaGrowth(n0, b1, b2, b3, ss(.30, .75, aoS) * (1. - inCv), select(0., -.06, mt == 5 || mt == 3 || mt == 4)); if (grown) { sea.crust = 0.; sea.film = 0.; sea.silt *= .4; sea.h = 0.; }
+  let silt = sea.silt * select(select(.85, .35, mt == 11 || mt == 7), 0., mt == 16) * (1. - .6 * inCv);
   // relief: grain and fine checks in wood, pitting in metal, weave in canvas and rope
   var h = select(b3.b * .5 + g3.b * .5, g1.b * .55 + g2.b * .45, wood);
   if (mt == 3) { h = .5 + .5 * sin(i.uv.x * 95. + i.uv.y * 130.) * ss(14., 5., dist); } if (mt == 4 || mt == 11) { h = .5 + .25 * (sin(i.uv.x * 1500.) + sin(i.uv.y * 1500.)) * ss(1.8, .7, dist); }
-  let dx = dpdx(i.wp); let dy = dpdy(i.wp); let hx = dpdx(h); let hy = dpdy(h); let r1 = cross(dy, n0); let r2 = cross(n0, dx); let det = dot(dx, r1);
-  let bs = select(.012, .009, wood) * near; let N = normalize(abs(det) * n0 - sign(det) * (hx * r1 + hy * r2) * bs);
+  // seams between planks: as wide as a pixel at least, and that much fainter, so they carry far without shimmer
+  let px = dist * 1.3 * g.up.w / g.res.y; let sw = max(.024, px * 1.6); let plank = wood && mt != 6 && i.uv.y < .5;
+  let seam = select(0., ss(sw, 0., i.uv.y) * .024 / sw, plank);
+  // eaten and weathered wood: long soft hollows along the grain, deepest where it is worn
+  let worn = select(0., ss(.47, .66, b1.b * .45 + b2.a * .3 + g1.a * .28), wood); let hol = select(0., g1.b * (.006 + .012 * worn), wood);
+  // height in metres: fine relief close by, the coarse one (its texture is mip-mapped, so it stays calm) much further
+  let H = h * select(.012, .009, wood) * near * (1. - .8 * silt) * (1. - sea.crust) + (sea.h + hol * (1. - silt) - seam * .010) * ss(85., 30., dist);
+  let dx = dpdx(i.wp); let dy = dpdy(i.wp); let hx = dpdx(H); let hy = dpdy(H); let r1 = cross(dy, n0); let r2 = cross(n0, dx); let det = dot(dx, r1);
+  let N = normalize(abs(det) * n0 - sign(det) * (hx * r1 + hy * r2));
   var alb: vec3f; var gloss = .12; var metal = 0.;
   let gr = ss(.25, .8, g1.b * .65 + g2.b * .35); let chk = ss(.36, .24, g1.b * .6 + g2.b * .4); let tone = .72 + .56 * rn;
   let rust = ss(.42, .68, b3.a * .6 + b2.b * .4);
@@ -456,29 +488,32 @@ fn hueOf(r: f32) -> vec3f { // cloth, leather and book bindings
     case 8 { let vd = ss(.4, .62, b3.a * .6 + b2.b * .35); alb = mix(vec3f(.40, .27, .10), vec3f(.10, .23, .18), vd); gloss = mix(.9, .15, vd); metal = 1. - vd; }
     case 9 { alb = mix(vec3f(.12, .12, .11), vec3f(.24, .23, .20), b3.b) * tone; }
     case 10 { let worn = ss(.44, .60, b2.a * .4 + g1.b * .35 + g3.a * .3); alb = mix(vec3f(.29, .185, .055) * (.8 + .4 * gr), vec3f(.075, .058, .042), worn) * (.85 + .3 * rn); }
+    case 12 { alb = growHue(rn) * (.45 + .85 * b3.b) * (.8 + .4 * g3.b); gloss = .12; } // things that grow (growth.js)
+    case 15 { alb = mix(select(vec3f(.095, .125, .030), select(vec3f(.17, .045, .035), vec3f(.075, .17, .035), rn > .82), rn > .6), vec3f(.16, .11, .04), ss(.5, .8, g3.a) * .6) * (.6 + .6 * g3.b); gloss = .15; }
+    case 16 { alb = mix(vec3f(.195, .18, .145), vec3f(.27, .25, .205), b1.a) * (.72 + .4 * b3.b); gloss = .03; }
     case 14 { alb = vec3f(.95, .36, .04); gloss = .35; } // the diver's own line
     default { alb = hueOf(rn) * (.75 + .5 * g3.b); gloss = .08; }
   }
-  let inCv = f32(g.cv.x > .5); // no sea growth in the caves, only dust
   if (wood) {
+    alb = mix(alb, mix(vec3f(.070, .060, .048), vec3f(.185, .165, .135), gr) * select(1., .7, mt == 0), worn * select(.6, .35, mt == 5)); // bare, bleached and soft
     alb *= 1. - .5 * chk * near;
-    // seams: grime and shadow in the last centimetre of a plank; iron nails that weep rust down the hull
-    alb *= mix(1., .35 + .65 * ss(.0, .022, i.uv.y), ss(40., 12., dist) * step(i.uv.y, .5) * f32(mt < 2 || mt == 10));
+    // seams: grime and shadow in the last centimetres of a plank; iron nails that weep rust down the hull
+    alb *= 1. - .68 * seam * ss(120., 60., dist);
     if (mt < 2 || mt == 10) { let nu = (fract(i.uv.x / .72) - .5) * .72; let nv = min(abs(i.uv.y - .055), abs(i.uv.y - .225)); let nd = length(vec2f(nu, nv)); alb = mix(alb, vec3f(.05, .028, .016), (ss(.02, .012, nd) + .35 * ss(.06, .0, nd)) * ss(14., 6., dist)); }
+    // rust running down from the port hinges, the chain plates and the bolts of the wales
+    let run = ss(.50, .66, rs1.a * .55 + rs1.b * .15 + rs2.a * .32) * (1. - abs(up)) * (ss(-1.3, -1.9, P.y) * ss(-5.2, -2.6, P.y) + ss(1.1, .5, P.y) * ss(-1.2, .1, P.y) + .25);
+    alb = mix(alb, mix(vec3f(.115, .042, .016), vec3f(.24, .105, .035), rs2.b), sat(run) * .75 * f32(mt == 0 || mt == 10) * (1. - inCv) * ss(.1, .4, aoS));
   }
-  // the sea's work: silt on everything facing up, crust and algae where light reaches, weed towards the keel
-  let aoS = i.ao; let up = n0.y;
-  let silt = ss(.45, .95, up) * ss(.30, .62, b2.a * .5 + b1.b * .35 + g3.b * .2) * select(.8, .35, mt == 11 || mt == 7) * (1. - .6 * inCv);
+  // the sea's work: algae film, crust that stands proud, silt on everything facing up
+  let crust = sea.crust * select(1., .6, mt == 5); alb = mix(alb, vec3f(.055, .080, .040) * (.6 + .8 * b3.b), sea.film * (.35 + .4 * ss(-1., -5., P.y)));
+  alb = mix(alb, sea.c, crust * .92);
   alb = mix(alb, vec3f(.155, .145, .118) * (.8 + .4 * b3.b), silt);
-  let ex = ss(.35, .8, aoS) * (1. - inCv); let crust = ss(.56, .70, b1.a * .5 + b2.b * .3 + b3.a * .25) * ex * (1. - silt);
-  alb = mix(alb, mix(mix(vec3f(.23, .075, .065), vec3f(.30, .20, .12), ss(.4, .62, b2.a)), vec3f(.32, .30, .25), ss(.62, .72, b3.b)) * (.55 + .7 * b3.b), crust * select(.7, .4, mt == 5));
-  alb = mix(alb, vec3f(.055, .080, .040) * (.6 + .8 * b3.b), ss(.44, .66, b1.b * .55 + b2.a * .45) * ex * (.35 + .4 * ss(-1., -5., P.y)) * (1. - silt));
   gloss *= 1. - .8 * max(silt, crust);
   let L = g.sun.xyz; let v1 = vol(i.wp + n0 * 1.5); let v2 = vol(i.wp + n0 * 4.5);
-  let ao = (sat((v1.r - .5) * 8.) * .55 + sat((v2.r - .5) * 2.7) * .45) * aoS * (.6 + .4 * aoS) * (.75 + .25 * h);
+  let ao = (sat((v1.r - .5) * 8.) * .55 + sat((v2.r - .5) * 2.7) * .45) * aoS * (.6 + .4 * aoS) * (.75 + .25 * h) * mix(1., .45 + .9 * b3.b, crust * .8) * (1. - .35 * seam);
   let E = sunE(i.wp.y) * shadow9(i.wp + n0 * .22); let nl = dot(N, L);
   let am = (amb(i.wp, N, v1.g) + side(i.wp, N, sat((v2.r - .5) * 2.7))) * ao;
-  let dl = E * (sat(nl) + select(0., .45 * sat(-nl), mt == 4)) * (.10 + mix(vec3f(.7), ca, ss(.1, .45, dot(n0, L))) * 3.2);
+  let dl = E * (sat(nl) + select(0., .45 * sat(-nl), mt == 4 || mt == 15)) * (.10 + mix(vec3f(.7), ca, ss(.1, .45, dot(n0, L))) * 3.2);
   let tl = torch(i.wp, N) * (.55 + .45 * h);
   let dk = day(i.wp); let lm = lamps(i.wp, N, V, gloss * 2.) * (.3 + .7 * aoS);
   var c = alb * ((dl + am) * dk + tl + lm) * (1. - .55 * metal); if (mt == 14) { c += alb * .035; }
