@@ -2,7 +2,7 @@
 const http = require('http'), fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..'), port = +process.argv[2] || 8124;
 const cache = path.join(require('os').tmpdir(), 'oceanabyss-cache');
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.wgsl': 'text/plain', '.png': 'image/png' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.wgsl': 'text/plain', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 http.createServer((req, res) => {
   if (req.url.startsWith('/.cache/')) { // generated data of the verification runs, in the system's temp folder
     const q = new URL(req.url, 'http://x'), f = path.join(cache, path.basename(q.pathname)); // written in pieces, renamed when complete

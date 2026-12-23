@@ -55,11 +55,11 @@ function gameSave() {
   if (front || PH.on) return; // the front page looks at the ship, not from where the diver is
   reelSave();
   const f = [], r = []; PLACES.forEach((p, i) => { if (FOUND[i]) f.push(p[0]); }); for (let i = 0; i < NREL; i++) if (RELGOT[i]) r.push(i);
-  keep('abyssDive', JSON.stringify({ v: 1, p: [F[CX], F[CY], F[CZ], F[YAW], F[PIT]].map((x) => +x.toFixed(2)), f, r, z: PZ.open.map((o) => +(o >= 1)), t: trackI < 0 ? '' : dest()[0], w: trackI === WP ? [round(WPT[1]), round(WPT[2])] : 0, h: +SKY.h.toFixed(2), s: [...DP.seen], e: FIN.done, q: trackI === QT ? QP : '', k: SKY.told, l: LT.on }));
+  statSave(); keep(SK('abyssDive'), JSON.stringify({ v: 1, p: [F[CX], F[CY], F[CZ], F[YAW], F[PIT]].map((x) => +x.toFixed(2)), f, r, z: PZ.open.map((o) => +(o >= 1)), t: trackI < 0 ? '' : dest()[0], w: trackI === WP ? [round(WPT[1]), round(WPT[2])] : 0, h: +SKY.h.toFixed(2), s: [...DP.seen], e: FIN.done, q: trackI === QT ? QP : '', k: SKY.told, l: LT.on, a: [...WGOT], pt: round(diveT), d: Date.now() }));
 }
 function gameLoad() {
-  let s; try { s = JSON.parse(localStorage.abyssDive || 'null'); } catch {}
-  try { const o = JSON.parse(localStorage.abyssOpt || '{}'); setOpt('look', o.look ?? 1); setOpt('fov', o.fov ?? 1); setOpt('fx', o.fx ?? 1); setOpt('stick', o.stick ?? 1); setOpt('rum', o.rum ?? 0.6); setInv(o.inv); setSwap(o.swap); setSky(o.sky); setStorm(o.storm); for (const k in VOLS) setLevel(k, o.vol?.[k] ?? 1); } catch {}
+  let s; try { s = JSON.parse(lsGet(SK('abyssDive')) || 'null'); } catch {}
+  try { const o = JSON.parse(localStorage.abyssOpt || '{}'); setOpt('look', o.look ?? 1); setOpt('fov', o.fov ?? 1); setOpt('fx', o.fx ?? (CALM ? 0 : 1)); setOpt('txt', o.txt ?? 1); setInvM(o.minv); setTog(o.tog); setFull(o.full); setOpt('stick', o.stick ?? 1); setOpt('rum', o.rum ?? 0.6); setInv(o.inv); setSwap(o.swap); setSky(o.sky); setStorm(o.storm); for (const k in VOLS) setLevel(k, o.vol?.[k] ?? 1); } catch {}
   if (s && s.v === 1 && Array.isArray(s.p) && s.p.length === 5 && s.p.every(Number.isFinite)) {
     F[CX] = clamp(s.p[0], -2500, 2500); F[CY] = clamp(s.p[1], -262, dryAt(s.p[0], s.p[2]) ? 90 : -1); F[CZ] = clamp(s.p[2], -2500, 2500); F[YAW] = s.p[3]; F[PIT] = clamp(s.p[4], -1.5, 1.5);
     PLACES.forEach((p, i) => { if ((s.f || []).includes(p[0])) { FOUND[i] = 1; foundN++; } if (p[0] === s.t) trackI = i; });
@@ -71,21 +71,31 @@ function gameLoad() {
   if (CAP) SKY.next = 1e9;
   // a dive saved before the caves were dug anew may be inside the rock: up to the open water above it
   if (solidAt(F[CX], F[CY], F[CZ]) > 0.1) F[CY] = dryAt(F[CX], F[CZ]) ? landUp(F[CX], F[CY], F[CZ]) : min(hAt(F[CX], F[CZ]) + 4, -2);
-  reelLoad(); F[LGX] = F[CX]; F[LGY] = F[CY]; F[LGZ] = F[CZ]; progress(); saveOff = false;
+  if (s && s.v === 1) { wildLoad(s); diveT = +s.pt || 0; } statLoad(); reelLoad(); F[LGX] = F[CX]; F[LGY] = F[CY]; F[LGZ] = F[CZ]; progress(); saveOff = false;
 }
-$g('nw').onclick = () => { try { localStorage.removeItem('abyssDive'); localStorage.removeItem('abyssLine'); } catch {} saveOff = true; location.reload(); };
 let saveOff = true; // until the saved dive has been read
 addEventListener('pagehide', () => { if (!saveOff && !CAP && !benching) gameSave(); });
 // ---- options (menu sliders)
 function fill(e, t) { const p = (e.value - e.min) / (e.max - e.min); e.style.setProperty('--v', `calc(${(p * 100).toFixed(1)}% + ${(0.5 - p).toFixed(3)} * var(--k, 1em))`); $g(e.id.replace('vo-', 'vn-').replace('op-', 'on-').replace('ph-', 'pv-')).textContent = t; }
 function setOpt(k, v) {
   v = clamp(+v || 0, 0, 2); const e = $g('op-' + k);
-  if (k === 'look') v = lookK = max(v, 0.2); else if (k === 'fov') v = fovK = clamp(v, 0.8, 1.4); else if (k === 'fx') v = camFx = min(v, 1); else if (k === 'stick') v = padK = max(v, 0.3); else v = padRum = min(v, 1);
+  if (k === 'look') v = lookK = max(v, 0.2); else if (k === 'fov') v = fovK = clamp(v, 0.8, 1.4); else if (k === 'fx') v = camFx = min(v, 1); else if (k === 'stick') v = padK = max(v, 0.3); else if (k === 'txt') { v = textK = clamp(v, 0.8, 1.5); document.documentElement.style.setProperty('--ts', v); } else v = padRum = min(v, 1);
   e.value = v; fill(e, `${round(v * 100)}`);
 }
 function setInv(v) { padInv = !!v; $g('iv').textContent = padInv ? 'On' : 'Off'; }
-const keepOpt = () => keep('abyssOpt', JSON.stringify({ look: lookK, fov: fovK, fx: camFx, stick: padK, rum: padRum, inv: padInv, swap: tcSwap, sky: SKY.mode, storm: SKY.on, vol: VOLS }));
-for (const k of ['look', 'fov', 'fx', 'stick', 'rum']) $g('op-' + k).oninput = (e) => { setOpt(k, e.target.value); keepOpt(); };
+// inverted look for the mouse and a finger; the scooter key as a switch; full screen from the next click on, and again with every dive
+const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches; let textK = 1, lookInv = false, runTog = false, fullOn = false;
+function setInvM(v) { lookInv = !!v; $g('im').textContent = lookInv ? 'On' : 'Off'; }
+function setTog(v) { runTog = !!v; $g('sh').className = runTog ? '' : 'on'; $g('ss').className = runTog ? 'on' : ''; ks = padFast = 0; }
+function setFull(v) { fullOn = !!v; $g('fu').textContent = fullOn ? 'On' : 'Off'; }
+async function fullGo() { if (!fullOn || mob || document.fullscreenElement) return; try { await document.documentElement.requestFullscreen(); await navigator.keyboard?.lock?.(['Escape']); } catch {} } // with the lock a tap on Esc is the game's; holding it leaves full screen
+$g('im').onclick = () => { setInvM(!lookInv); keepOpt(); }; $g('sh').onclick = () => { setTog(false); keepOpt(); }; $g('ss').onclick = () => { setTog(true); keepOpt(); };
+$g('fu').onclick = () => { setFull(!fullOn); keepOpt(); if (fullOn) fullGo(); else if (document.fullscreenElement) document.exitFullscreen().catch(() => 0); };
+if (mob || !document.fullscreenEnabled) for (const e of document.querySelectorAll('.fsr')) e.hidden = true;
+PWA.draw = () => { for (const e of document.querySelectorAll('.pwr')) e.hidden = !PWA.on; $g('ins').hidden = !PWA.ask; $g('ino').textContent = PWA.app ? 'Installed' : PWA.ask ? '' : PWA.ready ? /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent)) ? 'Ready. For an icon: Share, then Add to Home Screen' : 'Ready' : 'Getting ready'; };
+$g('ins').onclick = async () => { const e = PWA.ask; if (!e) return; PWA.ask = null; await e.prompt(); PWA.draw(); }; PWA.draw();
+const keepOpt = () => keep('abyssOpt', JSON.stringify({ look: lookK, txt: textK, minv: lookInv, tog: runTog, full: fullOn, fov: fovK, fx: camFx, stick: padK, rum: padRum, inv: padInv, swap: tcSwap, sky: SKY.mode, storm: SKY.on, vol: VOLS }));
+for (const k of ['look', 'fov', 'fx', 'txt', 'stick', 'rum']) $g('op-' + k).oninput = (e) => { setOpt(k, e.target.value); keepOpt(); };
 $g('iv').onclick = () => { setInv(!padInv); keepOpt(); };
 // sound levels: 100 is the mix as made, 0 silent, 150 the most; letting go of a slider plays a sample of the group
 function setLevel(k, v) { v = Number.isFinite(+v) ? clamp(+v, 0, 1.5) : 1; VOLS[k] = v; $g('vo-' + k).value = v; fill($g('vo-' + k), round(v * 100)); if (setVol) setVol(k); }
@@ -128,7 +138,7 @@ function gameTick(dt) {
   if (menu || benching) return;
   // breathing: out for the first 40% of each breath; faster when working hard
   const b0 = F[BRE]; F[BRE] += dt * (0.2 + 0.12 * F[SPD]); if (F[BRE] >= 1) F[BRE] -= 1;
-  const dry = F[SUB] < 0.9; if (dry !== wasDry) { wasDry = dry; sfx |= 256; if (dry && !PZ.told) { PZ.told = 1; toast('Air', say2('W A S D to walk, Space to jump, F to interact', 'Left stick to walk, {A} to jump, {X} to interact', 'Left thumb to walk, the up arrow to jump. Tap a label to use things')); } }
+  const dry = F[SUB] < 0.9; if (dry !== wasDry) { wasDry = dry; sfx |= 256; if (dry && !PZ.told) { PZ.told = 1; toast('Air', say2('{move} to walk, {jump} to jump, {use} to interact', 'Left stick to walk, {A} to jump, {X} to interact', 'Left thumb to walk, the up arrow to jump. Tap a label to use things')); } }
   if (F[BRE] < b0 && !UB[81]) { sfx |= 1; bubN = 9 + rnd() * 6 | 0; bubT = 0; }
   if (bubN > 0 && (bubT -= dt) <= 0) {
     const n = bubN > 5 ? 2 : 1; bubT = 0.06 + rnd() * 0.09; bubN -= n;
@@ -144,14 +154,14 @@ function gameTick(dt) {
     if (x * x + z * z < r * r && (Y === undefined ? F[CVK] < 0.9 : abs(F[CY] - Y) < 20)) { FOUND[i] = 1; foundN++; sfx |= 2; toast(PLACES[i][0], foundN === PLACES.length ? 'Every place in the ocean charted' : `Discovered · ${foundN} of ${PLACES.length}`); progress(); if (trackI === i) trackI = -1; gameSave(); }
   }
   if (trackI === WP && hypot(WPT[1] - F[CX], WPT[2] - F[CZ]) < 10) { trackI = -1; cmpYaw = 1e9; sfx |= 16; toast('Waypoint reached', ''); }
-  reelTick(dt); storyTick(dt); landTick(dt); qTick(dt);
+  reelTick(dt); storyTick(dt); landTick(dt); qTick(dt); achTick(dt);
   if (toastT > 0 && (toastT -= dt) <= 0) toastEl.className = '';
   compass();
   if ((hudT += dt) > 0.2) { hudT = 0; const up = LAND.zone && F[CY] > 1.9, s = `${max(0, up ? F[CY] - 1.7 : -F[CY]).toFixed(0)}`; if (dEl.textContent !== s) dEl.textContent = s; if (up !== hudUp) { hudUp = up; dEl.nextElementSibling.textContent = up ? 'm up' : 'm deep'; } }
   if ((saveT += dt) > 10) { saveT = 0; if (!CAP) gameSave(); }
 }
 // first dive: the controls, one line at a time
-const HINTS = ['W A S D  to swim, the mouse to look', 'E  up · Q  down · hold Shift  for the scooter', 'T  torch · M  map, right-click it to set a waypoint · J  quests', 'Race to the surface with Shift, aiming up, to leap out of the water', 'Sinkholes lead down into the caves. Press F at the stake on the rim to clip on your line', 'Relics glint near the places you find. F picks one up. Each is a page of the log, L opens it'];
+const HINTS = ['{move}  to swim, the mouse to look', '{up}  up · {down}  down · {run}  for the scooter', '{torch}  torch · {map}  map, right-click it to set a waypoint · {quests}  quests', 'Race to the surface with {run}, aiming up, to leap out of the water', 'Sinkholes lead down into the caves. Press {use} at the stake on the rim to clip on your line', 'Relics glint near the places you find. {use} picks one up. Each is a page of the log, {log} opens it'];
 const PHINTS = ['Left stick to swim, right stick to look', '{A} or {RB} up · {B} or {LB} down · hold {RT} for the scooter', 'D-pad up for the torch · {Y} for the map, {X} on it sets a waypoint · D-pad left for quests', 'Race to the surface with {RT}, aiming up, to leap out of the water', 'Sinkholes lead down into the caves. Press {X} at the stake on the rim to clip on your line', 'Relics glint near the places you find. {X} picks one up. Each is a page of the log, D-pad down opens it'];
 const THINTS = ['Left thumb to swim, right thumb to look', 'Hold the double arrow for the scooter, or tap it twice to keep it on', 'Arrows to go up and down, torch and map at the top', 'Race to the surface on the scooter, aiming up, to leap out of the water', 'Sinkholes lead down into the caves. At the stake on the rim, tap the label to clip on your line', 'Relics glint near the places you find. Tap the label to pick one up. Each is a page of the log. The log and your quests are in the menu'];
 let hintI = 0;

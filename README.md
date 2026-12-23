@@ -17,7 +17,12 @@ This version is built on **[Abyssal Garden](https://github.com/Noniv/abyssal-gar
 - **A story to put together:** 41 places to discover and 30 relics to recover. Each relic is a page of one log, kept in the logbook with a clue to the next. When the last page is in, go back to the galleon and ring her bell. Your dive is saved in the browser.
 - **Quests with waypoints:** the quest page sets out the story step by step, with a hint for each place, a plainer one if you want it, and a waypoint. It leads you to the right sinkhole and through the passages to a hidden chamber, back out again, and on to the next step.
 - **Photo mode:** stop the dive, fly the camera up to 40 m from the diver, set the hour, storm, lens, brightness, colour and focus blur, and save a PNG as large as the window or in 4K.
-- **Day, night and storms:** a day lasts about 18 minutes. The light changes above and below the water, plankton flashes around you in the dark, and now and then a storm crosses with rain, swell and lightning. Time of day and storms can be set under View in the menu.
+- **A wildlife log:** photograph an animal in photo mode and it goes into the logbook with your picture, cut out around it. There are 19 to find, five of them only in the deep.
+- **24 achievements**, with your records for the highest leap, the highest dive, the deepest point and the distance swum.
+- **Three saved dives.** Each can be saved to a file and loaded again, in another browser or on another device. Starting a new dive asks first.
+- **Your own keys:** click a key under Controls to change it. Settings also has inverted look, text size, less camera motion, a scooter key that works as a switch, and full screen.
+- **Plays offline:** the web page keeps the last version for when there is no connection, and can be installed as an app. `sw.js`, `manifest.webmanifest` and the icons (drawn by `tools/icon.mjs`) are only for that. `index.html` on its own is still the whole game.
+- **Day, night and storms:** a day lasts about 18 minutes. The light changes above and below the water, plankton flashes around you in the dark, and now and then a storm crosses with rain, swell and lightning. Time of day and storms can be set under Settings in the menu.
 - **Rare meetings in the deep:** five animals come up out of the dark over the deepest ground. The logbook keeps the ones you have met.
 - **Swimming with weight:** thrust against water drag, glide, drift and swell, a scooter that spools up, and solid collision with rock, wrecks and the galleon's decks.
 - **A diver's torch.** It gets brighter the deeper you go and inside the wreck.

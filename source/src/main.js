@@ -885,7 +885,7 @@ function step(dtr) {
   {
     if (padN) padTick(dt);
     // looking: in water through two cascaded low-pass stages, a body in water turns softly; on foot and in the air at once
-    const kq = F[SUB] < 0.6 || F[AIR] ? 1 : 1 - exp(-dt * 30); lkx += mdx * 0.0022; lky += mdy * 0.0022; mdx = 0; mdy = 0;
+    const kq = F[SUB] < 0.6 || F[AIR] ? 1 : 1 - exp(-dt * 30); lkx += mdx * 0.0022; lky += mdy * (lookInv ? -0.0022 : 0.0022); mdx = 0; mdy = 0;
     const ax = lkx * kq, ay = lky * kq; lkx -= ax; lky -= ay; l2x += ax; l2y += ay;
     const dyw = l2x * kq, dpt = l2y * kq; l2x -= dyw; l2y -= dpt;
     const yaw = F[YAW] + dyw; let pitch = F[PIT] - dpt; pitch = pitch < -1.55 ? -1.55 : pitch > 1.55 ? 1.55 : pitch;
@@ -911,41 +911,41 @@ function step(dtr) {
 
 // ---------------------------------------------------------------- input
 const key = (e, v) => {
-  switch (e.code) {
+  if (v && mapOn && /^(Arrow(Up|Down)|Backspace)$/.test(e.code)) { if (!e.repeat) mapPick(e.code === 'ArrowUp' ? -1 : e.code === 'ArrowDown' ? 1 : 0); return; }
+  const c = kc(e); if (v && !e.ctrlKey && !e.metaKey && (c === 'Space' || KM.has(e.code)) && !(PH.on && document.activeElement !== body)) e.preventDefault();
+  switch (c) {
     case 'KeyW': kf = v; break; case 'KeyS': kb = v; break; case 'KeyA': kl = v; break; case 'KeyD': kr = v; break;
-    case 'KeyE': case 'Space': ku = v; if (e.code === 'Space') e.preventDefault(); break; case 'KeyQ': kd = v; break; case 'ShiftLeft': case 'ShiftRight': ks = v; break;
+    case 'KeyE': case 'Space': ku = v; break; case 'KeyQ': kd = v; break; case 'ShiftLeft': if (!runTog) ks = v; else if (v && !e.repeat) ks ^= 1; break;
     default: if (v && !e.repeat) {
-      if (e.code === 'KeyH') { hud = !hud; hTot = 0; hPer = 1e9; info.textContent = ''; }
-      else if (e.code === 'KeyU') mute();
-      else if (e.code === 'KeyT') { torchOn = !torchOn; sfx |= 16; }
-      else if (e.code === 'KeyM') mapKey();
-      else if (e.code === 'KeyL') logKey();
-      else if (e.code === 'KeyJ') questKey();
-      else if (e.code === 'KeyP') photoStart();
-      else if (e.code === 'KeyF') puzzleUse();
-      else if (e.code === 'Escape') back();
-      else if (mapOn && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) mapPick(e.code === 'ArrowUp' ? -1 : 1);
-      else if (mapOn && e.code === 'Backspace') mapPick(0);
-      else if (e.code >= 'Digit1' && e.code <= 'Digit6') lookAt(...POSES[e.code.charCodeAt(5) - 49]);
+      if (c === 'KeyH') { hud = !hud; hTot = 0; hPer = 1e9; info.textContent = ''; }
+      else if (c === 'KeyU') mute();
+      else if (c === 'KeyT') { torchOn = !torchOn; sfx |= 16; }
+      else if (c === 'KeyM') mapKey();
+      else if (c === 'KeyL') logKey();
+      else if (c === 'KeyJ') questKey();
+      else if (c === 'KeyP') photoStart();
+      else if (c === 'KeyF') puzzleUse();
+      else if (c === 'Escape') back();
+      else if (c >= 'Digit1' && c <= 'Digit6') lookAt(...POSES[c.charCodeAt(5) - 49]);
     }
   }
 };
 // behind the menu only the stats and mute keys work
 // (Esc closes whatever is open: the map, then the menu once the dive has begun)
 addEventListener('keydown', (e) => {
-  if (menu && (e.code === 'Escape' || (e.code === 'KeyL' && !logEl.hidden) || (e.code === 'KeyJ' && !qsEl.hidden)) && dived && !e.repeat) { go(); return; }
+  const c = kc(e); if (menu && (c === 'Escape' || (c === 'KeyL' && !logEl.hidden) || (c === 'KeyJ' && !qsEl.hidden)) && dived && !e.repeat) { go(); return; }
   if (PH.on) { photoKeys(e); return; }
-  if (menu && dived && !front && !e.repeat && (e.code === 'KeyL' || e.code === 'KeyJ')) { const b = $(e.code === 'KeyL' ? 'lb' : 'qb'); panel(b); mark(b); return; }
-  if (menu && e.code !== 'KeyH' && e.code !== 'KeyU') return; sound(); if (e.code !== 'Escape') regrab(); key(e, 1);
+  if (menu && dived && !front && !e.repeat && (c === 'KeyL' || c === 'KeyJ')) { const b = $(c === 'KeyL' ? 'lb' : 'qb'); panel(b); mark(b); return; }
+  if (menu && c !== 'KeyH' && c !== 'KeyU') return; sound(); if (c !== 'Escape') regrab(); key(e, 1);
 });
 addEventListener('keyup', (e) => key(e, 0));
-const release = () => { kf = kb = kl = kr = ku = kd = ks = 0; touchDrop(); };
-const capture = () => { sound(); const p = canvas.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => canvas.requestPointerLock()).catch(() => 0); };
+const release = () => { kf = kb = kl = kr = ku = kd = ks = padFast = 0; touchDrop(); };
+const capture = () => { sound(); const p = canvas.requestPointerLock({ unadjustedMovement: true }); return p && p.catch ? p.catch(() => canvas.requestPointerLock()).catch(() => 0) : Promise.resolve(); };
 // Esc in the browser frees the mouse, and it can't be taken back until a second later and a key or button is pressed:
 // after Esc has closed the map or the menu, the first chance is used
 let freeT = -1e9, wantLock = false, grabT = 0, dived = false;
 const regrab = () => { const n = performance.now(); if (wantLock && !menu && !PH.on && !mob && !touchOn && !document.pointerLockElement && n - freeT > 1300 && n - grabT > 300 && (!navigator.userActivation || navigator.userActivation.isActive)) { grabT = n; capture(); } };
-function back() { if (performance.now() - freeT < 250) return; if (mapOn) { mapKey(); wantLock = true; } else ui(true); }
+function back() { if (performance.now() - freeT < 250) return; if (mapOn) { mapKey(); wantLock = true; } else if (document.pointerLockElement) document.exitPointerLock(); else ui(true); }
 canvas.addEventListener('click', () => { if (mapOn || PH.on) return; if (document.pointerLockElement === canvas) puzzleUse(); else capture(); });
 addEventListener('mousemove', (e) => { if (mapOn && !menu) { mapMove(e, document.pointerLockElement === canvas); return; } if (document.pointerLockElement === canvas) { const k = lookK * F[FOV] / 0.6; mdx += e.movementX * k; mdy += e.movementY * k; } else regrab(); });
 addEventListener('blur', release);
@@ -956,7 +956,7 @@ addEventListener('blur', release);
 let menu = true, front = 0; // front: seconds spent on the front page
 const HOME = new Float64Array(6), bDive = $('d'), ITEMS = [...$('g').children], seen = (b) => !b.hidden && !b.classList.contains(front ? 'pz' : 'fr');
 const mark = (b) => { for (const x of ITEMS) x.classList.toggle('cur', x === b); };
-const panel = (b) => { const on = b && !b.classList.contains('on'); for (const x of ITEMS) x.classList.toggle('on', on && x === b); const P = on ? b.dataset.p.split(' ') : []; for (const k of ['op', 'au', 'k', 'kp', 'gp', 'kt', 'lg', 'qs']) $(k).hidden = !P.includes(k); if (P.includes('lg')) logDraw(); if (P.includes('qs')) questOpen(); };
+const panel = (b) => { const on = b && !b.classList.contains('on'); for (const x of ITEMS) x.classList.toggle('on', on && x === b); const P = on ? b.dataset.p.split(' ') : []; for (const k of ['op', 'au', 'k', 'kp', 'gp', 'kt', 'lg', 'qs', 'sv', 'nd']) $(k).hidden = !P.includes(k); if (kWait) kStop(); if (P.includes('sv')) { svAsk = -1; savesDraw(); } if (P.includes('nd')) newDraw(); if (P.includes('lg')) logDraw(); if (P.includes('qs')) questOpen(); };
 for (const b of ITEMS) { b.onmouseenter = b.onfocus = () => mark(b); if (b.dataset.p) b.onclick = () => panel(b); }
 $('g').onmouseleave = () => mark(ITEMS.find((b) => b.classList.contains('on')) || bDive);
 addEventListener('keydown', (e) => { // arrows walk the list
@@ -969,14 +969,14 @@ const whereAmI = () => {
   return [y > -1.5 ? 'At the surface,' : `${d} m down,`, n ? `near the ${n}` : F[CVK] > 0.5 ? 'deep in the caves' : 'in open water'];
 };
 const words = () => {
-  const T = front ? ['Ocean', 'Abyss'] : whereAmI(); $('h1').replaceChildren(T[0], document.createElement('br'), T[1]); bDive.textContent = !front ? 'Resume' : foundN || nRel ? 'Continue dive' : 'Dive in'; $('nw').hidden = !(foundN || nRel);
-  $('ft').textContent = !front ? say2('Esc to go back to the water', '{B} to go back to the water', '') : foundN || nRel ? `${foundN} of ${PLACES.length} places found, ${nRel} of ${NREL} relics` : '';
+  const T = front ? ['Ocean', 'Abyss'] : whereAmI(); $('h1').replaceChildren(T[0] + ' ', document.createElement('br'), T[1]); bDive.textContent = !front ? 'Resume' : foundN || nRel ? 'Continue dive' : 'Dive in'; $('nw').hidden = !(foundN || nRel);
+  $('ft').textContent = !front ? say2('Esc to go back to the water', '{B} to go back to the water', '') : foundN || nRel ? `${SLOT || slotRead(1) || slotRead(2) ? `Dive ${SLOT + 1}: ` : ''}${foundN} of ${PLACES.length} places found, ${nRel} of ${NREL} relics` : '';
 };
 // off the galleon's bow, rocking a little
 const BOWV = bowView();
 const frontPose = (dt) => {
-  front += dt; const [a, b] = BOWV, dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2]; F[CX] = a[0]; F[CY] = a[1] + 0.12 * sin(front * 0.4); F[CZ] = a[2]; F[YAW] = atan2(dx, -dz) + 0.012 * sin(front * 0.13); F[PIT] = atan2(dy, hypot(dx, dz)) + 0.006 * sin(front * 0.21);
-  F[VX] = F[VY] = F[VZ] = F[SPD] = F[FEX] = F[FEY] = 0; F[ROL] = 0.008 * sin(front * 0.3); F[FOV] = 0.6 * fovK; F[LGX] = F[CX]; F[LGY] = F[CY]; F[LGZ] = F[CZ];
+  front += dt; const [a, b] = BOWV, dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2]; F[CX] = a[0]; F[CY] = a[1] + 0.12 * sin(front * 0.4); F[CZ] = a[2]; F[YAW] = atan2(dx, -dz) + 0.012 * camFx * sin(front * 0.13); F[PIT] = atan2(dy, hypot(dx, dz)) + 0.006 * camFx * sin(front * 0.21);
+  F[VX] = F[VY] = F[VZ] = F[SPD] = F[FEX] = F[FEY] = 0; F[ROL] = 0.008 * camFx * sin(front * 0.3); F[FOV] = 0.6 * fovK; F[LGX] = F[CX]; F[LGY] = F[CY]; F[LGZ] = F[CZ];
 };
 const jump = () => { F[S2X] = 1e9; F[VX] = F[VY] = F[VZ] = 0; F[LGX] = F[CX]; F[LGY] = F[CY]; F[LGZ] = F[CZ]; cmpYaw = 1e9; };
 // a new dive: open sand east of the galleon, facing her, some 60 m short of the first place and clear of every relic
@@ -994,7 +994,8 @@ const go = () => {
   // phones: go fullscreen and ask for landscape; where that is refused the CSS rotation still applies
   if (mob) document.documentElement.requestFullscreen?.()?.then(() => screen.orientation.lock('landscape')).catch(() => 0);
   if (mob) navigator.wakeLock?.request('screen').catch(() => 0); // the scooter can run on without a finger on the screen
-  if (padOn) padSound(); else if (!mob && !touchOn) capture();
+  const held = padOn ? padSound() : !mob && !touchOn && capture();
+  if (held?.then) held.then(fullGo); else fullGo(); // the mouse first: asked for together, the browser refuses it
 };
 bDive.onclick = go; $('o').onclick = () => ui(true); $('mm').onclick = () => { go(); if (!mapOn) mapKey(); };
 $('pm').onclick = () => { ui(false); dived = true; photoStart(); };
@@ -1057,7 +1058,7 @@ if (CAP) {
   // one of every living thing in rows on the open seabed round (x, z): k from .. to, seeds from sd
   window.__studio = (x, z, a, b, sd, sc, w = 1.5) => { const s = slotKey.indexOf(floor(x / TS) * 4096 + floor(z / TS)); if (s < 0) return 'no tile'; for (let k = 0; k < RK; k++) slotNR[s * RK + k] = 0; slotNL[s] = 0; const n = b - a, W = min(n, 6); for (let i = 0; i < n; i++) { const k = RP + a + i, px = x + (i % W - (W - 1) / 2) * w, pz = z - (i / W | 0) * w * 1.1, sp = k < RT ? k - RP : k - RT, q = i * 0.7; Q.writeBuffer(bOutR, (s * RK + k) * RCAP * 48, new Float32Array([px, hAt(px, pz) - 0.04 * (k < RT ? 1 : 0), pz, sc, 0, sin(q), 0, cos(q), k < RT ? isSponge(sp) ? 4 : 5 : 14, (sd + i * 0.377) % 1, 1, sp])); slotNR[s * RK + k] = 1; } return s; };
   window.__mon = () => MON.map((m, i) => [MONS[i][0], m.hard ? [m.hard.nv, m.hard.to.map((v) => v / 3 | 0)] : [m.mesh.nv, m.mesh.ib.length / 3]]);
-  window.__ph = { P: PH, start: photoStart, end: photoEnd, take: photoTake, set: photoSet, shoot: async () => { const b = new Uint8Array(await (await photoShoot()).arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768)); return btoa(s); } };
+  window.__ph = { TIME, see: () => [...wildSee().values()].map((q) => [q.id, +q.x.toFixed(2), +q.y.toFixed(2), +q.s.toFixed(2)]), log: photoLog, P: PH, start: photoStart, end: photoEnd, take: photoTake, set: photoSet, shoot: async () => { const b = new Uint8Array(await (await photoShoot()).arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768)); return btoa(s); } };
   window.__q = { set: (g) => qFollow(g), get: () => { qAim(); return [trackI === QT ? QP : '', qVia, ...QPT]; }, steps: () => CHAPS.map((_, c) => qSteps(c)), done: qDone, way: qWay, net: qNet };
   window.__ship = () => [SHIP.c, SHIP.q, GAL.nv, GAL.ib.length / 3, GAL.nExt / 3, GAL.nBig / 3];
   window.__ready = true;

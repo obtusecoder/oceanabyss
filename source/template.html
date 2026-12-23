@@ -19,7 +19,7 @@ html {
 body {
   position: fixed; top: 0; left: 0; width: 100%; height: 100%; margin: 0; overflow: hidden;
   background: radial-gradient(#0b3a4d, #03131c 70%);
-  font: 700 clamp(13px, calc(.7 * var(--vw)) + calc(.9 * var(--vh)), 36px)/1.4 system-ui, sans-serif; color: #e8fbff;
+  font: 700 calc(var(--ts, 1) * clamp(13px, calc(.7 * var(--vw)) + calc(.9 * var(--vh)), 36px))/1.4 system-ui, sans-serif; color: #e8fbff;
   -webkit-user-select: none; user-select: none;
 }
 /* a phone held upright gets the whole page turned on its side, so the scene is always landscape */
@@ -40,7 +40,7 @@ body {
 #m {
   --x: max(calc(6.9 * var(--vw)), var(--sl) + 2em); position: absolute; inset: 0; color: #f2fbfc;
   background: linear-gradient(90deg, #021b27e6, #021b2799 26%, #021b2700 56%);
-  font: 400 clamp(13px, calc(.55 * var(--vw)) + calc(.95 * var(--vh)), 34px)/1.4 Inter, "Segoe UI", system-ui, sans-serif; transition: opacity .4s, visibility .4s;
+  font: 400 calc(var(--ts, 1) * clamp(13px, calc(.55 * var(--vw)) + calc(.95 * var(--vh)), 34px))/1.4 Inter, "Segoe UI", system-ui, sans-serif; transition: opacity .4s, visibility .4s;
 }
 .m:not(.f) #m { background: linear-gradient(90deg, #021b27e6, #021b2799 26%, #021b2700 56%), linear-gradient(270deg, #021b27b3, #021b2700 60%); }
 .m #m:has(#pn > :not([hidden])) { background: linear-gradient(90deg, #021b27e6, #021b2799 26%, #021b2700 56%), linear-gradient(270deg, #021b27d9, #021b27a6 38%, #021b2700 66%); }
@@ -63,7 +63,7 @@ p { margin: 0; }
 button { border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 :focus-visible { outline: 2px solid #ffd36b; outline-offset: 4px; }
 #g { display: flex; flex-direction: column; align-items: flex-start; }
-#g > button { position: relative; padding: 0 1em 0 0; font-size: min(1.5em, calc(5.4 * var(--vh))); font-weight: 300; line-height: 2; opacity: .72; text-align: left; transition: opacity .15s; outline: none; }
+#g > button { position: relative; padding: 0 1em 0 0; font-size: min(1.5em, calc(4.1 * var(--vh))); font-weight: 300; line-height: 2; opacity: .72; text-align: left; transition: opacity .15s; outline: none; }
 #g > button:before { content: ""; position: absolute; right: calc(100% + 1.1em); top: 50%; width: calc(100 * var(--vw)); height: 2px; margin-top: -1px; background: #ffd36b; transform: scaleX(0); transform-origin: 100%; transition: transform .2s; }
 #g > .cur, #g > .on { opacity: 1; font-weight: 500; }
 #g > .cur:before { transform: none; }
@@ -88,6 +88,15 @@ a:hover, a:focus-visible { opacity: 1; text-decoration: underline; text-underlin
 #op button:hover, #au button:hover, #gp button:hover, #lg button:hover, #qs button:hover { opacity: 1; }
 #op .on, #lg .on, #qs .on { opacity: 1; border-color: #ffd36b; }
 #op .on, .lt .on, .ll .on { pointer-events: none; }
+#ino { opacity: .65; text-wrap: balance; }
+/* saved dives, and the question before a new one */
+#sv, #nd { display: grid; gap: min(1.5em, calc(3 * var(--vh))); }
+#sv p, #nd p { display: flex; flex-wrap: wrap; gap: .2em 1.6em; } #sv button, #nd button { opacity: .75; padding: .2em 0; border-bottom: 2px solid #ffffff40; } #sv button:hover, #nd button:hover { opacity: 1; border-color: #ffd36b; }
+.sr { padding-left: 1.2em; border-left: 2px solid #ffffff30; } .sr.on { border-color: #ffd36b; } .sr b { font-weight: 500; } .sr span { opacity: .7; } .sr .qb { margin-top: .4em; } .nh { font-size: 1.3em; }
+/* the logbook's other pages */
+.lv { font-size: 1.1em; } #lg .ll .no { opacity: .4; } #lg .ll .no.on, #lg .ll .no:hover { opacity: .8; } .wl { display: flex; gap: 1.2em; align-items: flex-start; min-height: 0; } .wl img { width: 14em; border-radius: .3em; flex: none; } #lg:has(.wl) .ll { columns: 2; }
+.ac { display: grid; grid-template-columns: 1fr 1fr; gap: .7em 1.6em; } .ac p { opacity: .5; } .ac .ok { opacity: 1; } .ac b { display: block; font-weight: 500; } .ac .ok b { color: #ffd36b; } .ac span { display: block; font-size: .86em; opacity: .8; line-height: 1.3; }
+@media (prefers-reduced-motion: reduce) { * { transition-duration: .01s !important; } }
 /* the logbook: chapters, the pages of one, the page itself, the next clue */
 #lg, #qs { display: grid; gap: min(1.3em, calc(2.6 * var(--vh))); font-size: .98em; }
 .lt { display: flex; flex-wrap: wrap; gap: .3em 1.4em; }
@@ -119,6 +128,7 @@ input[type=range]::-moz-range-thumb { width: 1em; height: 1em; border: 0; border
 #k i, #kp i { grid-column: span 2; }
 #k > p, #kp > p, #kt > p { grid-column: 1 / -1; margin: .9em 0 0; opacity: .6; font-size: .9em; line-height: 1.5; max-width: 34em; }
 #k b, #kp b, #kt b { font-weight: 500; }
+#k button { font-weight: 500; border-bottom: 2px solid #ffffff40; } #k button:hover, #k button.on, #krs:hover { border-color: #ffd36b; } #k button.on { color: #ffd36b; } #k button + button { margin-left: .45em; } #k #krs { margin-left: 1.2em; }
 #k span, #kp span, #kt span { opacity: .8; }
 /* a controller: its own list of buttons while it is in use, its settings while it is connected, no mouse pointer */
 html:not(.pad) #kp, html:not(.pads) #gp, .pad #k, .touch #k, .pad #kt, html:not(.touch) #kt { display: none; }
@@ -146,7 +156,7 @@ html:not(.pad) #kp, html:not(.pads) #gp, .pad #k, .touch #k, .pad #kt, html:not(
 }
 #mp[hidden], body:not(.g) #mp { display: none; }
 #mc { width: min(calc(86 * var(--vh)), calc(62 * var(--vw))); height: min(calc(86 * var(--vh)), calc(62 * var(--vw))); border-radius: 14px; box-shadow: 0 0 0 1px #7ff3ff55, 0 0 0 6px #04121b, 0 0 0 7px #7ff3ff33, 0 1.2em 3em #000c; }
-#ml { width: min(22em, calc(30 * var(--vw))); max-height: min(calc(86 * var(--vh)), calc(62 * var(--vw))); overflow: hidden; font: 600 clamp(7px, min(calc(1.0 * var(--vh)), calc(.8 * var(--vw))), 16px)/1 system-ui, sans-serif; letter-spacing: .02em; }
+#ml { width: min(22em, calc(30 * var(--vw))); max-height: min(calc(86 * var(--vh)), calc(62 * var(--vw))); overflow: hidden; font: 600 calc(min(var(--ts, 1), 1.25) * clamp(7px, min(calc(1.0 * var(--vh)), calc(.8 * var(--vw))), 16px))/1 system-ui, sans-serif; letter-spacing: .02em; }
 #mk { position: absolute; left: 0; top: 0; display: flex; align-items: flex-start; will-change: transform; }
 #mk svg { width: 22px; height: 22px; fill: #fff; stroke: #03222d; stroke-width: 1.6; filter: drop-shadow(0 1px 3px #000); }
 #mq { margin: 20px 0 0 -4px; padding: .3em .6em; border-radius: .4em; background: #04121be6; font-size: 13px; font-weight: 600; white-space: nowrap; }
@@ -187,18 +197,19 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
 #ln { position: absolute; left: 1.7em; bottom: 5.4em; font-size: .85em; font-weight: 600; color: #ffb36b; }
 #pr { position: absolute; top: 58%; left: 0; right: 0; text-align: center; font-weight: 600; opacity: 0; transition: opacity .15s; }
 #pr.on { opacity: 1; }
-#pr b:before { content: "F"; }
+#pr b:before { content: var(--kf, "F"); }
 .pad #pr b:before { content: var(--px, "X"); }
 #pr b { display: inline-block; min-width: 1.3em; margin-right: .5em; padding: .15em .4em; border-radius: .3em; background: #e8fbff; color: #03222d; text-shadow: none; }
 
 /* photo mode: the picture, and a panel that can be put away */
 .ph #hd, .ph #o, .ph #i, #ph[hidden], body:not(.g) #ph { display: none !important; }
 .ph #c { cursor: grab; } .ph #c:active { cursor: grabbing; }
-#ph { position: absolute; inset: 0; pointer-events: none; color: #f2fbfc; font: 400 clamp(12px, calc(.4 * var(--vw) + .75 * var(--vh)), 26px)/1.4 Inter, "Segoe UI", system-ui, sans-serif; }
+#ph { position: absolute; inset: 0; pointer-events: none; color: #f2fbfc; font: 400 calc(var(--ts, 1) * clamp(12px, calc(.4 * var(--vw) + .75 * var(--vh)), 26px))/1.4 Inter, "Segoe UI", system-ui, sans-serif; }
 #pc { position: absolute; right: 1.6em; top: 50%; transform: translateY(-50%); width: 23em; max-height: calc(94 * var(--vh)); overflow: auto; scrollbar-width: none; box-sizing: border-box; padding: 1.2em 1.4em; border-radius: .7em; background: #021b27c7; display: grid; grid-template-columns: 7em 1fr 4em; align-items: center; row-gap: .35em; pointer-events: auto; }
 #pc output { text-align: right; font-variant-numeric: tabular-nums; }
 .pb { grid-column: 1 / -1; display: flex; justify-content: space-between; margin-top: .6em; }
 #pc button { padding: .15em 0; border-bottom: 2px solid #ffffff40; } #pc button:hover { border-color: #ffd36b; } #ph-go { font-weight: 600; color: #ffd36b; }
+#ph-in { grid-column: 1 / -1; margin: .5em 0 0; font-size: .9em; color: #ffd36b; }
 #ph-t { grid-column: 1 / -1; margin: .6em 0 0; font-size: .88em; opacity: .7; text-wrap: pretty; }
 #ph-sh { display: none; position: absolute; right: calc(var(--sr) + 1.4em); top: calc(var(--st) + 1.2em); padding: .5em 1em; border-radius: 2em; background: #021b2780; pointer-events: auto; }
 .phx #pc { display: none; } .phx.touch #ph-sh { display: block; }
@@ -243,12 +254,13 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
 .touch #ml { width: min(26em, calc(36 * var(--vw))); max-height: calc(92 * var(--vh)); font-size: 13px; }
 .touch #ml .mr { padding: .85em .7em; }
 .touch #ml .mf { font-size: .9em; }
-.touch #mk { display: none; }
-.touch #m { font-size: clamp(14px, calc(.55 * var(--vw) + .95 * var(--vh)), 34px); }
+.touch #mk, .touch .nt { display: none !important; }
+.touch #m { font-size: calc(var(--ts, 1) * clamp(14px, calc(.55 * var(--vw) + .95 * var(--vh)), 34px)); }
 .touch #g > button { line-height: 2.15; font-size: min(1.5em, calc(4.5 * var(--vh))); }
+@media (max-height: 30em), (orientation: portrait) and (pointer: coarse) and (max-width: 30em) { .m.f #h1 { font-size: calc(9 * var(--vh)); margin-bottom: .3em; } .m.f #h1 br { display: none; } .touch .f #g > button { line-height: 1.88; } .m.f #a { bottom: calc(9 * var(--vh)); } }
 /* photo mode on a phone: a narrow panel at the edge, the up and down buttons beside it */
 .ph #tc > [data-t=fast], .ph #tc > [data-t=torch], .ph #tc > [data-t=chart] { display: none !important; }
-.touch #ph { font-size: clamp(12px, calc(3.35 * var(--vh)), 19px); }
+.touch #ph { font-size: calc(min(var(--ts, 1), 1.15) * clamp(12px, calc(3.35 * var(--vh)), 19px)); }
 .touch #pc { right: calc(var(--sr) + .6em); width: 21em; padding: .7em 1em; row-gap: 0; grid-template-columns: 6em 1fr 3.6em; } .touch #pc button { padding: .35em .2em; }
 .touch #pc input[type=range] { height: 2em; } .touch #ph-t, .touch .pz4 { display: none; }
 .touch.ph:not(.phx) #tc > [data-t=up], .touch.ph:not(.phx) #tc > [data-t=down] { right: calc(var(--sr) + 21em); }
@@ -294,7 +306,9 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
     <label for=ph-sat>Colour</label><input id=ph-sat type=range min=0 max=1.6 step=.05><output id=pv-sat></output>
     <label for=ph-blur>Focus blur</label><input id=ph-blur type=range min=0 max=1 step=.05><output id=pv-blur></output>
     <div class=pb><span>World <button id=ph-mv></button></span><span>Torch <button id=ph-tr></button></span><span class=pz4>Size <button id=ph-sz></button></span></div>
-    <div class=pb><button id=ph-go>Save photo</button><button id=ph-rs>Reset</button><button id=ph-hd>Hide</button><button id=ph-ex2>Done</button></div>
+    <p id=ph-in></p>
+    <div class=pb><button id=ph-go>Save photo</button><button id=ph-lg hidden>Add to logbook</button></div>
+    <div class=pb><button id=ph-rs>Reset</button><button id=ph-hd>Hide</button><button id=ph-ex2>Done</button></div>
     <p id=ph-t></p>
   </div>
   <button id=ph-sh>Show panel</button><div id=pq></div>
@@ -306,14 +320,14 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
       <div id=l><div id=p><i id=b></i></div><p id=s>Diving…</p><p id=w hidden>Use Google Chrome for optimal experience</p></div>
       <div id=g>
         <button id=d>Dive in</button>
-        <button id=nw class=fr hidden>New dive</button>
+        <button id=nw class=fr data-p=nd hidden>New dive</button>
+        <button id=sb class=fr data-p=sv>Saved dives</button>
         <button id=qb data-p=qs>Quests</button>
         <button id=lb data-p=lg>Logbook</button>
         <button id=mm class=pz>Map</button>
         <button id=pm class=pz>Photo mode</button>
-        <button class=fr data-p="op au">Settings</button>
-        <button class=pz data-p=op>View</button>
-        <button class=pz data-p=au>Sound</button>
+        <button data-p=op>Settings</button>
+        <button data-p=au>Sound</button>
         <button data-p="k kp gp kt">Controls</button>
         <button id=lv class=pz>Leave dive</button>
       </div>
@@ -322,13 +336,21 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
   <div id=pn>
     <div id=qs hidden></div>
     <div id=lg hidden></div>
+    <div id=sv hidden></div>
+    <div id=nd hidden></div>
+    <input id=fi type=file accept=".json,application/json" hidden>
     <div id=op hidden>
       <label for=op-look>Look speed</label><input id=op-look type=range min=.3 max=2 step=.05><output id=on-look></output>
+      <span>Invert look</span><p><button id=im>Off</button></p>
       <label for=op-fov>Field of view</label><input id=op-fov type=range min=.8 max=1.4 step=.02><output id=on-fov></output>
       <label for=op-fx>Camera motion</label><input id=op-fx type=range min=0 max=1 step=.05><output id=on-fx></output>
+      <label for=op-txt>Text size</label><input id=op-txt type=range min=.8 max=1.5 step=.05><output id=on-txt></output>
+      <span class=nt>Scooter</span><p class=nt><button id=sh>Hold</button><button id=ss>Press once</button></p>
       <span>Detail</span><p id=q><button>Low</button><button>Medium</button><button>High</button></p>
       <span>Time of day</span><p id=td><button>Passing</button><button>Day</button><button>Night</button></p>
       <span>Storms</span><p><button id=wt>On</button></p>
+      <span class=fsr>Full screen</span><p class=fsr><button id=fu>Off</button></p>
+      <span class=pwr hidden>Play offline</span><p class=pwr hidden><button id=ins>Install</button><span id=ino></span></p>
     </div>
     <div id=au hidden>
       <label for=vo-all>Master</label><input id=vo-all type=range min=0 max=1.5 step=.05><output id=vn-all></output>
@@ -341,17 +363,18 @@ body:has(#i:not(:empty)) #cp { opacity: 0; }
     </div>
     <div id=k hidden>
       <h4>In the water</h4><h4>On land and in air chambers</h4>
-      <b>W A S D</b><span>Swim</span><b>W A S D</b><span>Walk</span>
-      <b>Space or E</b><span>Up</span><b>Space</b><span>Jump</span>
-      <b>Q</b><span>Down</span><b>Shift</b><span>Run</span>
-      <b>Shift</b><span>Scooter</span><i></i>
+      <b><button data-k=fwd data-w="Forward"></button><button data-k=left data-w="Left"></button><button data-k=back data-w="Back"></button><button data-k=right data-w="Right"></button></b><span>Swim</span><b data-n="{move}"></b><span>Walk</span>
+      <b><button data-k=up data-w="Up"></button><span id=ksp> or Space</span></b><span>Up</span><b data-n="{jump}"></b><span>Jump</span>
+      <b><button data-k=down data-w="Down"></button></b><span>Down</span><b data-n="{run}"></b><span>Run</span>
+      <b><button data-k=run data-w="Scooter"></button></b><span>Scooter</span><i></i>
       <h4 class=w>Everywhere</h4>
-      <b>Mouse</b><span>Look</span><b>M</b><span>Map</span>
-      <b>F</b><span>Interact</span><b>L</b><span>Logbook</span>
-      <b>T</b><span>Torch</span><b>Esc</b><span>Menu</span>
-      <b>J</b><span>Quests</span><b>U</b><span>Mute</span>
-      <b>H</b><span>Stats</span><b>B</b><span>Benchmark</span>
-      <b>1 to 6</b><span>Viewpoints</span><b>P</b><span>Photo mode</span>
+      <b>Mouse</b><span>Look</span><b><button data-k=map data-w="Map"></button></b><span>Map</span>
+      <b><button data-k=use data-w="Interact"></button></b><span>Interact</span><b><button data-k=log data-w="Logbook"></button></b><span>Logbook</span>
+      <b><button data-k=torch data-w="Torch"></button></b><span>Torch</span><b>Esc</b><span>Menu</span>
+      <b><button data-k=quests data-w="Quests"></button></b><span>Quests</span><b><button data-k=mute data-w="Mute"></button></b><span>Mute</span>
+      <b><button data-k=stats data-w="Stats"></button></b><span>Stats</span><b><button data-k=bench data-w="Benchmark"></button></b><span>Benchmark</span>
+      <b>1 to 6</b><span>Viewpoints</span><b><button data-k=photo data-w="Photo mode"></button></b><span>Photo mode</span>
+      <p><span id=kmsg></span> <button id=krs>Reset keys</button></p>
       <p>Interact clips on your line, picks up relics and uses whatever is in reach. Right-click the map for a waypoint. Race up on the scooter to leap out of the water.</p>
     </div>
     <div id=kp hidden>

@@ -6,10 +6,10 @@
 const PADA = 1, PADB = 2, PADX = 4, PADY = 8, PADL = 16, PADR = 32, PADV = 256, PADM = 512, PADUP = 4096, PADDN = 8192, PADLT = 16384, PADRT = 32768;
 let padOn = false, padN = 0, padI = -1, padWas = 0, padEat = 0, padMode = -1, padRep = 0, padDir = 0, padDirty = null, padShk = 0;
 let padK = 1, padRum = 0.6, padInv = false;             // options: stick speed, vibration, inverted look
-let pmf = 0, pmr = 0, pmu = 0, pbst = 0;                // what the pad asks of swim(): forward, right, up, scooter
+let pmf = 0, pmr = 0, pmu = 0, pbst = 0, padFast = 0;                // what the pad asks of swim(): forward, right, up, scooter
 const PST = new Float64Array(4), PNAME = { A: 'A', B: 'B', X: 'X', Y: 'Y', LB: 'LB', RB: 'RB', LT: 'LT', RT: 'RT', MENU: 'Menu' };
 // text for what is in use: the keyboard, the pad (with its button names: {X}) or touch
-const say2 = (k, p, t = k) => !padOn ? touchOn ? t : k : p.replace(/\{(\w+)\}/g, (_, b) => PNAME[b]);
+const say2 = (k, p, t = k) => !padOn ? touchOn ? t : kText(k) : p.replace(/\{(\w+)\}/g, (_, b) => PNAME[b]);
 const promptHtml = (label) => `<b></b> ${label}`; // the button itself is drawn by the style sheet, so it changes with the device
 function padNames(id) {
   const ps = /054c|playstation|dualshock|dualsense|sony/i.test(id), nin = /057e|nintendo|pro controller|joy-con/i.test(id);
@@ -46,7 +46,7 @@ function padTick(dt) {
   if (hit & PADM) return padPause(); if (hit & (PADY | PADV)) return mapKey();
   if (mode === 1) return padMap(dt, m, hit);
   const look = hypot(PST[2], PST[3]) * dt * padK; lkx += PST[2] * look * 3; lky += PST[3] * look * (padInv ? -2.1 : 2.1);
-  pbst = m & PADRT ? 1 : 0; pmr = PST[0]; pmf = pbst && !PST[0] && !PST[1] ? 1 : -PST[1]; // the scooter pulls ahead by itself
+  if (runTog && hit & PADRT) padFast ^= 1; pbst = runTog ? padFast : m & PADRT ? 1 : 0; pmr = PST[0]; pmf = pbst && !PST[0] && !PST[1] ? 1 : -PST[1]; // the scooter pulls ahead by itself
   pmu = (m & (PADA | PADR) ? 1 : 0) - (m & (PADB | PADL) ? 1 : 0);
   if (hit & PADX) puzzleUse(); if (hit & PADUP) { torchOn = !torchOn; sfx |= 16; } if (hit & PADDN) logKey(); if (hit & 1 << 16) questKey(); if (hit & 1 << 17) photoStart();
 }
@@ -70,7 +70,7 @@ function padMap(dt, m, hit) {
 function padMenu(dt, m, hit) {
   const pn = $('pn'), at = document.activeElement, inP = pn.contains(at), d = padStep(dt, m, true, inP && at.type === 'range'), on = ITEMS.find((b) => b.classList.contains('on'));
   if (padDirty && !padDir) { padDirty.dispatchEvent(new Event('change')); padDirty = null; } // let go of a slider: it plays its sample
-  if (hit & PADM) { if (dived) go(); return; }
+  if (hit & PADM) { if (dived) go(); return; } if (PST[3]) pn.scrollTop += PST[3] * dt * 900;
   if (inP) {
     if (hit & PADB) { (on || bDive).focus(); return; }
     if (hit & PADA && at.type !== 'range') { at.click(); return; } if (!d) return;

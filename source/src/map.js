@@ -136,7 +136,7 @@ function mapDraw() {
     const p = PLACES[i], dx = p[1] - cx, dz = p[2] - cz, d = hypot(dx, dz); let rt = 0, rg = 0; for (let k = 0; k < NREL; k++) if (RELICS[k].place === p[0]) { rt++; rg += RELGOT[k]; }
     h += `<div class="mr${i === trackI ? ' on' : ''}" data-i=${i}><i style="transform:rotate(${atan2(dx, -dz) - yaw - PI / 2}rad)">➤</i><span>${p[0]}${FOUND[i] ? ' <s>✓</s>' : ''}${rt ? `<u>${rg}/${rt} relics</u>` : ''}</span><em>${d < 15 ? 'here' : d >= 1000 ? (d / 1000).toFixed(1) + ' km' : d.toFixed(0) + ' m'}</em></div>`;
   }
-  mapLg.innerHTML = h + `<div class=mf>${say2('Right-click: waypoint · Click: track a place<br>Scroll to zoom · Drag to move · M or Esc to close', '{X}: waypoint · {A}: track a place<br>{LT} {RT}: zoom · Right stick: move<br>D-pad: pick from the list · {B}: close', 'Tap: waypoint, or track a place<br>Pinch to zoom · Drag to move')}</div>`;
+  mapLg.innerHTML = h + `<div class=mf>${say2('Right-click: waypoint · Click: track a place<br>Scroll to zoom · Drag to move · {map} or Esc to close', '{X}: waypoint · {A}: track a place<br>{LT} {RT}: zoom · Right stick: move<br>D-pad: pick from the list · {B}: close', 'Tap: waypoint, or track a place<br>Pinch to zoom · Drag to move')}</div>`;
 }
 let mapOrd = [];
 // moves the tracked destination up or down the list; 0 clears it. The compass and the map point to it

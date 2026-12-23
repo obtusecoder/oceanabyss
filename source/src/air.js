@@ -188,7 +188,7 @@ function fly(dt, turn, mr, ax, az) {
   if (!inLand(F[CX], F[CZ])) hitV = 0; F[NEARD] = -3; F[GRD] = 0; F[MX] = F[MY] = F[MZ] = 0; F[BST] *= exp(-dt * 0.35);
   // down on dry land: on foot from here
   if (inLand(F[CX], F[CZ]) && (F[CY] - 1.75 < landAt(F[CX], F[CZ]) || landSolid(F[CX], F[CY] - 1.45, F[CZ]) > 0) && landAt(F[CX], F[CZ]) > -2) { F[AIR] = 0; AR.dive = 0; F[SHK] = min(max(-F[VY], 0) * 0.05, 0.6); sfx |= 64; return camera(dt, turn, mr, 1, 0, 0); }
-  if (F[CY] < -0.9 && F[VY] < 0) { F[AIR] = 0; if (AR.dive) { if (AR.dive > 6) toast(`${AR.dive.toFixed(0)} m dive`, 'Back in the water'); AR.top = 0; AR.dive = 0; } F[SHK] = 0.55; bubN = 46; bubT = 0; if (AR.top > AR.best + 0.05 && AR.top > 2) { AR.best = AR.top; toast(`${AR.top.toFixed(1)} m jump`, 'Your highest yet'); } }
+  if (F[CY] < -0.9 && F[VY] < 0) { F[AIR] = 0; if (AR.dive) { if (AR.dive > STAT.dive) STAT.dive = AR.dive; if (AR.dive > 6) toast(`${AR.dive.toFixed(0)} m dive`, 'Back in the water'); AR.top = 0; AR.dive = 0; } F[SHK] = 0.55; bubN = 46; bubT = 0; if (AR.top > STAT.leap) STAT.leap = AR.top; if (AR.top > AR.best + 0.05 && AR.top > 2) { AR.best = AR.top; toast(`${AR.top.toFixed(1)} m jump`, 'Your highest yet'); } }
   camera(dt, turn, mr, 1, F[BST], 0);
 }
 function airTick(dt) {

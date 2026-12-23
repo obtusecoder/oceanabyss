@@ -54,12 +54,14 @@ function clue() {
 }
 // the page itself, for a while, when its relic is picked up; also the lines of the ending
 function card(h, s, t, secs) { cardEl.innerHTML = ''; for (const [tag, x] of [['b', h], ['i', s], ['p', t]]) if (x) { const e = document.createElement(tag); e.textContent = x; cardEl.append(e); } cardEl.className = 'on'; cardT = secs; hintEl.className = ''; }
-function pageFound(i) { const L = LOG[i]; card(L[0], L[1], L[2], 7 + L[2].length * 0.045); clueT = cardT + 1.5; logCh = CHAPS.findIndex((c) => c[1].includes(i)); logSel = i; }
+function pageFound(i) { const L = LOG[i]; card(L[0], L[1], L[2], 7 + L[2].length * 0.045); clueT = cardT + 1.5; logCh = CHAPS.findIndex((c) => c[1].includes(i)); logSel = i; lgV = 0; }
 const showClue = () => { hintEl.textContent = clue(); hintEl.className = 'on'; clueT = -9; };
 // ---- the logbook page of the menu
 function logDraw() {
   logEl.innerHTML = ''; const el = (t, x, c, to = logEl) => { const e = document.createElement(t); if (x) e.textContent = x; if (c) e.className = c; to.append(e); return e; }, again = (id) => { logDraw(); $g(id)?.focus(); };
-  const tabs = el('p', '', 'lt'); CHAPS.forEach(([n, L], i) => { const got = L.filter((k) => RELGOT[k]).length, b = el('button', n, i === logCh ? 'on' : '', tabs); b.id = 'lt' + i; b.title = L.length ? `${got} of ${L.length} pages` : `${seenN} of ${ENC.length}`; b.onclick = () => { logCh = i; logSel = -1; again(b.id); }; });
+  const top = el('p', '', 'lt lv'); ['Story', `Wildlife ${wildN()}/${WILD.length}`, `Achievements ${achN()}/${ACH.length}`].forEach((n, i) => { const b = el('button', n, i === lgV ? 'on' : '', top); b.id = 'lv' + i; b.onclick = () => { lgV = i; again(b.id); }; });
+  if (lgV === 1) return wildDraw(el, again); if (lgV === 2) return achDraw(el); if (logCh > 5) logCh = 0;
+  const tabs = el('p', '', 'lt'); CHAPS.slice(0, 6).forEach(([n, L], i) => { const got = L.filter((k) => RELGOT[k]).length, b = el('button', n, i === logCh ? 'on' : '', tabs); b.id = 'lt' + i; b.title = L.length ? `${got} of ${L.length} pages` : `${seenN} of ${ENC.length}`; b.onclick = () => { logCh = i; logSel = -1; again(b.id); }; });
   const L = CHAPS[logCh][1], S = !L.length, N = S ? ENC.map((_, i) => i) : L, has = (i) => S ? DP.seen[i] : RELGOT[i]; if (!has(logSel) || !N.includes(logSel)) logSel = N.find(has) ?? -1;
   const list = el('div', '', 'll'); for (const i of N) { const p = el('p', '', '', list); if (has(i)) { const b = el('button', S ? ENC[i].n : LOG[i][0], i === logSel ? 'on' : '', p); b.id = 'lp' + i; b.onclick = () => { logSel = i; again(b.id); }; } else el('span', S ? 'Not met yet' : `Missing · ${RELICS[i].place}`, '', p); }
   const t = el('div', '', 'le'); if (logSel >= 0) { if (S) el('p', ENC[logSel].t + '.', '', t); else { el('i', LOG[logSel][1], '', t); el('p', LOG[logSel][2], '', t); } } else el('p', S ? 'Rare animals rise out of the dark over the deepest ground, below 60 m. Be patient, and keep your torch on.' : 'No pages of this chapter yet.', '', t);

@@ -15,7 +15,7 @@
     const worst = Array.from({ length: nFrame }, (_, i) => i).sort((x, y) => logFrame[y] - logFrame[x]).slice(0, 3).map((i) => `${logFrame[i].toFixed(0)} ms at ${logT[i].toFixed(1)} s`).join(', ');
     let hs = 0, hv = 0; for (let k = 0; k < FLYT; k++) { let q = 0, c = 0; for (let i = 0; i < nGpu; i++) if (logGT[i] >= k && logGT[i] < k + 1) { q += logGpu[i]; c++; } if (c && q / c > hv) { hv = q / c; hs = k; } }
     const a = adapter.info || {};
-    info.textContent = `Ocean Abyss benchmark, ${FLYT} s, ${W}x${H}, ${f.n} frames (${(1000 / f.avg).toFixed(0)} fps average)\nframe  ${fm(f)}   over 16.8 ms: ${late}\nslowest ${worst}\nGPU    ${nGpu ? fm(st(logGpu, nGpu)) : 'timing unavailable'}${hv ? `   heaviest at ${hs} s (${hv.toFixed(1)} ms)` : ''}\nCPU    ${fm(st(logCpu, nFrame))}\n${a.vendor || ''} ${a.architecture || ''} ${a.description || ''}\nB to run again, H to clear`;
+    info.textContent = `Ocean Abyss benchmark, ${FLYT} s, ${W}x${H}, ${f.n} frames (${(1000 / f.avg).toFixed(0)} fps average)\nframe  ${fm(f)}   over 16.8 ms: ${late}\nslowest ${worst}\nGPU    ${nGpu ? fm(st(logGpu, nGpu)) : 'timing unavailable'}${hv ? `   heaviest at ${hs} s (${hv.toFixed(1)} ms)` : ''}\nCPU    ${fm(st(logCpu, nFrame))}\n${a.vendor || ''} ${a.architecture || ''} ${a.description || ''}\n${kText('{bench} to run again, {stats} to clear')}`;
   };
   // frame() moves the free camera and then calls render(): step in between and put the camera on the path instead
   let t0 = 0; const logCpu = new Float32Array(LOGN), draw = render;
@@ -30,10 +30,10 @@
   };
   addEventListener('keydown', (e) => {
     if (menu || e.repeat || PH.on) return;
-    if (e.code === 'KeyG' || e.code === 'KeyB') {
+    const c = kc(e); if (c === 'KeyG' || c === 'KeyB') {
       if (flying) stop();
       else {
-        flying = true; bench = e.code === 'KeyB'; F[FLT] = 0; resume = [F[CX], F[CY], F[CZ], F[YAW], F[PIT]]; last = F[LAST]; nFrame = nGpu = 0;
+        flying = true; bench = c === 'KeyB'; F[FLT] = 0; resume = [F[CX], F[CY], F[CZ], F[YAW], F[PIT]]; last = F[LAST]; nFrame = nGpu = 0;
         // a benchmark hides the stats line and holds the resolution: dynT at -Infinity keeps frame() from tuning it
         benching = true; hudEl.style.visibility = 'hidden'; // depth, compass and progress are the diver's, who is not swimming now
         if (bench) { hud = false; info.textContent = ''; pix = PIXMAX; det = 1; resize(); dynT = -Infinity; }

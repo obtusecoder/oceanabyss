@@ -37,7 +37,7 @@ function reelTick(dt) {
       if (d >= RSEG) { const m = floor(d / RSEG), X = P[o], Y = P[o + 1], Z = P[o + 2]; for (let k = 1; k <= m; k++) { const t = k * RSEG / d; reelPut(X + a * t, Y + b * t, Z + c * t); } }
       if (RL.n * RSEG > RL.far) RL.far = RL.n * RSEG;
       const W = CAVE.mouths[RL.e][0], h = hypot(W[0] - x, W[2] - z), sea = F[CVK] < 0.05;
-      if (RL.far > 30 && RL.n < 5 && sea) { const n = mouthName(RL.e); reelOff(); sfx |= 2; toast(`Back at the ${n}`, 'Your line is wound in'); }
+      if (RL.far > 30 && RL.n < 5 && sea) { const n = mouthName(RL.e); reelOff(); acLine = true; sfx |= 2; toast(`Back at the ${n}`, 'Your line is wound in'); }
       else if (sea && (h > 25 || RL.n < 4)) pr = R_OFF;
       if (RL.n > 0) { o = (RL.n - 1) * 3; const X = x - F[FX] * 0.25 - F[UX] * 0.15, Y = y - 0.15, Z = z - F[FZ] * 0.25 - F[UZ] * 0.15; lineRing(RL.n - 1, P[o], P[o + 1], P[o + 2], X - P[o], Y - P[o + 1], Z - P[o + 2]); lineRing(RL.n, X, Y, Z, X - P[o], Y - P[o + 1], Z - P[o + 2]); }
     }
@@ -50,8 +50,8 @@ function reelDraw(r, cx, cy, cz) {
   for (let k = 0; k < RL.n; k += 64) { const q = min(k + 32, RL.n - 1) * 3, x = RL.P[q] - cx, y = RL.P[q + 1] - cy, z = RL.P[q + 2] - cz; if (x * x + y * y + z * z < 120 * 120) r.drawIndexed(min(64, RL.n - k) * 24, 1, k * 24); }
 }
 // kept with the dive, in decimetres
-function reelSave() { if (!RL.dirty) return; RL.dirty = false; const a = []; for (let i = 0; i < RL.n * 3; i++) a.push(round(RL.P[i] * 10)); keep('abyssLine', JSON.stringify({ e: RL.e, far: RL.far, p: a })); }
+function reelSave() { if (!RL.dirty) return; RL.dirty = false; const a = []; for (let i = 0; i < RL.n * 3; i++) a.push(round(RL.P[i] * 10)); keep(SK('abyssLine'), JSON.stringify({ e: RL.e, far: RL.far, p: a })); }
 function reelLoad() {
-  try { const s = JSON.parse(localStorage.abyssLine || 'null'); if (!s || !(s.e >= 0) || !CAVE.mouths[s.e] || !Array.isArray(s.p) || s.p.length < 3 || !s.p.every(Number.isFinite)) return;
+  try { const s = JSON.parse(lsGet(SK('abyssLine')) || 'null'); if (!s || !(s.e >= 0) || !CAVE.mouths[s.e] || !Array.isArray(s.p) || s.p.length < 3 || !s.p.every(Number.isFinite)) return;
     const l = s.p.length, W = CAVE.mouths[s.e][0]; if (hypot(s.p[0] / 10 - W[0], s.p[2] / 10 - W[2]) > 2 || hypot(s.p[l - 3] / 10 - F[CX], s.p[l - 2] / 10 - F[CY], s.p[l - 1] / 10 - F[CZ]) > 30) return; RL.e = s.e; RL.far = +s.far || 0; for (let i = 0; i + 2 < l; i += 3) reelPut(s.p[i] / 10, s.p[i + 1] / 10, s.p[i + 2] / 10); } catch {}
 }

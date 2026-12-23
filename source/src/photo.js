@@ -3,7 +3,7 @@
 // colour and focus blur; saves a PNG as large as the window, or 4K. The diver's whole state is kept aside and put back at
 // the end, and nothing here runs or takes memory while the mode is off.
 // ============================================================================
-const PH = { on: false, F: null, move: false, big: false, busy: false, drag: false, torch: true, pix: 0, det: 1, h: 0, s: 0, ex: 1, sat: 1, blur: 0, lens: 0, roll: 0, w: 0, hh: 0, view: null, src: null, dp: null, tex: null, bg: null, pass: null, pipe: null, ub: null, msgT: 0, mw: 3840 }, PHR = 40, PHU = new Float32Array(8);
+const PH = { on: false, F: null, move: false, big: false, busy: false, drag: false, torch: true, pix: 0, det: 1, h: 0, s: 0, ex: 1, sat: 1, blur: 0, lens: 0, roll: 0, w: 0, hh: 0, view: null, src: null, dp: null, tex: null, bg: null, pass: null, pipe: null, ub: null, msgT: 0, mw: 3840, seeT: 0, see: '' }, PHR = 40, PHU = new Float32Array(8);
 const phEl = $g('ph'), phMsg = $g('pq'), PHMM = (v) => 12 * pow(8, v), phHtml = document.documentElement.classList; // lens: 12 to 96 mm
 const PHS = { h: (v) => { const m = round(v * 60) % 1440; return `${floor(m / 60)}:${`${m % 60}`.padStart(2, "0")}`; }, s: (v) => `${round(v * 100)}`, lens: (v) => `${round(PHMM(v))} mm`, roll: (v) => `${round(v)}°`, ex: (v) => `${round(v * 100)}`, sat: (v) => `${round(v * 100)}`, blur: (v) => `${round(v * 100)}` };
 function photoSet(k, v) { const e = $g('ph-' + k); PH[k] = clamp(+v, +e.min, +e.max); e.value = PH[k]; fill(e, PHS[k](PH[k])); }
@@ -12,11 +12,11 @@ function photoBtns() { $g('ph-mv').textContent = PH.move ? 'Moving' : 'Frozen'; 
 const photoReset = () => { photoSet('h', SKY.h); photoSet('s', SKY.s); photoSet('lens', Math.log(12 / (0.6 * fovK) / 12) / Math.log(8)); photoSet('roll', 0); photoSet('ex', 1); photoSet('sat', 1); photoSet('blur', 0); };
 function photoSay(t, s = 3) { phMsg.textContent = t; phMsg.className = t ? 'on' : ''; clearTimeout(PH.msgT); if (t && s) PH.msgT = setTimeout(() => { phMsg.className = ''; }, s * 1e3); }
 const photoPanel = (show) => { phHtml.toggle('phx', !show); if (!show) document.activeElement.blur(); };
-function photoHint() { $g('ph-t').textContent = say2('W A S D, Q and E to move, Shift for faster. Drag to look, wheel for the lens. Enter saves, H hides this.', 'Sticks to move and look, {RB} and {LB} up and down, {RT} and {LT} for the lens. {X} saves, {Y} hides this.', 'Left thumb to move, right thumb to look.'); }
+function photoHint() { $g('ph-t').textContent = say2('{move}, {down} and {up} to move, {run} for faster. Drag to look, wheel for the lens. Enter saves, {stats} hides this.', 'Sticks to move and look, {RB} and {LB} up and down, {RT} and {LT} for the lens. {X} saves, {Y} hides this.', 'Left thumb to move, right thumb to look.'); }
 function photoStart() {
   if (PH.on || menu || benching || front) return; if (mapOn) mapKey(); if (!CAP) gameSave();
   PH.on = true; PH.F = F.slice(); PH.torch = torchOn; PH.pix = pix; PH.det = det; PH.move = false; release(); mdx = mdy = lkx = lky = l2x = l2y = 0; F[VX] = F[VY] = F[VZ] = F[SPD] = F[FEX] = F[FEY] = F[SHK] = F[BST] = 0;
-  photoReset(); photoBtns(); photoHint(); phHtml.add('ph'); photoPanel(true); phEl.hidden = false; wantLock = false; if (document.pointerLockElement) document.exitPointerLock(); sfx |= 16;
+  PH.seeT = 0; PH.see = '-'; photoReset(); photoBtns(); photoHint(); phHtml.add('ph'); photoPanel(true); phEl.hidden = false; wantLock = false; if (document.pointerLockElement) document.exitPointerLock(); sfx |= 16;
 }
 const PHKEEP = () => [TIME, LAST, HUDT, GPU, S2X, S2Z, TD, TOR]; // what goes on from where it is
 function photoEnd(back) {
@@ -25,6 +25,11 @@ function photoEnd(back) {
   if (!PH.busy) { pix = PH.pix; det = PH.det; resize(); } photoFree(); if (back) { wantLock = true; if (!mob && !touchOn && !padOn) capture(); }
 }
 const photoKey = () => (PH.on ? photoEnd(true) : photoStart());
+// the animals in the frame, by name; one that is not in the wildlife log yet has a dot
+function photoSee() { const L = [...wildSee().keys()], s = L.map((id) => WILD[WIX.get(id)][1] + (WGOT.has(id) ? '' : ' •')).join(', '); if (s === PH.see) return; PH.see = s; $g('ph-in').textContent = s ? `In the frame: ${s}` : 'No animal in the frame'; $g('ph-lg').hidden = !s; }
+async function photoNote(B, L, s) { const n = await wildLog(B, L); PH.see = '-'; photoSee(); photoSay(n.length ? `${s}New in your logbook: ${n.join(', ')}` : s || 'The logbook has the new picture', n.length ? 5 : 3); }
+// into the logbook without saving a file
+async function photoLog() { if (!PH.on || PH.busy) return; const L = [...wildSee().values()], big = PH.big; if (!L.length) return; PH.busy = true; PH.big = false; sfx |= 16; photoSay('Saving…', 0); try { await photoNote(await photoShoot(), L, ''); } catch (e) { console.error(e); photoSay('The picture could not be saved', 5); } finally { PH.busy = false; PH.big = big; } }
 // ---- the camera: glides, never into rock, and never half in and half out of the water
 function photoMove(dt) {
   const mf = kf - kb + pmf + tmf, mr = kr - kl + pmr + tmr, mu = ku - kd + pmu + tmu, sp = ks || pbst ? 10 : 3, k = 1 - exp(-dt * 7), D = PH.F, px = F[CX], py = F[CY], pz = F[CZ], cp = cos(F[PIT]), sy = sin(F[YAW]), cy = cos(F[YAW]);
@@ -42,6 +47,7 @@ function photoMove(dt) {
 // the hour and the storm of the picture; with "Moving", the animals go on with their day around the diver
 const PHP = new Float64Array(6);
 function photoTick(dt) {
+  if ((PH.seeT -= dt) <= 0) { PH.seeT = 0.4; photoSee(); }
   skySet(PH.h >= 24 ? 0 : PH.h, PH.s, 0); if (!PH.move) return; const D = PH.F; for (let i = 0; i < 3; i++) { PHP[i] = F[CX + i]; PHP[i + 3] = F[VX + i]; F[CX + i] = D[CX + i]; F[VX + i] = 0; }
   fauna(dt); critters(dt); for (let i = 0; i < 3; i++) { F[CX + i] = PHP[i]; F[VX + i] = PHP[i + 3]; }
 }
@@ -97,16 +103,16 @@ async function photoShoot() {
 async function photoTake() {
   if (!PH.on || PH.busy) return; PH.busy = true; sfx |= 16; photoSay('Saving…', 0);
   try {
-    const B = await photoShoot(), t = new Date(), n = (x) => `${x}`.padStart(2, '0'), name = `ocean-abyss-${t.getFullYear()}-${n(t.getMonth() + 1)}-${n(t.getDate())}-${n(t.getHours())}${n(t.getMinutes())}${n(t.getSeconds())}.png`, f = new File([B], name, { type: 'image/png' });
-    let done = false; if (mob && navigator.canShare?.({ files: [f] })) try { await navigator.share({ files: [f] }); done = true; } catch (e) { if (e.name === 'AbortError') { photoSay(''); return; } } // a phone's own sheet has "Save image"
-    if (!done) { const a = document.createElement('a'), u = URL.createObjectURL(B); a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 6e4); photoSay('Saved to your downloads'); } else photoSay('Done');
+    const L = [...wildSee().values()], B = await photoShoot(), t = new Date(), n = (x) => `${x}`.padStart(2, '0'), name = `ocean-abyss-${t.getFullYear()}-${n(t.getMonth() + 1)}-${n(t.getDate())}-${n(t.getHours())}${n(t.getMinutes())}${n(t.getSeconds())}.png`, f = new File([B], name, { type: 'image/png' });
+    let done = false; if (mob && navigator.canShare?.({ files: [f] })) try { await navigator.share({ files: [f] }); done = true; } catch (e) { if (e.name === 'AbortError') { photoSay(''); if (L.length) await photoNote(B, L, ''); return; } } // a phone's own sheet has "Save image"
+    if (!done) { const a = document.createElement('a'), u = URL.createObjectURL(B); a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 6e4); } const s = done ? 'Done' : 'Saved to your downloads'; if (L.length) await photoNote(B, L, `${s}. `); else photoSay(s);
   } catch (e) { console.error(e); if (PH.big) { PH.big = false; photoBtns(); photoSay('4K was too much for this graphics card. Size is back to Screen', 6); } else photoSay('The picture could not be saved', 5); } finally { PH.busy = false; }
 }
 // ---- buttons, keys, mouse
 $g('ph-mv').onclick = () => { PH.move = !PH.move; photoBtns(); }; $g('ph-tr').onclick = () => { torchOn = !torchOn; photoBtns(); }; $g('ph-sz').onclick = () => { PH.big = !PH.big; photoBtns(); };
-$g('ph-go').onclick = photoTake; $g('ph-rs').onclick = photoReset; $g('ph-hd').onclick = () => photoPanel(false); $g('ph-sh').onclick = () => photoPanel(true); $g('ph-ex2').onclick = () => photoEnd(true);
+$g('ph-go').onclick = photoTake; $g('ph-lg').onclick = photoLog; $g('ph-rs').onclick = photoReset; $g('ph-hd').onclick = () => photoPanel(false); $g('ph-sh').onclick = () => photoPanel(true); $g('ph-ex2').onclick = () => photoEnd(true);
 function photoKeys(e) {
-  if (e.ctrlKey || e.metaKey || e.altKey) return; const c = e.code; if (/^(Key[WASDQEU]|Space|Shift(Left|Right))$/.test(c)) return key(e, 1); if (e.repeat) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return; const c = kc(e); if (/^Arrow/.test(e.code) && document.activeElement.type === 'range') return; if (/^(Key[WASDQEU]|Space|ShiftLeft)$/.test(c)) return key(e, 1); if (e.repeat) return;
   if (c === 'KeyP' || c === 'Escape') photoEnd(true); else if (c === 'Enter' && !/^ph-/.test(document.activeElement.id)) photoTake(); else if (c === 'KeyH') photoPanel(phHtml.contains('phx')); else if (c === 'KeyT') $g('ph-tr').onclick();
 }
 addEventListener('pointerdown', (e) => { if (PH.on && e.pointerType === 'mouse' && e.target.id === 'c') { PH.drag = true; document.activeElement.blur(); } }); addEventListener('pointerup', () => { PH.drag = false; });
