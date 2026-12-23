@@ -1,0 +1,136 @@
+# Realism plan
+
+Progress (a stage starts only when the user says so; ticked off when done):
+
+- [ ] Stage 0: Remove the fantasy look
+- [ ] Stage 1: Water and light
+- [ ] Stage 2: Galleon
+- [ ] Stage 3: Reef and seabed
+- [ ] Stage 4: Animals
+- [ ] Stage 5: Wrecks and ruins
+- [ ] Stage 6: Caves and air chambers
+- [ ] Stage 7: The 30 relics
+- [ ] Stage 8: Land and sky
+
+The prompt, as given:
+
+---
+
+Make everything in Ocean Abyss look realistic, like real dive footage.
+No reference photo: use real wrecks, reefs and animals as the guide.
+Save this prompt as REALISM.md in the project, tick stages off as they're
+done, and re-read it at the start of each stage.
+Read README.md and source/src first. List the effects already there, and
+don't re-add them or just turn them up.
+
+STAGE 0: REMOVE THE FANTASY LOOK
+The first version of this project had a fantasy style. I don't want that
+any more. Everything should look like it could exist in a real ocean. This
+overrides any earlier instruction about a fantasy or fictional look.
+- Remove all the floating, bobbing boulder clusters (BOULD in world.js),
+  including their small fragments, shadows and collision. No invisible
+  rocks left behind
+- Check the whole map for any other rock or terrain that floats with
+  nothing holding it up, and remove it or join it to the ground. Keep real
+  arches, overhangs, pillars and sinkholes
+- Remove the purple tint to the water and light around the Coral grotto
+- Replace the magenta plant carpets with natural seagrass and red, brown
+  and green algae
+- Remove the rainbow sheen and sparkle on plants
+- List anything else that looks like fantasy and ask me before removing it
+Don't change the story, relics, map places or saved dives.
+
+STAGE 1: WATER AND LIGHT
+- Fix the flat cyan wash: near things keep their true colour, red fades
+  first with depth, distance goes darker and bluer. Clear depth layers
+- Real waves on the surface seen from below, with a natural bright window
+- Finer drifting particles, slight haze changes with depth and place
+- Remove unreal sparkle and rainbow sheen on plants
+
+STAGE 2: GALLEON (full wreck)
+- Growth and silt with real relief and shadow, not just colour. Wood
+  detail that carries further without shimmer. Rust streaks, worn wood
+- 3D growth: barnacles, sponges, soft coral, weed hanging from rails, gun
+  ports and rigging. More in the light, little inside
+- Sagging, split and missing planks, exposed ribs, broken rails, silt
+  drifts and rubble on the seabed
+- The visible model (galleon.js) and collision shape (ship.js) are
+  separate. Change both together. Keep every way in and route through
+- Build growth and silt as shared code for later stages
+
+STAGE 3: REEF AND SEABED
+A = better surfaces on current shapes. B = A plus new shapes
+- Coral: B. 8+ types (branching, table, brain, fan, soft), polyp texture,
+  colour variation, light through thin edges, some dead or broken
+- Sponges: B. Pores, uneven rims, more variety. No clay look
+- Kelp and plants: A. Veins, torn and spotted leaves, gas floats, growth
+  on old blades
+- Rock: A. Less crumpled foil: clear layers, cracks and encrusting life
+- Sand: A. Shells, rubble, tracks and burrows, softer ripples
+- Add small life: urchins, starfish, anemones, sea cucumbers
+
+STAGE 4: ANIMALS
+- Small fish: B. All schools share one shape. Make 6 to 8 species with
+  real markings, silver flash as they turn, clear fins, and suitable depths
+- Sharks, dolphins, whales, seals, turtles, rays, mantas: A. Real skin
+  detail, scars, countershading, wet-looking eyes with depth, soft fin
+  edges. Fix proportions only where clearly wrong
+- Octopus, squid, moray, crabs, cave fish: A. Skin texture, suckers,
+  slight translucency
+- Jellyfish: B. They're flat pictures facing the camera; make them 3D
+- Deep creatures: A. Keep them dark and only half seen
+- Keep all behaviour, sizes and collisions as they are
+
+STAGE 5: WRECKS AND RUINS
+B = new detailed visible model, as galleon.js does it, keeping the current
+shape for collision where it still fits
+- Submarine: B. Plating, welds, railings, torn edges, pipes and frames
+  inside the hole
+- Fighter: B. Panel lines, rivets, open cockpit, bent propeller, wing ribs
+- Whale fall: B. Real skull, separate vertebrae and ribs, pitted bone,
+  worms and scavengers
+- Temple: B. Chipped edges, cracked blocks, worn carving, weathered face
+- Anchor and cannons: A. Thick lumpy rust, half buried
+- Vents: A. Mineral layers, tube worms, thicker dark smoke
+
+STAGE 6: CAVES AND AIR CHAMBERS
+- Rock walls: A. Fine relief, wet sheen, flowstone and mineral stains
+- Stalactites and crystals: B. More shapes, clear crystal with depth
+- Buried temple and chamber props: A. Wear, dust and chipped edges
+
+STAGE 7: THE 30 RELICS: B
+They share two shapes in one gold material. Make 10 to 12 objects matching
+their pages in story.js (tin cup, kneeboard, brass tally, bone tag) in
+real materials: tarnished silver, green bronze, chipped ceramic. Keep the
+glint so they're easy to spot
+
+STAGE 8: LAND AND SKY
+- Hut and tower: B. The hut walls are plain boxes: real rubble stone,
+  broken edges, rotten wood, sagging thatch
+- Palms, bushes and grass: A. Leaf variety, dead fronds, better bark
+- Beach: A. Wet sand line, foam, seaweed, driftwood and shells
+- Clouds, sea and gulls: A. Small fixes only
+
+RULES
+- Keep it WebGPU, all generated by code, in a single index.html
+- Don't change controls, map, story, relic positions or saved dives
+- High quality can cost more. Medium, Low and phones must not get slower
+- Fine detail only up close, simpler versions further away
+- Resolution drops by itself when the GPU is busy, so estimate the GPU cost
+  of each stage. I'll run the B benchmark before and after
+- Watch loading time and memory too. Tell me if either grows noticeably
+
+HOW TO WORK
+- Do one stage at a time. Work through every item in the stage without
+  waiting for my OK, unless something would break the game or you need a
+  decision from me
+- Finish, check and commit each item locally before starting the next, so
+  any one change can be undone
+- STOP at the end of every stage. Give me the new index.html, a short list
+  of what changed and where to look, and the estimated GPU cost. Don't
+  start the next stage until I say so
+- Check for shader errors, and test swimming around anything that changed
+- Test renders are very slow without a graphics card, so keep them few and
+  small. I'll take the proper screenshots on my PC
+- After each item, give me the new index.html to try and tell me where to
+  look. Don't push to GitHub until I say so
