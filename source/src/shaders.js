@@ -247,6 +247,13 @@ const WCOL = vec3f(.035, .28, .55);
 const SUNC = vec3f(1.7, 1.6, 1.45);
 const TAU = 6.2831853;
 const LOW = ${LV > 1};
+const HIQ = ${HIQ}; // the finest close-up detail (High)
+// cells in space: the way to the nearest cell centre and how far it is, for polyps, pores and scales. No texture, so only for a few metres around the eye
+fn cells(p: vec3f) -> vec4f {
+  let b = floor(p - .5); var o = vec4f(0., 0., 0., 9.);
+  for (var i = 0; i < 8; i++) { let c = b + vec3f(f32(i & 1), f32((i >> 1) & 1), f32(i >> 2)); let k = c - 64. * floor(c / 64.); let q = c + .5 + (hs3(vec3f(dot(k, vec3f(.731, 1.377, 2.113)), dot(k, vec3f(1.913, .617, 1.291)), dot(k, vec3f(1.171, 2.339, .487)))) - .5) * .7 - p; let d = dot(q, q); if (d < o.w) { o = vec4f(q, d); } }
+  return vec4f(o.xyz, sqrt(o.w));
+}
 fn sat(x: f32) -> f32 { return clamp(x, 0., 1.); }
 fn ss(a: f32, b: f32, x: f32) -> f32 { let t = clamp((x - a) / (b - a), 0., 1.); return t * t * (3. - 2. * t); }
 fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(.06711056, .00583715)))); }
@@ -383,6 +390,8 @@ struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
   var sc = i.a.w;
   if (i.c.x < 1.5 && i.c.z > 1.5 && g.res.x > 0.) { sc *= 1. - ss(i.c.z * .7, i.c.z, distance(i.a.xyz, g.cam.xyz) / g.mis.z); }
   var w = i.a.xyz + qrot(i.b, i.p * sc);
+  // soft bodies lean with the swell: sea fans, leather and tree corals, an anemone's tentacles
+  if ((i.c.x == 5. && (i.c.w == 4. || i.c.w == 10. || i.c.w == 11.)) || (i.c.x == 14. && i.c.w == 2.)) { let t = g.cam.w; let k = i.p.y * i.p.y * i.a.w * select(.07, .28, i.c.x > 6.) * select(1., 0., g.res.x == 0.); w += vec3f(sin(t * .9 + i.a.x + i.p.y * 2.) + .4 * sin(t * 2.1 + i.p.x * 9. + i.c.y * 40.), 0., cos(t * .7 + i.a.z + i.p.y * 2.) + .4 * cos(t * 1.8 + i.p.z * 9.)) * k; }
   o.cp = g.vp * vec4f(w, 1.); o.wp = w; o.n = qrot(i.b, i.n.xyz); o.op = i.p * i.a.w + i.c.y * 37.; o.on = i.n.xyz;
   o.m = i.c; o.q = i.b; o.ao = i.n.w;
   return o;
@@ -565,7 +574,7 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
   let gm = mix(textureSample(tM, sC, i.wp.xz / 384. + .5), vec4f(.25 * rw, 0., 0., 1. - rw), select(1., ek, inG(i.wp)));
   let ca = caus(i.wp, dist);
   let hgt = A.h * .5 + B.h * .35 + C.h * .15;
-  var sand = 0.; var bump = 1.7; var gloss = .1; var alb = vec3f(0.); var emi = vec3f(0.); var vao = 1.; var flu = 0.;
+  var sand = 0.; var bump = 1.7; var gloss = .1; var smo = 1.; var alb = vec3f(0.); var emi = vec3f(0.); var vao = 1.; var flu = 0.; var thin = 0.; var micro = vec3f(0.); var shl = vec3f(0.);
   let flt = ss(.72, .93, n0.y);
   if (mat <= 1) {
     // layered rock: grey / olive / brown beds, warm encrustation patches, algae on up-facing parts
@@ -628,11 +637,19 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
       gloss = .25; bump = .9;
     }
   } else if (mat == 4) {
-    let hue = fract(sd * 7.31);
-    alb = mix(vec3f(.60, .17, .08), vec3f(.64, .35, .10), fract(hue * 3.));
-    if (hue > .75) { alb = vec3f(.44, .18, .42); }
-    alb *= (.45 + .75 * B.h) * (.7 + .3 * C.h);
-    vao = i.ao * i.ao; gloss = .2; bump = 1.4; flu = .55;
+    // sponges: soft dull flesh shot through with pores, paler at the lip, silt in the folds, dark down the throat
+    let sp = i32(i.m.w + .5); let hue = fract(sd * 7.31); let q = hue * 7.;
+    alb = array<vec3f, 7>(vec3f(.30, .155, .085), vec3f(.40, .25, .085), vec3f(.27, .13, .19), vec3f(.36, .115, .055), vec3f(.25, .215, .135), vec3f(.44, .335, .12), vec3f(.20, .165, .155))[i32(q)];
+    if (sp == 0) { alb = mix(alb, vec3f(.25, .135, .10), .65); } // barrel sponges are brown
+    alb = mix(alb, vec3f(dot(alb, vec3f(.33))),   .08 + .2 * A.c) * (.62 + .5 * B.h) * (.75 + .35 * A.h);
+    alb = mix(alb, alb * vec3f(1.5, 1.45, 1.35) + .02, ss(.8, 1., i.ao) * .45); // the growing edge
+    let slt = ss(.35, .9, n0.y) * ss(.36, .58, B.h * .5 + C.c * .5); alb = mix(alb, vec3f(.17, .16, .13) * (.8 + .4 * C.h), slt * .5);
+    alb = mix(alb, vec3f(.24, .075, .085), ss(.60, .70, B.c) * ss(.5, .2, i.ao) * .5); // encrusted at the foot
+    vao = i.ao * i.ao * .92 + .08 * i.ao; gloss = .06; bump = .85; flu = .28; thin = ss(.75, 1., i.ao) * .35;
+    if (HIQ && dist < 9.) { // pores: a few large, many fine
+      let fd = ss(9., 4., dist); let c1 = cells(i.op * select(26., 17., sp == 0 || sp == 2)); let c2 = cells(i.op * 95.); let f2 = ss(3.2, 1.2, dist);
+      let h1 = ss(.34, .20, c1.w) * fd; let h2 = ss(.40, .16, c2.w) * f2; alb *= (1. - .62 * h1) * (1. - .45 * h2); micro = -(c1.xyz * ss(.46, .26, c1.w) * ss(.05, .2, c1.w) * 2.2 * fd + c2.xyz * ss(.5, .3, c2.w) * 1.1 * f2);
+    } else { alb *= .92 - .3 * ss(.52, .40, C.h); }
   } else if (mat == 11) {
     // cave: water-worn limestone, bedded, stained by iron and manganese, silt on the ledges
     let st = i.op.y * .8 + A.h * 2.2 + big * 3.; let bed = hs(floor(st)); let sf = fract(st);
@@ -675,14 +692,42 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
     alb = mix(alb, vec3f(.20, .19, .16) * (.8 + .3 * C.h), silt * select(.7, .45, mat == 7));
     alb = mix(alb, mix(vec3f(.30, .11, .10), vec3f(.32, .24, .16), ss(.4, .7, C.c)) * (.6 + .6 * B.h), grow * .6);
     vao = aoS * (.55 + .45 * aoS);
+  } else if (mat == 14) {
+    // small life: 0 urchin, 1 starfish, 2 anemone, 3 sea cucumber
+    let k = i32(i.m.w + .5); let h = fract(sd * 9.7); vao = .35 + .65 * i.ao; bump = .5; gloss = .35;
+    if (k == 0) { alb = mix(mix(vec3f(.018, .014, .020), vec3f(.10, .035, .06), step(.7, h)), vec3f(.13, .10, .09), i.ao * i.ao * .6); gloss = .7; bump = .1; }
+    else if (k == 1) { alb = mix(mix(vec3f(.42, .13, .035), vec3f(.30, .055, .045), step(.45, h)), vec3f(.13, .10, .21), step(.82, h)) * (.65 + .6 * C.h); let c = cells(i.op * 85.); let f = ss(.34, .2, c.w) * ss(6., 2., dist); alb = mix(alb, vec3f(.50, .40, .28), f * .7); micro = -c.xyz * ss(.45, .2, c.w) * 1.6 * ss(6., 2., dist); }
+    else if (k == 2) { alb = mix(mix(vec3f(.27, .20, .10), vec3f(.16, .19, .085), step(.4, h)), vec3f(.36, .24, .24), step(.8, h)) * (.55 + .7 * i.ao); alb = mix(alb, mix(vec3f(.42, .38, .28), vec3f(.44, .20, .30), step(.6, fract(h * 7.))), ss(.86, 1., i.ao)); flu = .4; thin = .8; bump = .15; }
+    else { alb = mix(vec3f(.075, .05, .035), vec3f(.30, .17, .08), step(.6, h)) * (.6 + .7 * C.h); alb = mix(alb, vec3f(.33, .27, .19), ss(.85, 1., i.ao) * .5); alb = mix(alb, vec3f(.20, .185, .15), ss(.5, .95, n0.y) * ss(.45, .6, C.c) * .6); bump = 1.; }
   } else {
-    let hue = fract(sd * 5.73);
-    alb = mix(vec3f(.80, .08, .10), vec3f(.90, .22, .40), fract(hue * 4.));
-    if (hue > .7) { alb = vec3f(.88, .42, .10); }
-    if (hue > .9) { alb = vec3f(.55, .22, .75); }
-    alb *= (.4 + .8 * B.h) * (.5 + .9 * i.ao * i.ao);
-    alb = mix(alb, vec3f(1., .75, .6), ss(.8, 1., i.ao) * .35);
-    emi = alb * .01; flu = .75; gloss = .25; bump = 1.5;
+    // corals (kinds: SP in reef.js). Living tissue over chalk: polyps close up, paler growing tips, a few dead and overgrown
+    let sp = i32(i.m.w + .5); let hue = fract(sd * 5.73); let h2 = fract(sd * 23.1); let soft = sp == 4 || sp == 10 || sp == 11; let tip = ss(.72, 1., i.ao);
+    var ti = vec3f(.42, .37, .27); var pol = 46.; var amp = 1.; gloss = .12; bump = .5; flu = .3;
+    switch sp {
+      case 3 { alb = mix(vec3f(.27, .185, .085), vec3f(.33, .25, .13), hue); if (h2 > .72) { alb = vec3f(.145, .165, .27); ti = vec3f(.40, .42, .60); } pol = 62.; }         // staghorn: tan, now and then blue-tipped
+      case 6 { alb = mix(vec3f(.20, .165, .085), vec3f(.26, .17, .115), hue); if (h2 > .8) { alb = vec3f(.15, .19, .105); } pol = 60.; thin = .25; }                               // table
+      case 7 { alb = mix(vec3f(.23, .185, .07), vec3f(.15, .175, .075), hue); ti = alb * 1.15; pol = 0.; }                                                                       // brain
+      case 8 { alb = mix(vec3f(.29, .235, .105), vec3f(.22, .19, .10), hue); if (h2 > .8) { alb = vec3f(.225, .175, .23); } ti = alb * 1.35; pol = 95.; amp = .6; }             // pillar: mustard, finely pitted
+      case 9 { alb = mix(vec3f(.21, .125, .065), vec3f(.17, .16, .075), hue); if (h2 > .7) { alb = vec3f(.25, .115, .15); } ti = vec3f(.44, .36, .33); pol = 42.; thin = .75; } // leaf: thin plates, a pale rim
+      case 10 { alb = mix(vec3f(.33, .25, .155), vec3f(.27, .245, .15), hue); ti = alb * 1.2; pol = 70.; amp = .7; bump = .15; flu = .42; thin = .3; }                          // leather
+      case 11 { alb = mix(vec3f(.42, .27, .25), vec3f(.38, .32, .29), hue); ti = mix(vec3f(.44, .07, .10), vec3f(.46, .19, .06), step(.45, h2)); if (h2 > .8) { ti = vec3f(.33, .11, .30); } alb = mix(alb, ti, .3); pol = 75.; flu = .42; thin = .9; bump = .1; } // soft tree coral
+      case 12 { alb = mix(vec3f(.36, .155, .165), vec3f(.31, .225, .12), step(.55, hue)); ti = alb * 1.35 + .05; pol = 74.; }                                                 // bushy: dusty pink or cream
+      case 13 { alb = mix(vec3f(.24, .22, .175), vec3f(.13, .14, .075), ss(.42, .6, B.c)); alb = mix(alb, vec3f(.24, .085, .095), ss(.55, .68, A.c + (C.h - .5) * .4) * .7); ti = alb; pol = 0.; bump = 1.2; flu = 0.; } // broken, dead, overgrown
+      default { alb = mix(vec3f(.24, .07, .17), vec3f(.38, .24, .06), step(.42, hue)); if (h2 > .78) { alb = vec3f(.36, .08, .05); } ti = alb * 1.25; pol = 90.; amp = .5; thin = .6; bump = .2; } // sea fan
+    }
+    let dead = !soft && sp != 13 && fract(sd * 13.77) < .13; // bleached, or long dead under a turf of algae
+    if (dead) { let turf = ss(.40, .56, B.c * .6 + A.h * .4) * step(.045, fract(sd * 13.77)); alb = mix(vec3f(.46, .44, .38), mix(vec3f(.115, .12, .06), vec3f(.20, .09, .075), ss(.45, .6, C.c)), turf * .9); ti = alb; pol = 0.; bump = 1.; flu = .1; thin *= .3; }
+    if (sp == 7) { // brain: ridges and valleys that wander over the dome
+      let v = (B.c + .35 * A.c) * 34. + C.c * 5.; let rg = sin(v * 2.); alb = mix(alb * vec3f(.42, .5, .45), alb * 1.25, ss(-.55, .5, rg)); if (HIQ) { let e = ss(12., 4., dist); micro = (B.n * .8 + A.n) * cos(v * 2.) * .8 * e; }
+    }
+    alb = mix(alb, ti, tip * select(.8, .35, sp == 6));
+    alb *= (.62 + .55 * B.h) * (.72 + .4 * A.h) * mix(.55, 1.08, i.ao);
+    if (HIQ && pol > 0. && dist < 7.) { // polyps: cups with a dark mouth on hard corals, little stars on soft ones
+      let fd = ss(7., 2.5, dist) * amp; let c = cells(i.op * pol); let cup = ss(.42, .30, c.w); let mouth = ss(.17, .08, c.w);
+      alb *= 1. + fd * (.30 * cup - .75 * mouth); micro = -c.xyz * cup * select(2.4, 1.5, soft) * fd; vao = 1. - .35 * fd * ss(.3, .55, c.w);
+    } else if (pol > 0.) { alb *= .86 + .3 * C.h; }
+    alb = mix(alb, vec3f(.17, .16, .13), ss(.6, .97, n0.y) * ss(.50, .62, B.c) * select(.35, .0, soft));
+    vao *= .3 + .7 * i.ao;
   }
   // ripples: crests every 0.35 m, bent by broad noise, dying out where a pixel spans them (no shimmer)
   let rq = i.wp.x * .82 + i.wp.z * .57 + (A.c - .5) * 5. + (big - .5) * 9.; let rph = rq * 18. + (B.c - .5) * 3.;
@@ -696,7 +741,7 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
   }
   let rip = select(0., flt * gm.a * (1. - sand) * cos((i.wp.x * .8 + i.wp.z * .35) * 5. + A.c * 9.) * .65, mat == 0);
   bump = mix(bump, .32, sand); let rs = cos(rph) * .34 * rfd * sand;
-  let N = normalize(qrot(i.q, normalize(on + vec3f(-rs * .82, 0., -rs * .57) + (A.n * .85 + B.n * .65 + C.n * .45 * ss(60., 12., dist) + F.n * .5 * fk) * bump + vec3f(.8, sgro, .35) * vec3f(rip, 1., rip))));
+  let N = normalize(qrot(i.q, normalize(on + vec3f(-rs * .82, 0., -rs * .57) + (A.n * .85 * smo + B.n * .65 * smo + C.n * .45 * mix(1., smo, .6) * ss(60., 12., dist) + F.n * .5 * fk) * bump + micro + vec3f(.8, sgro, .35) * vec3f(rip, 1., rip))));
   let L = g.sun.xyz; let V = normalize(g.cam.xyz - i.wp);
   let v1 = vol(i.wp + n0 * 1.5); let v2 = vol(i.wp + n0 * 4.5);
   let ao = (sat((v1.r - .5) * 8.) * .55 + sat((v2.r - .5) * 2.7) * .45) * vao * select(mix(ss(.12, .6, hgt), 1., sand), 1., mat == 3 || mat >= 6);
@@ -707,6 +752,7 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
   let tl = torch(i.wp, N);
   let dk = day(i.wp); let lm = lamps(i.wp, N, V, gloss * 1.5) * (.25 + .75 * vao);
   var c = alb * ((dl + am) * dk + tl + lm) + emi + alb * flu * dot(dl + am, vec3f(.1, .5, .5)) * dk;
+  if (thin > 0.) { c += (alb + .02) * vec3f(1.25, 1.05, .8) * E * (sat(-dot(N, L)) * .9 + .25 * pow(sat(dot(-V, L)), 4.)) * (.3 + ca) * thin * dk; } // light through thin edges
   let H = normalize(V + L);
   c += tl * pow(sat(dot(N, V)), mix(8., 60., gloss)) * gloss * 1.5;
   c += E * dk * (.25 + ca) * pow(sat(dot(N, H)), mix(10., 70., gloss)) * gloss * ndl * 1.8;

@@ -314,19 +314,18 @@ for (let j = 0; j < WN; j++) { const z = W0 + (j + 0.5) * WC; if (abs(z) < 186) 
 D = Wd.gy = T.smp = null; // with gy goes the generator's working memory (about 200 MB)
 
 await say('Building set pieces…', 0.94, 1200);
-// mesh ids: 0-3 boulders, 4-6 sponges, 7-8 coral, 9 tube sponge, 10 whale fluke, 11 ship, 12 manta, 13 fish,
-// 14-20 rock chunks + pebbles, 21-22 coral LOD, 23-25 far LOD of the large rock chunks
+// mesh ids: 0-3 boulders, 4-9 free, 10 whale fluke, 11 free, 12 manta, 13 fish,
+// 14-20 rock chunks + pebbles, 21-22 free, 23-25 far LOD of the large rock chunks
 const meshes = [meshChunk(1, 3), meshChunk(7, 3), meshChunk(13, 3), meshChunk(22, 3),
-  meshLathe([[0, 0, 0.5], [0.34, 0, 0.6], [0.5, 0.2, 0.85], [0.6, 0.6, 1], [0.55, 0.95, 1], [0.47, 1.08, 1], [0.38, 1.1, 0.9], [0.3, 1.0, 0.45], [0.26, 0.6, 0.15], [0, 0.35, 0.05]], 18, 0.3, 9),
-  meshLathe([[0, 0, 0.5], [0.2, 0, 0.6], [0.26, 0.5, 0.85], [0.4, 1.25, 1], [0.4, 1.42, 1], [0.33, 1.48, 0.9], [0.26, 1.38, 0.4], [0.18, 0.8, 0.12], [0, 0.5, 0.05]], 16, 0.35, 8),
-  meshLathe([[0, 0, 0.5], [0.5, 0, 0.7], [0.72, 0.18, 1], [0.74, 0.38, 1], [0.62, 0.5, 0.9], [0.48, 0.42, 0.45], [0.4, 0.2, 0.15], [0, 0.14, 0.06]], 18, 0.25, 10),
-  meshCoral(0), meshCoral(1), meshTubes()].map((m) => m.build());
+  ...[0, 1, 2, 3, 4, 5].map(() => meshChunk(9, 0))].map((m) => m.build());
 const MON = await buildMons();
 const GAL = await buildShip(), vbShip = buf(GAL.vb, BU.VERTEX), ixShip = buf(GAL.ib, BU.INDEX), inShipB = buf(new Float32Array([...SHIP.c, 1, ...SHIP.q]), BU.VERTEX);
 const SL3 = [0, 0, 0], drawShip = (r, n) => { r.setVertexBuffer(0, vbShip); r.setVertexBuffer(1, inShipB); r.setIndexBuffer(ixShip, 'uint32'); r.drawIndexed(n); };
 meshes.push(meshFluke(), meshFish().build(), // 11: free
   meshManta().build(), meshFish().build(),
-  meshChunk(3).build(), meshChunk(11).build(), meshChunk(29).build(), meshChunk(5, 3).build(), meshChunk(17, 3).build(), meshChunk(41, 3).build(), meshChunk(9, 1).build(), meshCoral(0, 1).build(), meshCoral(1, 1).build(), meshChunk(5, 2, 1).build(), meshChunk(17, 2, 1).build(), meshChunk(41, 2, 1).build());
+  meshChunk(3).build(), meshChunk(11).build(), meshChunk(29).build(), meshChunk(5, 3).build(), meshChunk(17, 3).build(), meshChunk(41, 3).build(), meshChunk(9, 1).build(), meshChunk(9, 0).build(), meshChunk(9, 0).build(), meshChunk(5, 2, 1).build(), meshChunk(17, 2, 1).build(), meshChunk(41, 2, 1).build());
+// sponges and corals, then small life (reef.js): [fine mesh, plain mesh]
+const PROPM = [], reefM = (f, n) => { for (let i = 0; i < n; i++) { const a = f(i, 1).build(), b = HIQ || LV < 2 ? f(i, 0).build() : a; meshes.push(a); if (b !== a) meshes.push(b); PROPM.push([b, a]); } }; reefM(propMesh, NPROP); reefM(tinyMesh, NTINY);
 const MONI = meshes.length; for (const m of MON) meshes.push(m.mesh);
 const SWI = meshes.length; for (const m of await buildLife()) meshes.push(m);
 const LIFE = makeLife(); faunaInit(LIFE, Wd.mantas); const JEL = makeJellies(), ibJel = buf(JEL, BU.VERTEX);
@@ -355,7 +354,8 @@ const vbTerrain = buf(new Uint8Array(T.vb), BU.VERTEX), ibTerrain = buf(T.ib, BU
 const nSolid = Wd.solids.data.length / 12;
 const solidData = new Float32Array((nSolid + 1) * 12); solidData.set(Wd.solids.data); solidData.set([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0], nSolid * 12);
 const ibSolids = buf(solidData, BU.VERTEX);
-const ibChunk = Wd.chunks.map((c) => buf(c.data, BU.VERTEX)), ibProp = Wd.props.map((c) => buf(c.data, BU.VERTEX));
+const ibChunk = Wd.chunks.map((c) => buf(c.data, BU.VERTEX)), ibProp = Wd.props.map((c) => buf(c.data, BU.VERTEX)), ibTiny = Wd.tiny.map((c) => buf(c.data, BU.VERTEX));
+const REEF_N = HIQ ? 7 : 3, TINY_D = LV > 1 ? 9 : 22; // how far out (m) the fine reef meshes and the small life are drawn
 const ibBig = buf(new Uint8Array(Wd.big.buf), BU.VERTEX), ibBigF = buf(new Uint8Array(Wd.bigF.buf), BU.VERTEX), ibSmall = buf(new Uint8Array(Wd.small.buf), BU.VERTEX);
 const ibFish = buf(Wd.fish, BU.VERTEX), ibBubbles = buf(Wd.bubbles, BU.VERTEX), ibSnowB = buf(Wd.snow, BU.VERTEX);
 const ibGl = buf(Wd.glints, BU.VERTEX), nGl = Wd.glints.length / 8;
@@ -384,7 +384,7 @@ Q.writeTexture({ texture: tMap }, Wd.gm, { bytesPerRow: 2048 }, [512, 512]);
   // small rocks, sponges and corals (~35M triangles) only on High: too much for a phone's driver
   const all = !LV && !CAPQ.has('quick'); // ?quick: the verification tools skip them
   if (all) for (let i = 0; i < NCHUNK; i++) { r.setVertexBuffer(1, ibChunk[i]); r.drawIndexed(meshes[14 + i].ib.length, Wd.chunks[i].n, meshes[14 + i].i0, meshes[14 + i].v0, 0); }
-  if (all) for (let i = 0; i < 6; i++) if (Wd.props[i].n) { r.setVertexBuffer(1, ibProp[i]); r.drawIndexed(meshes[4 + i].ib.length, Wd.props[i].n, meshes[4 + i].i0, meshes[4 + i].v0, 0); }
+  if (all) for (let i = 0; i < NPROP; i++) if (Wd.props[i].n) { const m = PROPM[i][1]; r.setVertexBuffer(1, ibProp[i]); r.drawIndexed(m.ib.length, Wd.props[i].n, m.i0, m.v0, 0); }
   r.setPipeline(pShipSh); drawShip(r, GAL.nBig);
   r.setPipeline(pLeafSh); r.setVertexBuffer(0, ibBig); r.draw(6, Wd.big.n);
   r.end();
@@ -559,7 +559,7 @@ function shadow2(e, cx, cz) {
     r.setPipeline(pSolidSh); r.setVertexBuffer(0, vbMesh); r.setVertexBuffer(1, ibMon); r.setIndexBuffer(ibMesh, 'uint32');
     for (let i = 0; i < MON.length; i++) { const m = meshes[MONI + i], b = BODIES[i + 1], dx = b.c[0] - cx, dz = b.c[2] - cz; if (dx * dx + dz * dz < (240 + b.r) * (240 + b.r)) r.drawIndexed(m.ib.length, 1, m.i0, m.v0, i); }
     r.setVertexBuffer(1, bOutR);
-    for (let s = 0; s < NSLOT; s++) if (slotKey[s] !== -1) for (let k = 0; k < RK; k++) { const n = slotNR[s * RK + k], m = meshes[RMESH[k]]; if (n) r.drawIndexed(m.ib.length, n, m.i0, m.v0, (s * RK + k) * RCAP); }
+    for (let s = 0; s < NSLOT; s++) if (slotKey[s] !== -1) for (let k = 0; k < RT; k++) { const n = slotNR[s * RK + k]; if (n) { const m = k < RP ? meshes[RMESH[k]] : PROPM[k - RP][1]; r.drawIndexed(m.ib.length, n, m.i0, m.v0, (s * RK + k) * RCAP); } }
     r.setPipeline(pLeafSh); r.setVertexBuffer(0, bOutL);
     for (let s = 0; s < NSLOT; s++) if (slotKey[s] !== -1 && slotNL[s]) r.draw(6, slotNL[s], 0, s * LCAP);
     r.end();
@@ -644,11 +644,11 @@ let render = () => {
     drawCells(r, c.start, c.lo, c.hi, 3, meshes[14 + i], 0, 0, i > 5 ? 30 : big ? 40 : 96);
     if (big) drawCells(r, c.start, c.lo, c.hi, 3, meshes[20 + i], 0, 40, 150);
   }
-  if (!BARE && sea) for (let i = 0; i < 6; i++) {
-    const lod = i === 3 || i === 4; r.setVertexBuffer(1, ibProp[i]);
-    drawCells(r, Wd.props[i].start, Wd.props[i].lo, Wd.props[i].hi, 3, meshes[4 + i], 0, 0, lod ? 6 : 110);
-    if (lod) drawCells(r, Wd.props[i].start, Wd.props[i].lo, Wd.props[i].hi, 3, meshes[18 + i], 0, 6, 110);
+  if (!BARE && sea) for (let i = 0; i < NPROP; i++) { // the fine sponges and corals within arm's reach, the plain ones further off
+    const c = Wd.props[i], [a, b] = PROPM[i]; if (!c.n) continue; r.setVertexBuffer(1, ibProp[i]);
+    if (a !== b) drawCells(r, c.start, c.lo, c.hi, 3, a, 0, 0, REEF_N); drawCells(r, c.start, c.lo, c.hi, 3, b, 0, a !== b ? REEF_N : 0, 110);
   }
+  if (!BARE && sea) for (let i = 0; i < NTINY; i++) { const c = Wd.tiny[i], [a, b] = PROPM[NPROP + i]; if (!c.n) continue; r.setVertexBuffer(1, ibTiny[i]); if (a !== b) drawCells(r, c.start, c.lo, c.hi, 1, a, 0, 0, 3); drawCells(r, c.start, c.lo, c.hi, 1, b, 0, a !== b ? 3 : 0, TINY_D); }
   if (sea) {
   r.setPipeline(pFish); r.setVertexBuffer(1, ibFish); r.drawIndexed(FISH.ib.length, nFish, FISH.i0, FISH.v0, 0);
   r.setVertexBuffer(1, ibAn); r.setPipeline(pSwim); let sw4 = false;
@@ -672,7 +672,7 @@ let render = () => {
   r.setPipeline(pSolid); r.setVertexBuffer(0, vbMesh); r.setVertexBuffer(1, bOutR); r.setIndexBuffer(ibMesh, 'uint32');
   for (let s = 0; s < NSLOT; s++) {
     if (!sea || slotKey[s] === -1 || !tileVis(s, cx, cy, cz, 150)) continue;
-    for (let k = 0; k < RK; k++) { const n = slotNR[s * RK + k], m = meshes[RMESH[k]]; if (n) r.drawIndexed(m.ib.length, n, m.i0, m.v0, (s * RK + k) * RCAP); }
+    const fine = F[TD] < REEF_N * 0.5 ? 0 : 1; for (let k = F[TD] < TINY_D ? RK : RT; --k >= 0;) { const n = slotNR[s * RK + k]; if (n) { const m = k < RP ? meshes[RMESH[k]] : PROPM[k - RP][fine]; r.drawIndexed(m.ib.length, n, m.i0, m.v0, (s * RK + k) * RCAP); } }
   }
   if (sea) lairsDraw(r, cx, cy, cz);
   r.setVertexBuffer(0, bOutL);
@@ -1018,6 +1018,8 @@ if (CAP) {
   window.__sky = (h, s = 0, fl = 0) => { SKY.h = h; SKY.s = s; skySet(h, s, fl); }; window.__S = SKY; window.__D = DP; window.__come = deepCome; window.__fin = FIN; window.__take = (i) => takeRelic(i); window.__bell = BELL; window.__use = puzzleUse; window.__clue = clue; window.__land = LAND; window.__lt = LT; window.__at = (x, z) => landAt(x, z); window.__home1 = () => { toFront(); return [HOME[0], HOME[1], HOME[2]]; }; window.__ls = LS; window.__pos = () => [F[CX], F[CY], F[CZ]]; window.__rel = (i) => !!RELGOT[i]; window.__use2 = () => { const u = landUse(); return u && u.label; }; window.__air1 = () => [F[AIR], F[GRD], F[SUB], AR.dive]; window.__wc = WCO; window.__wp = (t) => { whalePos(t); return WP3.slice(); }; window.__log = LOG; window.__PG = PGD; window.__sfx = () => sfx;
   window.__poses = () => POSES.map((p) => p.slice());
   window.__h = (x, z) => hAt(x, z);
+  // one of every living thing in rows on the open seabed round (x, z): k from .. to, seeds from sd
+  window.__studio = (x, z, a, b, sd, sc, w = 1.5) => { const s = slotKey.indexOf(floor(x / TS) * 4096 + floor(z / TS)); if (s < 0) return 'no tile'; for (let k = 0; k < RK; k++) slotNR[s * RK + k] = 0; slotNL[s] = 0; const n = b - a, W = min(n, 6); for (let i = 0; i < n; i++) { const k = RP + a + i, px = x + (i % W - (W - 1) / 2) * w, pz = z - (i / W | 0) * w * 1.1, sp = k < RT ? k - RP : k - RT, q = i * 0.7; Q.writeBuffer(bOutR, (s * RK + k) * RCAP * 48, new Float32Array([px, hAt(px, pz) - 0.04 * (k < RT ? 1 : 0), pz, sc, 0, sin(q), 0, cos(q), k < RT ? isSponge(sp) ? 4 : 5 : 14, (sd + i * 0.377) % 1, 1, sp])); slotNR[s * RK + k] = 1; } return s; };
   window.__ship = () => [SHIP.c, SHIP.q, GAL.nv, GAL.ib.length / 3, GAL.nExt / 3, GAL.nBig / 3];
   window.__ready = true;
 } else {

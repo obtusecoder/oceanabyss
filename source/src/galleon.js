@@ -365,7 +365,7 @@ function meshGalleon() {
   }
   // ---- what grows on her: thick where there is light and moving water, thin on the gun deck, next to nothing in the hold.
   // Fewer pieces on Medium, fewer still on Low (?lush: the verification tools see them all)
-  const BIG = [], FINE_ = Array.from({ length: 8 }, () => []), amt = CAPQ.has('lush') ? 1 : [1, 0.34, 0.12][LV], fineAt = (x) => FINE_[clamp(floor((x + 32) / 8), 0, 7)], bare = new Set([ROPE, CANVAS, GLASS, CLOTH, BRASS, SAND, GROW, WEED]);
+  const BIG = [], FINE_ = Array.from({ length: 8 }, () => []), amt = HIQ ? 1 : [1, 0.34, 0.12][LV], fineAt = (x) => FINE_[clamp(floor((x + 32) / 8), 0, 7)], bare = new Set([ROPE, CANVAS, GLASS, CLOTH, BRASS, SAND, GROW, WEED]);
   const aboard = [[-23.4, 1.1, 0.4], [-23, 3.34, 1.6], [-16.6, 1.04, -0.5], [5, -3.16, 3.4], [19, -3.16, -1], [9.8, -6.16, 0.5], [-18, -6.16, 0.8]]; // the relics: nothing on top of them
   const light = (p, n) => { const x = p[0] + n[0] * 0.3, y = p[1] + n[1] * 0.3, z = p[2] + n[2] * 0.3; if (abs(z) > shb(x, y) + 0.05 || y > stopY(x) || x < strn(y) || x > sxb(y)) return n[1] < -0.5 ? 0.6 : 1; if (y > (x < -20 ? 6.1 : x < -12 ? 3.2 : x > 14 ? 2.8 : 0)) return 0.8; let l = 0.12; for (const [s, a, b, c, d] of BREACH.slice(0, 3)) l = max(l, 0.75 - 0.22 * hypot(max(abs(x - a) - c, 0), y - b, z - s * shb(a, b))); return l; };
   const grow = (list, n) => overMesh(m, list, round(n * amt), (x, y, z, t) => !bare.has(t), (p, q) => {

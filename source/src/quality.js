@@ -12,3 +12,4 @@ try { SV = (localStorage.abyssal || '').split(','); bad = localStorage.abyssalLo
 LV = SV[0] ? +SV[0] : mob ? (mem > 7 ? 1 : 2) : mem <= 4 ? 2 : 0;
 if (bad && LV < 2) { SV = [++LV]; keep('abyssal', LV); }
 const THIN = 1 << LV, SHADOW = LV ? 2048 : 4096, AA = LV > 1 ? 1 : 4, WATER = LV > 1 ? 256 : 512, RAYN = LV > 1 ? 12 : 34;
+const HIQ = !LV || new URLSearchParams(location.search).has('lush'); // the finest close-up detail: High only (?lush: the verification tools see it on Low)

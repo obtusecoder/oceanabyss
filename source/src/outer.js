@@ -72,7 +72,7 @@ function patches(cx, cz) {
 }
 
 // ---- plants and rocks out in the open, made per 32 m tile as you swim (a few tiles a frame, into fixed pool slots)
-const TS = 32, TR = 4, NSLOT = 100, LCAP = 4000, RCAP = 40, RMESH = [14, 15, 17, 4, 5, 21, 22], RMAT = [1, 1, 1, 4, 4, 5, 5], RK = 7; // tile size, tiles out to TR around you
+const TS = 32, TR = 4, NSLOT = 100, LCAP = 4000, RCAP = 40, RMESH = [14, 15, 17], RP = 3, RT = RP + NPROP, RK = RT + NTINY; // kinds of rock, then of sponge and coral, then of small life (reef.js); // tile size, tiles out to TR around you
 const slotKey = new Int32Array(NSLOT).fill(-1), slotNL = new Uint16Array(NSLOT), slotNR = new Uint16Array(NSLOT * RK), slotLo = new Float32Array(NSLOT), slotHi = new Float32Array(NSLOT);
 const LTMP = new ArrayBuffer(LCAP * 36), LF = new Float32Array(LTMP), LU = new Uint8Array(LTMP), RTMP = new Float32Array(RCAP * RK * 12);
 let tLn = 0, tLo = 0, tHi = 0, tSeed = 1, tileCX = 1e9, tileCZ = 1e9;
@@ -85,11 +85,12 @@ function tLeaf(x, y, z, len, yaw, tilt, wid, hA, type, bend) {
   if (y - len < tLo) tLo = y - len; if (y + len > tHi) tHi = y + len; tLn++;
 }
 function tRock(slot, k, x, y, z, sc, ts) {
+  if (k > 2 && k < 7) k = RP + spPick(k > 4, x, z); const sp = k < RP ? 0 : k < RT ? k - RP : k - RT;
   const n = slotNR[slot * RK + k]; if (n >= RCAP) return;
   const o = (k * RCAP + n) * 12; let a = trr(-1, 1), b = trr(-1, 1), c = trr(-1, 1), d = trr(-1, 1); const l = sqrt(a * a + b * b + c * c + d * d) || 1;
   RTMP[o] = x; RTMP[o + 1] = y; RTMP[o + 2] = z; RTMP[o + 3] = sc; RTMP[o + 4] = a / l; RTMP[o + 5] = b / l; RTMP[o + 6] = c / l; RTMP[o + 7] = d / l;
   if (k > 2) { const w = trr(0, TAU), tl = trr(0, 0.16); RTMP[o + 4] = tl; RTMP[o + 5] = sin(w / 2); RTMP[o + 6] = 0; RTMP[o + 7] = cos(w / 2); const q = 1 / sqrt(1 + tl * tl); for (let j = 4; j < 8; j++) RTMP[o + j] *= q; } // living things stand up
-  RTMP[o + 8] = RMAT[k]; RTMP[o + 9] = trnd(); RTMP[o + 10] = ts; RTMP[o + 11] = 0; slotNR[slot * RK + k] = n + 1;
+  RTMP[o + 8] = k < RP ? 1 : k < RT ? isSponge(sp) ? 4 : 5 : 14; RTMP[o + 9] = trnd(); RTMP[o + 10] = ts; RTMP[o + 11] = sp; slotNR[slot * RK + k] = n + 1;
   if (y - sc < tLo) tLo = y - sc;
   if (y + sc > tHi) tHi = y + sc;
 }
@@ -137,6 +138,10 @@ function makeTile(slot, tx, tz) {
     }
     // rocks: boulders on ridges and canyon walls, stones everywhere
     if (trnd() < 0.08 + rk * 0.5) { const sc = trnd() < 0.15 + rk * 0.3 ? trr(1.2, 3.2) : trr(0.3, 1.1); tRock(slot, sc > 1.15 ? 2 : (trnd() * 2) | 0, x, h + sc * 0.15 * ny - 0.2, z, sc, sc > 1.15 ? 0 : 96); }
+  }
+  for (let i = 0; i < 9; i++) { // small life
+    const x = x0 + trnd() * TS, z = z0 + trnd() * TS, u = trnd(), rk = rockAt(x, z); if (!tFree(x, z)) continue; const kd = rk > 0.3 ? (u < 0.5 ? 0 : u < 0.75 ? 1 : 2) : u < 0.5 ? 1 : u < 0.85 ? 3 : 0;
+    for (let j = kd ? 1 : 1 + trnd() * 5 | 0; j > 0; j--) { const px = x + trr(-0.7, 0.7), pz = z + trr(-0.7, 0.7); tRock(slot, RT + kd, px, hAt(px, pz) - 0.01, pz, [trr(0.13, 0.26), trr(0.1, 0.22), trr(0.2, 0.42), trr(0.24, 0.42)][kd], 1); }
   }
   hardTile(slot); slotKey[slot] = tx * 4096 + tz; slotNL[slot] = tLn; slotLo[slot] = tLo; slotHi[slot] = tHi;
   Q.writeBuffer(bOutL, slot * LCAP * 36, LTMP, 0, tLn * 36);

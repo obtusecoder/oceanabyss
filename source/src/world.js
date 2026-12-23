@@ -101,8 +101,9 @@ function makeWorld(D, T, flyPts, POSES) {
   const leaf = (L, x, y, z, len, yaw, tilt, wid, hA, type, s1, s2, bend) => { if ((type === 1 || !(nth++ % THIN)) && !gap) L[cellOf(x, z)].push(x, y, z, len, yaw, tilt, type === 1 ? wid : wid * (1 + LV / 2), hA, type, s1, s2, bend); };
   const glint = (...a) => { nth++ % THIN || gap || glints.push(...a); };
   const solids = []; // per mesh id: arrays of 12 floats
-  const props = Array.from({ length: 6 }, () => Array.from({ length: nCells }, () => []));
-  const solid = (mesh, x, y, z, sc, q, mat, seed, ts = 1) => { (mesh > 3 && mesh < 10 ? props[mesh - 4][cellOf(x, z)] : (solids[mesh] ||= [])).push(x, y, z, sc, q[0], q[1], q[2], q[3], mat, seed, ts, 0); };
+  const props = Array.from({ length: NPROP }, () => Array.from({ length: nCells }, () => []));
+  const solid = (mesh, x, y, z, sc, q, mat, seed, ts = 1) => { const sp = mesh > 99 ? mesh - 100 : mesh > 3 && mesh < 7 ? mesh - 4 : -1; // a living thing: its kind (SP in reef.js)
+    (sp >= 0 ? props[sp][cellOf(x, z)] : (solids[mesh] ||= [])).push(x, y, z, sc, q[0], q[1], q[2], q[3], sp >= 0 ? isSponge(sp) ? 4 : 5 : mat, seed, ts, max(sp, 0)); };
   const chunks = Array.from({ length: NCHUNK }, () => Array.from({ length: nCells }, () => []));
   const glints = [];
   const rel = (i, f, r) => { const p = POSES[i]; let fx = p[3] - p[0], fz = p[5] - p[2]; const l = hypot(fx, fz); fx /= l; fz /= l; return [p[0] + fx * f - fz * r, p[2] + fz * f + fx * r]; };
@@ -260,7 +261,7 @@ function makeWorld(D, T, flyPts, POSES) {
       if (!s) continue;
       let ux = s[3], uy = s[4] + (coral ? 0.9 : 1.1), uz = s[5]; const l = hypot(ux, uy, uz); ux /= l; uy /= l; uz /= l;
       const q = qMul(qFromY(ux, uy, uz), qAxis(0, 1, 0, rnd() * TAU)), sc = coral ? rr(0.5, 1.5) : rr(0.35, 0.9) * (rnd() < 0.1 ? 1.6 : 1);
-      solid(coral ? 7 + (rnd() * 3 | 0) : 4 + (rnd() * 3 | 0), s[0] - ux * 0.12 * sc, s[1] - uy * 0.12 * sc, s[2] - uz * 0.12 * sc, sc, q, coral ? 5 : 4, fract(sd + rr(-0.03, 0.03)));
+      solid((rnd(), 100 + spPick(coral, s[0], s[2])), s[0] - ux * 0.12 * sc, s[1] - uy * 0.12 * sc, s[2] - uz * 0.12 * sc, sc, q, coral ? 5 : 4, fract(sd + rr(-0.03, 0.03)));
     }
     if (!coral && rnd() < 0.3) spots.push([x + n0[0], y + n0[1] + 0.5, z + n0[2]]);
   }
@@ -275,7 +276,18 @@ function makeWorld(D, T, flyPts, POSES) {
       made++;
       const coral = T.wn[k + 1] > 0.85 || rnd() < 0.3, nx = T.wn[k], ny = T.wn[k + 1] + (coral ? 0.9 : 1.1), nz = T.wn[k + 2], l = hypot(nx, ny, nz);
       const sc = coral ? rr(0.5, 1.4) : rr(0.35, 0.9) * (rnd() < 0.15 ? 1.7 : 1);
-      solid(coral ? 7 + (rnd() * 3 | 0) : 4 + (rnd() * 3 | 0), x - nx / l * 0.1 * sc, y - ny / l * 0.1 * sc, z - nz / l * 0.1 * sc, sc, qMul(qFromY(nx / l, ny / l, nz / l), qAxis(0, 1, 0, rnd() * TAU)), coral ? 5 : 4, rnd());
+      solid((rnd(), 100 + spPick(coral, x, z)), x - nx / l * 0.1 * sc, y - ny / l * 0.1 * sc, z - nz / l * 0.1 * sc, sc, qMul(qFromY(nx / l, ny / l, nz / l), qAxis(0, 1, 0, rnd() * TAU)), coral ? 5 : 4, rnd());
+    }
+  }
+  // --- small life on the bottom: urchins in gangs, starfish, anemones, sea cucumbers. Only drawn from close by
+  const tiny = Array.from({ length: NTINY }, () => Array.from({ length: nCells }, () => []));
+  rseed(20);
+  for (let i = 0; i < 5200; i++) {
+    const k = pickV(), x = T.wp[k], y = T.wp[k + 1], z = T.wp[k + 2], n0 = [T.wn[k], T.wn[k + 1], T.wn[k + 2]]; if (hypot(x, z) > 170 || y > -5 || n0[1] < 0.35 || nearPose(x, z, 2)) continue;
+    const u = rnd(), kd = u < 0.4 ? 0 : u < 0.68 ? 1 : u < 0.86 ? 2 : 3; if (kd === 3 && n0[1] < 0.8) continue; const [t1, t2] = tangent(n0), sd = rnd();
+    for (let j = kd === 0 ? 1 + rnd() * 6 | 0 : kd === 2 ? 1 + rnd() * 2.4 | 0 : 1; j > 0; j--) {
+      const a = rr(-0.6, 0.6), b = rr(-0.6, 0.6), s = snap(x + t1[0] * a + t2[0] * b, y + t1[1] * a + t2[1] * b, z + t1[2] * a + t2[2] * b, n0); if (!s || s[4] < 0.2) continue;
+      const q = qMul(qFromY(s[3], s[4], s[5]), qAxis(0, 1, 0, rnd() * TAU)), sc = [rr(0.13, 0.26), rr(0.09, 0.2), rr(0.18, 0.42), rr(0.24, 0.42)][kd]; tiny[kd][cellOf(s[0], s[2])].push(s[0], s[1] - 0.012, s[2], sc, q[0], q[1], q[2], q[3], 14, fract(sd + rr(-0.05, 0.05) + 1), 1, kd);
     }
   }
   // --- rocks scattered on the ground
@@ -379,7 +391,7 @@ function makeWorld(D, T, flyPts, POSES) {
 
   // nothing grows or lies inside the galleon's hull or on its decks
   const outShip = (A, st) => { let k = 0; for (let i = 0; i < A.length; i += st) if (!inShip(A[i], A[i + 1], A[i + 2])) for (let j = 0; j < st; j++) A[k++] = A[i + j]; A.length = k; };
-  for (const L of [big, small, ...chunks, ...props]) for (const A of L) outShip(A, 12);
+  for (const L of [big, small, ...chunks, ...props, ...tiny]) for (const A of L) outShip(A, 12);
   outShip(glints, 8); outShip(bubbles, 8);
   const sol = { data: [], ranges: [] }; let si = 0;
   for (let m = 0; m < 12; m++) { const a = solids[m] || []; sol.ranges.push([si, a.length / 12]); si += a.length / 12; for (let i = 0; i < a.length; i++) sol.data.push(a[i]); }
@@ -392,7 +404,7 @@ function makeWorld(D, T, flyPts, POSES) {
     for (let c = 0; c < nCells; c++) { const a = L[c]; for (let i = 0; i < a.length; i += 12) { for (let j = 0; j < 12; j++) data[k++] = a[i + j]; lo[c] = min(lo[c], a[i + 1] - 3); hi[c] = max(hi[c], a[i + 1] + 3); } }
     return { data, n, start, lo, hi };
   };
-  return { gy, glints: new Float32Array(glints), chunks: chunks.map(packC), props: props.map(packC), big: pack(big), bigF: pack(big, 2, 1.5), small: pack(small), solids: { data: new Float32Array(sol.data), ranges: sol.ranges }, bubbles: new Float32Array(bubbles), volD, gm, fish: new Float32Array(fish), mantas: new Float32Array(mantas), snow };
+  return { gy, glints: new Float32Array(glints), chunks: chunks.map(packC), props: props.map(packC), tiny: tiny.map(packC), big: pack(big), bigF: pack(big, 2, 1.5), small: pack(small), solids: { data: new Float32Array(sol.data), ranges: sol.ranges }, bubbles: new Float32Array(bubbles), volD, gm, fish: new Float32Array(fish), mantas: new Float32Array(mantas), snow };
 }
 const fract = (x) => x - floor(x);
 
@@ -412,35 +424,6 @@ function meshLathe(prof, seg, lump, ribs = 0) {
   const m = new Mesh(), rings = [];
   for (const [r, h, ao] of prof) { const ring = []; for (let s = 0; s < seg; s++) { const a = s / seg * TAU, rl = r * (1 + lump * (fbm(cos(a) * 1.5 + h * 2, h * 3, sin(a) * 1.5, 2) - 0.5) + 0.07 * cos(ribs * a + h * 1.5)); ring.push(m.v(cos(a) * rl, h, sin(a) * rl, ao)); } rings.push(ring); }
   for (let k = 0; k < rings.length - 1; k++) for (let s = 0; s < seg; s++) { const s2 = (s + 1) % seg; m.quad(rings[k][s], rings[k + 1][s], rings[k + 1][s2], rings[k][s2]); }
-  return m;
-}
-function meshCoral(fan, lo = LV > 1) {
-  rseed(200 + fan);
-  const m = new Mesh();
-  const nrm = (v) => { const l = hypot(...v) || 1; return v.map((c) => c / l); };
-  const br = (p, d, r, len, depth) => {
-    const pts = [p]; let q = p;
-    for (let i = 0; i < 3; i++) { d = nrm([d[0] + rr(-0.3, 0.3), d[1] + rr(-0.1, 0.3), d[2] + (fan ? rr(-0.05, 0.05) : rr(-0.3, 0.3))]); q = [q[0] + d[0] * len / 3, q[1] + d[1] * len / 3, q[2] + d[2] * len / 3]; pts.push(q); }
-    if (!depth) pts.push([q[0] + d[0] * r * 1.6, q[1] + d[1] * r * 1.6, q[2] + d[2] * r * 1.6]);
-    if (lo) m.tube(depth ? [pts[0], pts[3]] : [pts[0], pts[3], pts[4]], (k) => (k > 1 ? r * 0.36 : r * (1 - 0.22 * k)) * 1.25, 3, true, (k) => clamp(1 - (depth + 1 - k) / 5, 0, 1));
-    else m.tube(pts, (k) => k > 3 ? r * 0.36 : r * (1 - 0.22 * k / 3), fan ? 5 : 6, true, (k) => clamp(1 - (depth + 1 - k / 3) / 5, 0, 1));
-    if (depth > 0) { const n = 2 + (rnd() < 0.5); for (let i = 0; i < n; i++) br(q, nrm([d[0] + rr(-0.8, 0.8), d[1] + rr(-0.1, 0.5), d[2] + (fan ? rr(-0.08, 0.08) : rr(-0.8, 0.8))]), r * 0.78, len * 0.8, depth - 1); }
-  };
-  const n0 = fan ? 1 : 2 + (rnd() * 2 | 0);
-  for (let i = 0; i < n0; i++) br([rr(-0.08, 0.08), 0, rr(-0.08, 0.08)], nrm([rr(-0.5, 0.5), 1, fan ? 0 : rr(-0.5, 0.5)]), fan ? 0.06 : 0.08, fan ? 0.5 : 0.45, 3);
-  return m;
-}
-function meshTubes() {
-  rseed(210);
-  const m = new Mesh();
-  for (let i = 0; i < 9; i++) {
-    const a = rnd() * TAU, r0 = rr(0, 0.28), h = rr(0.45, 1.1), rad = rr(0.07, 0.12), lean = rr(0.05, 0.3), pts = [];
-    for (let k = 0; k <= 4; k++) pts.push([cos(a) * (r0 + lean * k / 4 * h), h * k / 4, sin(a) * (r0 + lean * k / 4 * h)]);
-    m.tube(pts, (k) => rad * (0.8 + 0.25 * k / 4), 12, false, (k) => 0.35 + 0.65 * k / 4);
-    // rim + dark throat
-    const e = pts[4], n = m.p.length / 3, c = m.v(e[0], e[1] - rad * 1.2, e[2], 0.05);
-    for (let s2 = 0; s2 < 12; s2++) m.tri(n - 12 + s2, n - 12 + (s2 + 1) % 12, c);
-  }
   return m;
 }
 // stone whale fluke: SDF of tapered capsules -> surface nets
