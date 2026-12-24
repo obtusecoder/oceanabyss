@@ -74,12 +74,12 @@ function qAim() {
   qVia = qRoute(QPT, qWay(c < 0 ? 4 : c), c < 0, inC, x, y, z, qEnt); qEnt = qR.e;
 }
 // the next point of the way W into T; returns what it leads to first ('' along the passages). cur: the way in being headed for
-const qR = { e: -1 };
+const qR = { e: -1, W: null, d: 0 };
 function qRoute(T, W, out, inC, x, y, z, cur) {
   const N = qNet(); qR.e = cur;
   if (inC) { // along the passages: the point some 18 m further on
-    let b = 0, m = 1e9; for (let i = 0; i < N.P.length; i++) { const p = N.P[i], a = p[0] - x, q = p[1] - y, e = p[2] - z, d = a * a + q * q + e * e; if (d < m) { m = d; b = i; } }
-    const D0 = W.D[b]; let i = b; while (W.X[i] >= 0 && D0 - W.D[i] < 18) i = W.X[i]; const p = N.P[i]; T[1] = p[0]; T[2] = p[2]; T[4] = p[1]; T[3] = D0 + sqrt(m); return out ? 'out of the caves' : '';
+    let b = 0, m = 1e9; for (let i = 0; i < N.P.length; i++) { const p = N.P[i], a = p[0] - x, q = p[1] - y, e = p[2] - z, d = sqrt(a * a + q * q + e * e) + (qR.W === W && W.D[i] > qR.d + 6 ? 9 : 0); if (d < m) { m = d; b = i; } } // where passages cross it stays with the one it was on
+    const D0 = W.D[b]; qR.W = W; qR.d = D0; let i = b; while (W.X[i] >= 0 && D0 - W.D[i] < 18) i = W.X[i]; const p = N.P[i]; T[1] = p[0]; T[2] = p[2]; T[4] = p[1]; T[3] = D0 + hypot(N.P[b][0] - x, N.P[b][1] - y, N.P[b][2] - z); return out ? 'out of the caves' : '';
   }
   // the way in that makes the whole journey shortest; the one being headed for is kept unless another is clearly better
   let b = -1, m = 1e9; CAVE.ents.forEach((e, i) => { const d = hypot(e.x - x, e.z - z) + W.D[N.mouth[i]] - (i === cur ? 80 : 0); if (d < m) { m = d; b = i; } }); qR.e = b; const e = CAVE.ents[b]; T[1] = e.x; T[2] = e.z; T[3] = hypot(e.x - x, e.z - z); return mouthName(b);
