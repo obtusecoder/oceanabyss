@@ -349,6 +349,18 @@ struct LO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
 @vertex fn vsLRs(@location(0) p: vec3f, @location(1) n: vec4f, @location(2) a: vec4f, @location(3) q: vec4f, @location(4) c: vec4f) -> @builtin(position) vec4f { return l.m * vec4f(a.xyz + (p + 2. * cross(q.xyz, cross(q.xyz, p) + q.w * p)) * a.w, 1.); }
 @fragment fn fsLR(i: LO) -> @location(0) vec4f { let p = i.wp; let dx = dpdx(p); let dy = dpdy(p); let n = normalize(i.n); let sh = i.sm * lsh(p + n * .1); if (i.m.x > 5.) { return fin(litL(mix(vec3f(.62, .40, .13), vec3f(.36, .30, .16), vn3(p * 2.3)), n, p, sh, 1., 0., 2.5)); }
   let R = rockM(p + i.m.y * 7., n, dx, dy, distance(p, g.cam.xyz) * .7); return fin(haze(litL(R.al * (.85 + .4 * i.m.y), normalize(n - R.gr * 1.1), p, sh, (.35 + .65 * sat(n.y * .7 + .6)) * (.5 + .8 * R.h), 0., .05), p)); }
+// ---- crabs on the beach (more.js), legs stepping as in vsSwim
+fn crabP(l0: vec3f, a: vec4f, b: vec4f, c: vec4f, n: vec3f) -> array<vec3f, 2> {
+  let T = vec3f(sin(b.x) * cos(b.y), sin(b.y), -cos(b.x) * cos(b.y)); let S0 = normalize(cross(vec3f(0., 1., 0.), T)); let U0 = cross(T, S0); let S = S0 * cos(b.z) + U0 * sin(b.z); let U = U0 * cos(b.z) - S0 * sin(b.z);
+  var l = l0; let ax = abs(l.x); let g1 = ss(.17, .44, ax) * step(l.z, .2); let q = a.w + step(0., l.x) * 3.1 + floor((l.z + .3) * 9.) * 2.2; l.y += max(sin(q), 0.) * .09 * g1 * c.z; l.x += cos(q) * .05 * g1 * c.z; l *= b.w;
+  return array<vec3f, 2>(a.xyz + S * l.x + U * l.y + T * l.z, S * n.x + U * n.y + T * n.z);
+}
+@vertex fn vsLC(@location(0) p: vec3f, @location(1) n: vec4f, @location(2) a: vec4f, @location(3) b: vec4f, @location(4) c: vec4f) -> BO { var o: BO; let q = crabP(p, a, b, c, n.xyz); o.wp = q[0]; o.n = q[1]; o.c = p; o.s = vec3f(c.x, 0., lmt(q[0] + vec3f(0., .1, 0.))); o.cp = g.vp * vec4f(o.wp, 1.); return o; }
+@vertex fn vsLCs(@location(0) p: vec3f, @location(1) n: vec4f, @location(2) a: vec4f, @location(3) b: vec4f, @location(4) c: vec4f) -> @builtin(position) vec4f { return l.m * vec4f(crabP(p, a, b, c, n.xyz)[0], 1.); }
+@fragment fn fsLC(i: BO) -> @location(0) vec4f {
+  let p = i.c; let n = normalize(i.n); let v = vn3(p * 26. + i.s.x * 40.); let w = vn3(p * 90.); var al = mix(vec3f(.42, .31, .17), vec3f(.36, .12, .045), ss(.35, .7, i.s.x)); al = mix(al, vec3f(.13, .10, .055), ss(.45, .8, v) * .7 * ss(-.02, .03, p.y)); al = mix(vec3f(.62, .52, .38), al, ss(-.05, .02, p.y)) * (.75 + .5 * w); al = mix(al, vec3f(.60, .50, .38), ss(.30, .36, p.z) * .6);
+  let e = ss(.018, .013, distance(vec3f(abs(p.x), p.yz), vec3f(.055, .086, .17))); al = mix(al, vec3f(.008), e); return fin(haze(litL(al, n, i.wp, i.s.z * lsh(i.wp + n * .01), .45 + .55 * sat(p.y * 6. + .6), .1, .35 + 2. * e), i.wp)); // damp shell, black bead eyes
+}
 // ---- leaves (from a buffer) and grass (placed by the shader around the eye)
 struct BO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n: vec3f, @location(2) c: vec3f, @location(3) s: vec3f };
 fn blade(vi: u32, p0: vec3f, len: f32, yaw: f32, tilt: f32, wd: f32, droop: f32, w0: f32) -> array<vec3f, 2> {
@@ -406,7 +418,7 @@ function landGpu() {
   const m = mod(W_AIR + W_LAND), L = device.createPipelineLayout({ bindGroupLayouts: [bgl0, b] }), P = (v, f, bufs, o = {}) => device.createRenderPipeline({ layout: L, vertex: { module: m, entryPoint: v, buffers: bufs }, fragment: f ? { module: m, entryPoint: f, targets: [{ format: HDR, blend: o.blend }] } : undefined, primitive: { topology: o.strip ? 'triangle-strip' : 'triangle-list' }, depthStencil: f ? { format: DEPTH, depthWriteEnabled: !o.blend, depthCompare: 'greater' } : { format: DEPTH, depthWriteEnabled: true, depthCompare: 'less', depthBias: 2, depthBiasSlopeScale: 2 }, multisample: { count: f ? AA : 1 } });
   const add = { color: { srcFactor: 'one', dstFactor: 'one' }, alpha: { srcFactor: 'one', dstFactor: 'one' } }, hard = { arrayStride: 28, attributes: [A(0, 0, 'float32x3'), A(1, 12, 'snorm8x4'), A(2, 16, 'float32x2'), A(3, 24, 'uint8x4')] };
   ldr = { u, bg: bg(T), bg0: bg(D), pass: { colorAttachments: [], depthStencilAttachment: { view: T.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } },
-    ix: buf(new Uint32Array(ix), BU.INDEX), at, ground: P('vsLT', 'fsLT', []), air: P('vs', 'fs', [], { strip: true }), hard: P('vsLM', 'fsLM', [hard]), hardS: P('vsLMs', null, [hard]), rock: P('vsLR', 'fsLR', [vbSolid, ibSolid]), rockS: P('vsLRs', null, [vbSolid, ibSolid]), leaf: P('vsLB', 'fsLB', [ibBub], { strip: true }), leafS: P('vsLBs', null, [ibBub], { strip: true }), grass: P('vsLG', 'fsLB', [], { strip: true }), glow: P('vsLL', 'fsLL', [], { strip: true, blend: add }), mark: P('vsLK', 'fsLL', [ibBub], { strip: true, blend: add }),
+    ix: buf(new Uint32Array(ix), BU.INDEX), at, ground: P('vsLT', 'fsLT', []), air: P('vs', 'fs', [], { strip: true }), hard: P('vsLM', 'fsLM', [hard]), hardS: P('vsLMs', null, [hard]), rock: P('vsLR', 'fsLR', [vbSolid, ibSolid]), rockS: P('vsLRs', null, [vbSolid, ibSolid]), leaf: P('vsLB', 'fsLB', [ibBub], { strip: true }), leafS: P('vsLBs', null, [ibBub], { strip: true }), grass: P('vsLG', 'fsLB', [], { strip: true }), crab: P('vsLC', 'fsLC', [vbSolid, ibSwim]), crabS: P('vsLCs', null, [vbSolid, ibSwim]), glow: P('vsLL', 'fsLL', [], { strip: true, blend: add }), mark: P('vsLK', 'fsLL', [ibBub], { strip: true, blend: add }),
     vb: buf(G.vb, BU.VERTEX), ib: buf(G.ib, BU.INDEX), n: G.ib.length, lb: buf(G.leaves, BU.VERTEX), ln: G.leaves.length / 8, rb: buf(G.rocks, BU.VERTEX), rn: LAND.rocks.length, ga: (LV > 1 ? 96 : LV ? 132 : 176) ** 2, gb: (LV > 1 ? 100 : LV ? 140 : 196) ** 2 };
 }
 // once a frame with the eye above the water: the light's uniforms, the shadow of what stands on the island
@@ -416,7 +428,7 @@ function landFrame(e, cx, cy, cz) {
   const h = sqrt(sx * sx + sz * sz) || 1, rx = sz / h, rz = -sx / h, ux = -rz * sy, uy = rz * sx - rx * sz, uz = rx * sy, R = 62, x = cx + F[FX] * 34, z = cz + F[FZ] * 34, y = inLand(x, z) ? landAt(x, z) : 0, k = R / 1024;
   U[0] = rx / R; U[4] = 0; U[8] = rz / R; U[12] = -floor((rx * x + rz * z) / k) * k / R; U[1] = ux / R; U[5] = uy / R; U[9] = uz / R; U[13] = -floor((ux * x + uy * y + uz * z) / k) * k / R; const D = 260; U[2] = -sx / D; U[6] = -sy / D; U[10] = -sz / D; U[14] = 0.5 + (sx * x + sy * y + sz * z) / D; U[3] = U[7] = U[11] = 0; U[15] = 1;
   const dk = clamp(1.15 * (1 - SKY.day) + 0.35 * SKY.s, 0, 1); U[16] = LT.k; U[17] = F[TIME] * 0.42; U[18] = LT.t; U[19] = near ? 1 : 0; U[20] = T[0]; U[21] = T[1] + TWH + 1.65; U[22] = T[2]; U[23] = dk; Q.writeBuffer(ldr.u, 0, U);
-  if (LAND.near < 2) return; const r = e.beginRenderPass(ldr.pass); r.setBindGroup(0, bg0s2); r.setBindGroup(1, ldr.bg0); r.setPipeline(ldr.hardS); r.setVertexBuffer(0, ldr.vb); r.setIndexBuffer(ldr.ib, 'uint32'); r.drawIndexed(ldr.n); r.setPipeline(ldr.rockS); landRocks(r); r.setPipeline(ldr.leafS); r.setVertexBuffer(0, ldr.lb); r.draw(4, ldr.ln); r.end();
+  if (LAND.near < 2) return; const r = e.beginRenderPass(ldr.pass); r.setBindGroup(0, bg0s2); r.setBindGroup(1, ldr.bg0); r.setPipeline(ldr.hardS); r.setVertexBuffer(0, ldr.vb); r.setIndexBuffer(ldr.ib, 'uint32'); r.drawIndexed(ldr.n); r.setPipeline(ldr.rockS); landRocks(r); r.setPipeline(ldr.leafS); r.setVertexBuffer(0, ldr.lb); r.draw(4, ldr.ln); r.setPipeline(ldr.crabS); shoreDraw(r); r.end();
 }
 function landRocks(r) { const m = meshes[1]; r.setVertexBuffer(0, vbMesh); r.setVertexBuffer(1, ldr.rb); r.setIndexBuffer(ibMesh, 'uint32'); r.drawIndexed(m.ib.length, ldr.rn, m.i0, m.v0); }
 // the blocks in view, nearest first, so that hidden ground is not shaded
@@ -430,6 +442,7 @@ function landDraw(r) {
   r.setPipeline(ldr.hard); r.setVertexBuffer(0, ldr.vb); r.setIndexBuffer(ldr.ib, 'uint32'); r.drawIndexed(ldr.n);
   r.setPipeline(ldr.rock); landRocks(r); if (LAND.near > 1 && !(RELGOT[28] && RELGOT[29])) { const R = ldr.rel; r.setPipeline(ldr.hard); r.setVertexBuffer(0, R.vb); r.setIndexBuffer(R.ib, 'uint32'); for (let i = 0; i < 2; i++) if (!RELGOT[28 + i]) r.drawIndexed(R.at[i][1], 1, R.at[i][0]); }
   r.setPipeline(ldr.leaf); r.setVertexBuffer(0, ldr.lb); r.draw(10, ldr.ln); if (LAND.zone) { r.setPipeline(ldr.grass); const k = min(1, det * det); r.draw(48, ldr.ga * k | 0); r.draw(40, ldr.gb * k | 0, 0, 1048576); }
+  if (LAND.near > 1) { r.setPipeline(ldr.crab); shoreDraw(r); }
   landGround(r); r.setPipeline(ldr.air); r.draw(4);
   if (LT.k > 0) { r.setPipeline(ldr.glow); r.draw(4, LT.t >= 0 ? 31 : 3); } if (LAND.near > 1) { r.setPipeline(ldr.mark); r.setVertexBuffer(0, bMark); r.draw(4, 2, 0, 28); }
 }

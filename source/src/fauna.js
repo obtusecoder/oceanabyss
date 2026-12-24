@@ -17,16 +17,25 @@ const KIND = [
   { n: 'ray', vmax: 6.5, turn: 0.8, acc: 2.5, s0: 1.8, s1: 0.7, clr: 1.3, mass: 12, bank: 0.8, t0: 0.7, t1: 1.1, ell: [0.78, 0.17, 0.5] },
   { n: 'seal', b: 1, vmax: 14, turn: 2.8, acc: 14, s0: 0.2, s1: 0.1, clr: 0.9, mass: 45, bank: 0.6, t0: 0.8, t1: 1.1, cap: [-0.36, 0.42, 0.13] },
   { n: 'squid', b: 7, vmax: 9, turn: 2, acc: 16, s0: 1.7, s1: 0.5, clr: 1.4, mass: 8, bank: 0.2, t0: 1.6, t1: 0.35, cap: [-0.3, 0.42, 0.09] }];
+// orca, whale shark, great hammerhead (more.js)
+KIND[15] = { n: 'orca', b: 1, vmax: 16, turn: 1.5, acc: 9, s0: 0.4, s1: 0.15, clr: 2, mass: 12, bank: 0.6, t0: 0.8, t1: 1.5, cap: [-0.36, 0.42, 0.115] };
+KIND[16] = { n: 'whale shark', b: 2, vmax: 3.8, turn: 0.3, acc: 0.6, s0: 1.4, s1: 0.6, clr: 3, mass: 9, bank: 0.7, t0: 0.5, t1: 1.8, cap: [-0.38, 0.42, 0.105] };
+KIND[17] = { n: 'hammerhead', b: 0, vmax: 8.5, turn: 1.2, acc: 7, s0: 1.8, s1: 0.75, clr: 0.9, mass: 9, bank: 0.35, t0: 0.8, t1: 1.6, cap: [-0.36, 0.4, 0.09] };
+const ORC = []; // the orcas: seals and dolphins keep clear of them
 function faunaInit(life, mantas) {
   const add = (k, d, i, seed, ph, flat, bob, bf) => ANIM.push({
     k, b: KIND[k].b ?? k, K: KIND[k], hx: d[i], hy: d[i + 1], hz: d[i + 2], R: d[i + 3], w: d[i + 5], len: d[i + 6], seed, ph, flat, bob, bf, cruise: abs(d[i + 5]) * d[i + 3] * 0.9,
-    x: 0, y: 0, z: 0, yaw: 0, pit: 0, rol: 0, yr: 0, sp: 0, tb: seed * 60, kx: 0, ky: 0, kz: 0, near: false, d: 1e9, flee: 0, look: 0, cd: 0, side: seed > 0.5 ? 1 : -1, br: 8 + seed * 30, tx: 0, ty: 0, tz: 0, bump: 0, ox: 0, oy: 0, oz: 0, lx: 0, ly: 0, lz: 0, blk: 0, wx: 0, wz: 0, wt: 0, esc: 0, ex: 0, ey: 0, ez: 0 });
+    x: 0, y: 0, z: 0, yaw: 0, pit: 0, rol: 0, yr: 0, sp: 0, tb: seed * 60, kx: 0, ky: 0, kz: 0, near: false, d: 1e9, flee: 0, look: 0, cd: 0, side: seed > 0.5 ? 1 : -1, br: 8 + seed * 30, fr: null, tx: 0, ty: 0, tz: 0, bump: 0, ox: 0, oy: 0, oz: 0, lx: 0, ly: 0, lz: 0, blk: 0, wx: 0, wz: 0, wt: 0, esc: 0, ex: 0, ey: 0, ez: 0 });
   life.forEach((L, k) => { for (let i = 0; i < L.length; i += 8) add(k, L, i, L[i + 4], L[i + 4] * TAU, 0.8, k === 1 ? 2.2 : 1.5, k === 1 ? 7 : 2); });
   for (let i = 0; i < mantas.length; i += 8) add(4, mantas, i, mantas[i + 7], mantas[i + 4], 0.75, 2.5, 2);
   // seals over the shallower ground, squid in small hovering schools
   rseed(58); const spot = (lo, hi, r0, r1) => { let x, z, h; for (let q = 0; q < 200; q++) { const a = rnd() * TAU, r = rr(r0, r1); x = cos(a) * r; z = sin(a) * r; h = hAt(x, z); if (h > lo && h < hi) break; } return [x, h, z]; }, D = [];
   for (let g = 0; g < 8; g++) { const [x, h, z] = spot(-45, -10, 250, g < 3 ? 500 : 2200), R = rr(16, 34), w = rr(1.8, 2.6) * (rnd() < 0.5 ? -1 : 1) / R, s = rnd(); for (let i = 0; i < 4; i++) { D[0] = x + rr(-4, 4); D[1] = max(h * rr(0.25, 0.7), -16); D[2] = z + rr(-4, 4); D[3] = R + rr(-4, 4); D[5] = w; D[6] = rr(1.5, 2); add(5, D, 0, rnd(), s * TAU + i * 0.35, 0.8, 2.5, 3); } }
   for (let g = 0; g < 10; g++) { const [x, h, z] = spot(-80, -9, 250, g < 3 ? 520 : 2200), R = rr(9, 18), w = 0.55 * (rnd() < 0.5 ? -1 : 1) / R, s = rnd(), y = h + rr(3, 7); for (let i = 0; i < 9; i++) { D[0] = x + rr(-1.5, 1.5); D[1] = y + rr(-0.8, 0.8); D[2] = z + rr(-1.5, 1.5); D[3] = R + rr(-1.2, 1.2); D[5] = w; D[6] = rr(0.35, 0.6); add(6, D, 0, rnd(), s * TAU + i * 0.07, 0.8, 0.5, 2); } }
+  rseed(912); for (const [r0, r1, n] of [[420, 700, 5], [1200, 1900, 4]]) { const [x, h, z] = spot(-95, -28, r0, r1), R = rr(75, 110), w = 3.4 * (rnd() < 0.5 ? -1 : 1) / R, s = rnd(); for (let i = 0; i < n; i++) { D[0] = x + rr(-3, 3); D[1] = max(h * 0.4, -14) + rr(-2.5, 2.5); D[2] = z + rr(-3, 3); D[3] = R + (i % 2 ? 6 : -6) + rr(-2, 2); D[5] = w; D[6] = i ? rr(5, 6.4) : 7.6; add(15, D, 0, rnd(), s * TAU + i * 0.075, 0.8, 2.5, 2); } }
+  for (const [r0, r1] of [[330, 560], [900, 1500], [1500, 2100]]) { const [x, h, z] = spot(-90, -24, r0, r1); D[0] = x; D[1] = max(h * 0.4, -13); D[2] = z; D[3] = rr(60, 95); D[5] = 1.25 * (rnd() < 0.5 ? -1 : 1) / D[3]; D[6] = rr(8.5, 11); add(16, D, 0, rnd(), rnd() * TAU, 0.75, 2, 2); }
+  for (let i = 0; i < 9; i++) { const [x, h, z] = spot(-55, -12, 260, i < 4 ? 700 : 2100), R = rr(26, 48); D[0] = x; D[1] = h + 2; D[2] = z; D[3] = R; D[5] = rr(1.7, 2.3) * (rnd() < 0.5 ? -1 : 1) / R; D[6] = rr(3.2, 4.4); add(17, D, 0, rnd(), rnd() * TAU, 0.8, 0.5, 3); }
+  for (const a of ANIM) if (a.k === 15) ORC.push(a);
   for (const a of ANIM) { const x = a.hx - LX, z = a.hz - LZ, d = hypot(x, z) || 1, n = 215 + a.R; if (d < n) { a.hx = LX + x / d * n; a.hz = LZ + z / d * n; a.hy = max(a.hy, hAt(a.hx, a.hz) + 5); } } // no loops through the mountain
   AND = new Float32Array(ANIM.length * 12); let o = 0; for (const a of ANIM) a.o = 12 * o++; ibAn = buf(AND, BU.VERTEX);
 }
@@ -50,7 +59,7 @@ function offRock(a, ox, oy, oz, r, dt) {
   const x = a.x + ox, y = a.y + oy, z = a.z + oz, s = solidAt(x, y, z); if (s <= -r) return; const e = 0.4, nx = solidAt(x + e, y, z) - solidAt(x - e, y, z), ny = solidAt(x, y + e, z) - solidAt(x, y - e, z), nz = solidAt(x, y, z + e) - solidAt(x, y, z - e), l = sqrt(nx * nx + ny * ny + nz * nz); if (l < 0.05) return;
   const q = min(s + r, 0.5) / l * min(1, dt * 12); a.x -= nx * q; a.y -= ny * q; a.z -= nz * q;
 }
-function scare(a, t) { a.flee = max(a.flee, t); a.look = 0; a.cd = max(a.cd, 14 + a.seed * 16); }
+function scare(a, t) { a.fr = null; a.flee = max(a.flee, t); a.look = 0; a.cd = max(a.cd, 14 + a.seed * 16); }
 function fauna(dt) {
   if (F[CVK] >= 0.985 || dt <= 0) return;
   const px = F[CX], py = F[CY], pz = F[CZ], vx = F[VX], vy = F[VY], vz = F[VZ], v = sqrt(vx * vx + vy * vy + vz * vz), here = !menu && !benching && !inWreck && F[CVK] < 0.3;
@@ -64,7 +73,8 @@ function fauna(dt) {
     if (!a.near) { a.ph = a.ph % TAU; loopAt(a, a.ph); for (let k = 0; k < 20 && solidAt(a.tx, a.ty, a.tz) > -0.6; k++) loopAt(a, a.ph += 0.3); a.x = a.lx = a.tx; a.y = a.ly = a.ty; a.z = a.lz = a.tz; a.blk = a.wt = a.esc = 0; a.wx = a.x; a.wz = a.z; const sg = a.w > 0 ? 1 : -1; a.yaw = atan2(-sin(a.ph) * sg, -a.flat * cos(a.ph) * sg); a.pit = a.yr = a.rol = a.kx = a.ky = a.kz = 0; a.sp = a.cruise; a.flee = a.look = 0; a.near = true; rx = a.x - px; ry = a.y - py; rz = a.z - pz; }
     const d = sqrt(rx * rx + ry * ry + rz * rz) || 1e-3, gap = d - a.len * (K.cap ? 0.3 : 0.4); a.d = d; NEARA[n++] = a;
     const clos = (vx * rx + vy * ry + vz * rz) / d, face = (lx * rx + ly * ry + lz * rz) / d; // closing speed, looked at
-    if (a.flee > 0) a.flee -= dt; if (a.cd > 0) a.cd -= dt; if (a.look > 0 && (a.look -= dt) <= 0) a.cd = 30 + 40 * ihash(i, F[TIME] | 0, 3);
+    if (a.flee > 0) a.flee -= dt; else if (a.fr) a.fr = null; if (a.b === 1 && a.k !== 15) for (const o of ORC) if (o.near && (o.x - a.x) ** 2 + (o.y - a.y) ** 2 + (o.z - a.z) ** 2 < 900) { scare(a, 2.5); a.fr = o; }
+    if (a.cd > 0) a.cd -= dt; if (a.look > 0 && (a.look -= dt) <= 0) a.cd = 30 + 40 * ihash(i, F[TIME] | 0, 3);
     if (here) {
       if (a.b === 7 && a.flee <= 0 && a.cd <= 0 && gap < K.s0 + K.s1 * max(clos, 0)) { scare(a, 2.5); ink(a.x, a.y, a.z, 3, 0.28); a.cd = 5; } // squid: ink, and away
       // rushed: gone
@@ -74,23 +84,24 @@ function fauna(dt) {
       if (a.flee <= 0 && a.look <= 0 && a.cd <= 0) {
         if (a.b === 0 ? d < 32 : a.b === 1 ? d < 75 : a.b === 2 ? d < 48 && v < 7 : a.b === 3 ? d < 15 && calmK > 0.6 : a.b === 4 && d < 42 && (lit || calmK > 0.6)) {
           a.look = a.b === 1 ? 50 + 30 * a.seed : a.b === 2 ? 30 : 18 + 22 * a.seed;
-          if (a.b < 2 && !animTold[a.k]) { animTold[a.k] = 1; a.k === 5 ? toast('Seals', 'They love company. Swim fast and they chase you') : a.b ? toast('Dolphins', 'Race them, or stay still and let them come') : toast('A shark circles you', 'Swim at it and it backs off'); if (a.k === 1) sfx |= 1024; }
+          if (a.b < 2 && !animTold[a.k]) { animTold[a.k] = 1; a.k === 15 ? toast('Orcas', 'The whole pod turns to look at you. Seals and dolphins are gone by now') : a.k === 17 ? toast('A great hammerhead', 'It reads the sand with that head. Swim at it and it backs off') : a.k === 5 ? toast('Seals', 'They love company. Swim fast and they chase you') : a.b ? toast('Dolphins', 'Race them, or stay still and let them come') : toast('A shark circles you', 'Swim at it and it backs off'); if (a.k === 1 || a.k === 15) sfx |= 1024; }
+          if (a.k === 16 && !animTold[16]) { animTold[16] = 1; toast('A whale shark', 'The largest fish there is, and it does not mind company'); }
         }
       }
     } else a.look = 0;
     // ---- where to, how fast
     let gx, gy, gz, want = a.cruise, tr = K.turn, up = 0.6, rollTo = 0;
     if (a.flee > 0) {
-      const u = 1 / d; gx = rx * u + 0.35 * a.side * -rz * u; gz = rz * u + 0.35 * a.side * rx * u; gy = ry * u * 0.5 + (a.b === 2 ? -0.7 : a.b === 0 ? -0.15 : a.b === 1 ? 0.2 : 0.1); want = min(K.vmax, a.b === 1 ? 11 : K.vmax); tr *= 1.7; up = 0.9;
+      let ax = rx, ay = ry, az = rz; if (a.fr) { ax = a.x - a.fr.x; ay = a.y - a.fr.y; az = a.z - a.fr.z; } const u = 1 / (sqrt(ax * ax + ay * ay + az * az) || 1); gx = ax * u + 0.35 * a.side * -az * u; gz = az * u + 0.35 * a.side * ax * u; gy = ay * u * 0.5 + (a.b === 2 ? -0.7 : a.b === 0 ? -0.15 : a.b === 1 ? 0.2 : 0.1); want = min(K.vmax, a.b === 1 ? 11 : K.vmax); tr *= 1.7; up = 0.9;
     } else if (a.look > 0) {
-      let tx, ty, tz, m = 1; const now = atan2(rz, rx);
+      const big = a.k === 15 ? a.len * 0.6 : 0; let tx, ty, tz, m = 1; const now = atan2(rz, rx);
       if (a.b === 1 && v > 3) { // racing: ahead and to the sides of the diver, weaving
-        const u = 1 / v, q = F[TIME] * 0.5 + a.seed * 40, s = (a.side * (1.8 + 2.2 * a.seed) + sin(q) * 1.3), l = 2.5 + 5 * fract(a.seed * 7.3), hl = sqrt(vx * vx + vz * vz) || 1;
+        const u = 1 / v, q = F[TIME] * 0.5 + a.seed * 40, s = (a.side * (1.8 + 2.2 * a.seed + big) + sin(q) * 1.3), l = 2.5 + 5 * fract(a.seed * 7.3), hl = sqrt(vx * vx + vz * vz) || 1;
         tx = px + vx * u * l - vz / hl * s + vx * 0.4; ty = py + vy * u * l + 0.9 * sin(q * 1.7) + 0.5 + vy * 0.4; tz = pz + vz * u * l + vx / hl * s + vz * 0.4;
         const ex = tx - a.x, ey = ty - a.y, ez = tz - a.z, e = sqrt(ex * ex + ey * ey + ez * ez), k = e < 9 ? e / 9 : 1; want = min(v + 9 * k, K.vmax); // close up: swim along with the diver
-        gx = ex * k / (e || 1) * 2 + vx * u; gy = ey * k / (e || 1) * 2 + vy * u; gz = ez * k / (e || 1) * 2 + vz * u; if (d < 2.2) { gx += rx / d * 1.6; gy += ry / d * 1.6; gz += rz / d * 1.6; } up = 1.2; m = 0;
+        gx = ex * k / (e || 1) * 2 + vx * u; gy = ey * k / (e || 1) * 2 + vy * u; gz = ez * k / (e || 1) * 2 + vz * u; if (d < 2.2 + big) { gx += rx / d * 1.6; gy += ry / d * 1.6; gz += rz / d * 1.6; } up = 1.2; m = 0;
       } else if (a.b === 0) { const r = max(5.5 + a.len - 2 * calmK + (face > 0.9 ? 2 : 0) + 3 * a.seed, 4); const s = now + a.side * 0.75; tx = px + cos(s) * r; tz = pz + sin(s) * r; ty = py + sin(F[TIME] * 0.23 + a.seed * 20) * 1.8; want = max(a.cruise, min(2.4 + max(d - r, 0) * 0.25, 5.5)); if (v > 4 && clos < -2) { tx = px - vx * 0.2; tz = pz - vz * 0.2; want = min(v, 6.5); if (d < 7) want = 3; } } // follows whoever hurries away
-      else if (a.b === 1) { const r = 3.2 + 3 * fract(a.seed * 5.7), s = now + a.side * 1.0; tx = px + cos(s) * r; tz = pz + sin(s) * r; ty = py + sin(F[TIME] * 0.7 + a.seed * 30) * 1.8; want = 4.2 + 1.5 * sin(F[TIME] * 0.31 + a.seed * 9); up = 1; rollTo = sin(F[TIME] * 0.17 + a.seed * 13) > 0.75 ? 2.4 : 0; if (a.br < 3) ty = -0.9; }
+      else if (a.b === 1) { const r = 3.2 + big * 1.5 + 3 * fract(a.seed * 5.7), s = now + a.side * 1.0; tx = px + cos(s) * r; tz = pz + sin(s) * r; ty = py + sin(F[TIME] * 0.7 + a.seed * 30) * 1.8; want = 4.2 + 1.5 * sin(F[TIME] * 0.31 + a.seed * 9); up = 1; rollTo = sin(F[TIME] * 0.17 + a.seed * 13) > 0.75 ? 2.4 : 0; if (a.br < 3) ty = -0.9; }
       else if (a.b === 2) { m = 0; loopAt(a, a.ph + (a.w > 0 ? 1 : -1) * 30 / a.R); gx = a.tx - a.x; gy = a.ty - a.y; gz = a.tz - a.z; want = a.cruise * 0.6; if (calmK > 0.3) { const s = now + a.side * 0.7; gx = px + cos(s) * 13 - a.x; gz = pz + sin(s) * 13 - a.z; gy = (py + 1 - a.y) * 0.6; want = a.cruise; } rollTo = d < 32 ? (cos(a.yaw) * rx + sin(a.yaw) * rz > 0 ? 0.5 : -0.5) : 0; } // slows, tips to bring an eye round
       else if (a.b === 3) { const s = now + a.side * 0.8, r = 2.6; tx = px + cos(s) * r; tz = pz + sin(s) * r; ty = py - 0.2; want = 0.7; }
       else { const r = 3 + a.len * 0.9, s = now + a.side * 0.8; tx = px + cos(s) * r; tz = pz + sin(s) * r; ty = py + 2.2 + a.len * 0.3 + sin(F[TIME] * 0.4 + a.seed * 9) * 1.2; want = 2 + 0.2 * a.len; rollTo = 0.25 * a.side; } // barrel loops over the light
@@ -106,7 +117,7 @@ function fauna(dt) {
     if (a.esc > 0) { a.esc -= dt; gx = a.ex; gy = a.ey; gz = a.ez; tr *= 1.5; }
     // ---- keep off the ground, the surface, rock and wrecks, one another
     const ct = cos(a.pit), sx = sin(a.yaw) * ct, sy = sin(a.pit), sz = -cos(a.yaw) * ct, la = a.len * 0.5 + a.sp * 0.9;
-    const gr = max(hAt(a.x, a.z), hAt(a.x + sx * la, a.z + sz * la)) + K.clr + a.len * (K.cap ? K.cap[2] : 0.15), hi = a.b === 1 ? -0.7 : -1.2 - a.len * 0.1; let u = 0;
+    const gr = max(hAt(a.x, a.z), hAt(a.x + sx * la, a.z + sz * la)) + K.clr + a.len * (K.cap ? K.cap[2] : 0.15), hi = a.k === 15 ? -1.2 : a.b === 1 ? -0.7 : -1.2 - a.len * 0.1; let u = 0;
     if (a.y < gr + 1.5) gy += min((gr + 1.5 - a.y) * 0.7, 2.5); if (a.y > hi - 1) gy -= min((a.y - hi + 1) * 0.8, 2);
     { // at any distance: a ray that drifts into a pillar far away would still be in it when the diver gets there
       const half = K.cap ? a.len * K.cap[2] : a.len * K.ell[1], r0 = 0.35 + half, qx = a.x + sx * la, qy = a.y + sy * la, qz = a.z + sz * la, s1 = solidAt(qx, qy, qz);

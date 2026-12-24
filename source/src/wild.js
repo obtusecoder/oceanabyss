@@ -18,13 +18,21 @@ const WILD = [
   ['moray', 'Moray eel', 'In a hole between rocks, with only the head out', 'The open mouth is no threat, it is breathing. A second pair of jaws sits further back in the throat.'],
   ['crab', 'Crab', 'On the sand around rocky dens. Get down low', 'It outgrows its shell, climbs out of it backwards, and hides for days until the new one is hard.'],
   ['blind', 'Blind cave fish', 'In the passages under the seabed', 'Generations of dark took its eyes. It feels the walls by the way its own bow wave comes back.'],
+  ['orca', 'Orca', 'In pods of four or five, over deep open water', 'Not a whale but the largest dolphin. Each family has its own dialect, and grandmothers lead the hunt.'],
+  ['wshark', 'Whale shark', 'High up in open water, always on its way somewhere', 'The largest fish alive, and it eats almost nothing you could see. Its spots are as good as a fingerprint.'],
+  ['hammer', 'Great hammerhead', 'Low over the sand in the open, its head swinging from side to side', 'The head is a detector. It feels the heartbeat of a ray buried in the sand, and pins it down with one side of the hammer.'],
+  ['sting', 'Stingray', 'Under the sand near the wrecks and ruins. Look for two eyes', 'Its eyes are on top and its mouth is underneath, so it never sees what it is eating.'],
+  ['grouper', 'Giant grouper', 'In the hold of the galleon', 'It feeds by opening its mouth so fast that the water rushes in and takes the prey with it.'],
+  ['eel', 'Garden eel', 'In fields on open sand. Come slowly, or they are gone', 'It hardly ever leaves its burrow. Even courting pairs only lean across to each other.'],
+  ['clown', 'Clownfish', 'Among the tentacles of an anemone, on the reef and in the garden', 'The largest in the anemone is the mother. If she dies, the father becomes female and takes her place.'],
+  ['shore', 'Shore crab', 'On the beach of Lantern Mountain', 'It carries a little sea water in its gills and breathes from that, so it can stay ashore for hours.'],
   ['r0', 'Giant squid', 'Over the deepest ground, below 60 m', 'Eyes as large as dinner plates, the better to see a whale coming. No one filmed one alive in the deep until 2012.'],
   ['r1', 'Sperm whale', 'Over the deepest ground, below 60 m', 'The loudest animal there is. It hunts by sound, a kilometre down, on a single breath that lasts an hour.'],
   ['r2', 'Oarfish', 'Over the deepest ground, below 60 m', 'The longest bony fish in the sea. Most of the old stories about sea serpents are probably about this one.'],
   ['r3', 'Anglerfish', 'Over the deepest ground, below 60 m. Look for a small light', 'The light is alive: bacteria, glowing in the tip of a fin ray. Everything curious swims towards it.'],
   ['r4', 'String of lights', 'Over the deepest ground, below 60 m', 'A siphonophore. Thousands of small bodies that hatched from one egg and share one stomach. Some grow longer than a whale.']];
 const WGOT = new Set(), WIX = new Map(WILD.map((w, i) => [w[0], i])); let WPIC = {}, lgV = 0, lgW = 0;
-const wildHas = (i) => WGOT.has(WILD[i][0]) || (i > 13 && !!DP.seen[i - 14]), wildN = () => WILD.reduce((n, _, i) => n + (wildHas(i) ? 1 : 0), 0);
+const WR0 = WIX.get('r0'), wildHas = (i) => WGOT.has(WILD[i][0]) || (i >= WR0 && !!DP.seen[i - WR0]), wildN = () => WILD.reduce((n, _, i) => n + (wildHas(i) ? 1 : 0), 0);
 function wildLoad(s) { for (const id of Array.isArray(s?.a) ? s.a : []) if (WIX.has(id)) WGOT.add(id); try { const p = JSON.parse(lsGet(SK('abyssPics')) || 'null'); if (p && typeof p === 'object') for (const w of WILD) if (/^data:image\/jpeg;base64,/.test(p[w[0]])) WPIC[w[0]] = p[w[0]]; } catch {} }
 // ---- what the camera sees: per kind the largest one in the frame, near enough and with no rock in between: id, x, y, size
 const WSEE = new Map();
@@ -42,7 +50,7 @@ function wildSchool(s) {
   }
   if (n > 5) WSEE.set('fish', { id: 'fish', x: X / n, y: Y / n, s: 0.6 });
 }
-const WANI = ['shark', 'dolphin', 'whale', 'turtle', 'manta', 'seal', 'squid'], WCRI = ['octo', 'moray', 'crab', 'blind'];
+const WANI = ['shark', 'dolphin', 'whale', 'turtle', 'manta', 'seal', 'squid'], WEXI = ['sting', 'grouper', 'eel', 'clown', '', 'shore'], WCRI = ['octo', 'moray', 'crab', 'blind']; WANI[15] = 'orca'; WANI[16] = 'wshark'; WANI[17] = 'hammer';
 function wildSee() {
   WSEE.clear(); const x = F[CX], z = F[CZ]; hardNear(x, F[CY], z); if (F[CVK] < 0.985) {
     for (const a of ANIM) if (a.near && abs(a.x - x) < 50 && abs(a.z - z) < 50) wildPut(a.k === 4 && a.len < 2.6 ? 'ray' : WANI[a.k], a.x, a.y, a.z, a.len);
@@ -50,6 +58,8 @@ function wildSee() {
 for (const s of Wd.schools) if (abs(s[0] - x) < s[3] + 30 && abs(s[2] - z) < s[3] + 30) wildSchool(s);
   }
   for (let i = 0; i < 4; i++) for (let k = 0, D = CR_.D; k < CR_.n[i]; k++) { const o = (CR_.off[i] + k) * 12; if (abs(D[o] - x) < 30 && abs(D[o + 2] - z) < 30) wildPut(WCRI[i], D[o], D[o + 1], D[o + 2], D[o + 7]); }
+  for (let i = 0, n = 0; i < 6; i++) if (WEXI[i]) for (let k = 0, D = EX.D; k < EX.n[i]; k++) { const o = (EX.off[i] + k) * 12, l = D[o + 7]; if (abs(D[o] - x) > 30 || abs(D[o + 2] - z) > 30) continue; // eels: a few of them up, not one
+    if (i !== 2) wildPut(WEXI[i], D[o], D[o + 1], D[o + 2], l); else if (D[o + 10] > 0.5 && wildAt(D[o], D[o + 1] + l * 0.4, D[o + 2], 0.25, 9) && ++n > 7) WSEE.set('eel', { id: 'eel', x: WP2[0], y: WP2[1], s: 0.5 }); }
   if (DP.k >= 0) wildPut('r' + DP.k, DP.x, DP.y, DP.z, ENC[DP.k].len); return WSEE;
 }
 // the picture (a PNG) goes into the log for everything in it, cut out around each; returns the names that are new

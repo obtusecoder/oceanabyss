@@ -84,13 +84,14 @@ function tLeaf(x, y, z, len, yaw, tilt, wid, hA, type, bend) {
   const u = tLn * 36 + 32; LU[u] = type; LU[u + 1] = trnd() * 255; LU[u + 2] = trnd() * 255; LU[u + 3] = bend * 255;
   if (y - len < tLo) tLo = y - len; if (y + len > tHi) tHi = y + len; tLn++;
 }
+const TKEEP = [], tKeep = []; // [x, z, radius]: homes of animals (more.js) that no loose rock or coral may cover; those near the tile in the making
 function tRock(slot, k, x, y, z, sc, ts) {
   if (k > 2 && k < 7) k = RP + spPick(k > 4, x, z); const sp = k < RP ? 0 : k < RT ? k - RP : k - RT;
   const n = slotNR[slot * RK + k]; if (n >= RCAP) return;
   const o = (k * RCAP + n) * 12; let a = trr(-1, 1), b = trr(-1, 1), c = trr(-1, 1), d = trr(-1, 1); const l = sqrt(a * a + b * b + c * c + d * d) || 1;
   RTMP[o] = x; RTMP[o + 1] = y; RTMP[o + 2] = z; RTMP[o + 3] = sc; RTMP[o + 4] = a / l; RTMP[o + 5] = b / l; RTMP[o + 6] = c / l; RTMP[o + 7] = d / l;
   if (k > 2) { const w = trr(0, TAU), tl = trr(0, 0.16); RTMP[o + 4] = tl; RTMP[o + 5] = sin(w / 2); RTMP[o + 6] = 0; RTMP[o + 7] = cos(w / 2); const q = 1 / sqrt(1 + tl * tl); for (let j = 4; j < 8; j++) RTMP[o + j] *= q; } // living things stand up
-  RTMP[o + 8] = k < RP ? 1 : k < RT ? isSponge(sp) ? 4 : 5 : 14; RTMP[o + 9] = trnd(); RTMP[o + 10] = ts; RTMP[o + 11] = sp; slotNR[slot * RK + k] = n + 1;
+  RTMP[o + 8] = k < RP ? 1 : k < RT ? isSponge(sp) ? 4 : 5 : 14; RTMP[o + 9] = trnd(); RTMP[o + 10] = ts; RTMP[o + 11] = sp; for (const e of tKeep) if ((e[0] - x) ** 2 + (e[1] - z) ** 2 < (e[2] + sc) ** 2) return; slotNR[slot * RK + k] = n + 1;
   if (y - sc < tLo) tLo = y - sc;
   if (y + sc > tHi) tHi = y + sc;
 }
@@ -115,7 +116,7 @@ function tKelp(x, y, z, H, full) {
 function makeTile(slot, tx, tz) {
   tSeed = Math.imul(tx, 73856093) ^ Math.imul(tz, 19349663) ^ 0x5bd1e995; tLn = 0; tLo = 1e9; tHi = -1e9;
   for (let k = 0; k < RK; k++) slotNR[slot * RK + k] = 0;
-  const x0 = tx * TS, z0 = tz * TS;
+  const x0 = tx * TS, z0 = tz * TS; tKeep.length = 0; for (const e of TKEEP) if (abs(e[0] - x0 - 16) < 26 && abs(e[1] - z0 - 16) < 26) tKeep.push(e);
   for (let i = 0; i < 150; i++) {
     const x = x0 + trnd() * TS, z = z0 + trnd() * TS; if (!tFree(x, z)) continue;
     const h = hAt(x, z), gx = hAt(x + 1, z) - hAt(x - 1, z), gz = hAt(x, z + 1) - hAt(x, z - 1), ny = 2 / sqrt(gx * gx + gz * gz + 4), rk = rockAt(x, z);

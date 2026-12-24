@@ -972,7 +972,7 @@ struct GO { @builtin(position) cp: vec4f, @location(0) uv: vec2f, @location(1) @
 // ---------------------------------------------------------------- fish + mantas
 const W_ANIM = S_B + /*wgsl*/`
 struct VI { @location(0) p: vec3f, @location(1) n: vec4f, @location(2) a: vec4f, @location(3) b: vec4f };
-struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n: vec3f, @location(2) op: vec3f, @location(3) @interpolate(flat) sd: f32, @location(4) lt: f32 };
+struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n: vec3f, @location(2) op: vec3f, @location(3) @interpolate(flat) sd: f32, @location(4) lt: f32, @location(5) st: f32 };
 // ---- small fish (fish.js): n.w = species and whether it is fin
 struct FO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n: vec3f, @location(2) op: vec3f, @location(3) @interpolate(flat) sd: f32, @location(4) lt: f32, @location(5) @interpolate(flat) ax: f32 };
 @vertex fn vsFish(i: VI) -> FO {
@@ -1111,6 +1111,14 @@ fn animF(r: vec3f) -> mat3x3f {
   else if (k < 2.5) {                                                                       // dolphins and whales beat it up and down
     l.y += sin(ph - au * 4.) * (tail * .13 + .008);
     l.y += sin(ph * .5) * max(ax - .11, 0.) * .3 * step(1.5, k);
+  } else if (k > 14.5) {                                                                    // more.js
+    if (k < 15.5) { l.y += sin(ph - au * 4.) * (tail * .14 + .007); }                       // orca
+    else if (k < 17.5) { l.x += sin(ph - au * 5.) * (tail * .15 + .01); if (k > 16.5) { l.x += sin(ph * .31) * pow(max(l.z - .08, 0.), 1.4) * .22; } } // whale shark; hammerhead, its head sweeping
+    else if (k < 18.5) { let e = ax / .27; l.y += (sin(ph * 1.5 - l.z * 8.) * .075 + .02) * e * e * i.c.z - .012 * e * e * i.c.w; let q = max(-.02 - l.z, 0.); l.x += sin(ph * .6 + q * 5.) * q * (.06 + .2 * i.c.z); l.y += sin(ph * .8) * q * .08 * i.c.z; } // stingray: a wave runs along the edge of the disc
+    else if (k < 19.5) { l.x += sin(ph - au * 4.) * tail * .1 * i.c.z; l.y += sin(ph * .7 + l.z * 5.) * max(ax - .12, 0.) * .4; l.y -= max(l.z - .36, 0.) * step(l.y, -.03) * (.12 + .12 * sin(ph * .5)); } // grouper
+    else if (k > 20.5 && k < 21.5) { let q = max(au - .8, 0.); l.x += sin(ph + au * 5.) * au * au * .06; l.y += cos(ph * .7 + au * 4.) * au * au * .05 - q * q * 2.4; } // garden eel, upright: it leans and hooks its head over into the current
+    else if (k < 21.5) { l.x += sin(ph * 2.2 - au * 4.) * (tail * .2 + .012); l.y += sin(ph * 2.6) * max(ax - .09, 0.) * .5; } // clownfish
+    else { let q = i.n.w * i.n.w; let u = ph + l.x * 5. + l.z * 3.; l.x += (sin(u) * .09 + .03 * sin(u * 2.3 + l.z * 30.)) * q; l.z += (cos(u * .8 + 1.) * .07 + .03 * sin(u * 1.9 + l.x * 30.)) * q; l.y -= abs(sin(u)) * .02 * q; } // anemone
   } else if (k > 13.5) { let q = max(-.02 - l.z, 0.); let w = q * q * .9; l.x += sin(ph * 1.1 + q * 9.) * w * .32; l.y += cos(ph * .8 + q * 7.) * w * .26; l.y += sin(ph * 2. - l.z * 20.) * .02 * ss(.05, .1, ax) * step(.28, l.z); } // giant squid: arms and tentacles trail and curl
   else if (k > 12.5) { l.x += sin(ph * 2. - au * 3.) * tail * .12; let lu = ss(.12, .3, l.y) * step(.1, l.z); l.x += lu * sin(ph * .7) * .03; l.y += lu * sin(ph * .9 + 1.) * .02; } // anglerfish: the lure sways
   else if (k > 11.5) { l.x += sin(ph * 1.3 - l.z * 13.) * .030 * (1.15 - au); l.y += sin(ph * .4 - l.z * 5.) * .022 * (1. - au); } // oarfish: long slow waves
@@ -1139,7 +1147,7 @@ fn animF(r: vec3f) -> mat3x3f {
   }
   l *= len;
   let w = P + S * l.x + Up * l.y + T * l.z;
-  o.cp = g.vp * vec4f(w, 1.); o.wp = w; o.n = S * nn.x + Up * nn.y + T * nn.z; o.op = i.p; o.sd = k + fract(s) * .5;
+  o.cp = g.vp * vec4f(w, 1.); o.wp = w; o.n = S * nn.x + Up * nn.y + T * nn.z; o.op = i.p; o.sd = k + fract(s) * .5; o.st = select(i.c.w, i.n.w, k > 21.5);
   o.lt = shadow1(w);
   return o;
 }
@@ -1181,6 +1189,34 @@ fn scars(q: vec2f, sd: f32, many: f32) -> f32 {
     alb = mix(alb, vec3f(.42, .41, .36), ss(.70, .78, b.a) * ss(.2, .34, p.z) * .8);
     eye = spot(p, vec3f(.103, -.03, .30), .006); gl = .3; scr = .4; finn = ss(.13, .3, abs(p.x)) * .3;
     let bc = spC(p * 46.); alb = mix(alb, vec3f(.46, .44, .38) * (.5 + .8 * ss(.10, .22, bc)), ss(.36, .28, bc) * ss(.55, .68, a.b * .5 + b.a * .5) * max(ss(.30, .4, p.z), ss(.15, .28, abs(p.x)))); // barnacles in clusters on the chin and flippers
+  } else if (k > 14.5) {
+    if (k < 15.5) {                                  // orca: black, white below with a lobe up the flank, the patch behind the eye, a grey saddle
+      let y = p.y + m * .12; let w1 = ss(.004, -.004, y + .058 + .035 * ss(.1, .24, p.z) * ss(.47, .36, p.z) - .06 * ss(.05, -.10, p.z) * ss(-.24, -.14, p.z)); let w2 = ss(1.06, .94, length(vec2f((p.z - .315) + .45 * (p.y - .04), (p.y - .04) * 2.5) / .05)) * step(.02, abs(p.x));
+      alb = mix(vec3f(.020, .022, .026) * (.8 + .4 * b.b), vec3f(.66, .67, .66), max(w1 * ss(-.42, -.3, p.z) * ss(.125, .105, abs(p.x)), w2)); alb = mix(alb, vec3f(.66), ss(.0, -.004, p.y + .002) * step(p.z, -.42) * .8); alb = mix(alb, vec3f(.23, .24, .25), ss(.074, .10, y - .1 * abs(p.z + .06)) * ss(-.17, -.11, p.z) * ss(.03, -.03, p.z) * ss(.125, .11, p.y));
+      alb *= 1. - .5 * ss(.004, .001, abs(p.y + .024 - .07 * (p.z - .44))) * step(.385, p.z); finn = max(ss(.14, .24, p.y), ss(.13, .2, abs(p.x))) * .25; eye = spot(p, vec3f(.071, .012, .372), .006); gl = .8; pw = 60.; scr = .16;
+    } else if (k < 16.5) {                           // whale shark: slate blue, rows of pale spots between pale bars, every one its own pattern
+      let hd = ss(.12, .32, p.z); let onf = step(.115, abs(p.x)) + step(.105, p.y) + step(p.z, -.40) > .5; let c = vec2f(p.z * mix(22., 38., hd), select(girth * mix(2.7, 4.2, hd), (p.y + abs(p.x)) * 24., onf)); let ce = floor(c); let h = hs3(vec3f(ce * .731 + i.sd * 3., ce.x * 1.7)); let f = fract(c) - .5 + (h.xy - .5) * .34; let dt = ss(.30, .20, length(f) / (.75 + .4 * h.z));
+      let bar = ss(.09, .03, abs(fract(p.z * 11.5 + .25) - .5)) * (1. - hd) * step(abs(p.x), .115) * .55; let up = max(ss(-.055, .0, p.y + m + ss(.0, .3, nup) * .03), ss(.11, .13, abs(p.x)) * ss(-.1, .2, nup));
+      alb = mix(vec3f(.56, .58, .58), mix(vec3f(.085, .115, .14) * (.8 + .4 * b.b), vec3f(.50, .54, .54), max(dt * .85, bar)), up);
+      let gs = abs(fract((p.z - .2) * 34.) - .5); alb *= 1. - .6 * ss(.14, .05, gs) * step(.2, p.z) * step(p.z, .347) * ss(.045, .03, abs(p.y + .005)) * step(.06, abs(p.x)); alb = mix(alb, vec3f(.03, .035, .04), ss(1.05, .9, length((p - vec3f(0., .002, .5)) / vec3f(.088, .015, .06)))); finn = ss(.12, .2, max(p.y, abs(p.x))) * .4; eye = spot(p, vec3f(.099, -.002, .432), .0055); gl = .35;
+    } else if (k < 17.5) {                           // great hammerhead: olive grey, white below
+      alb = mix(vec3f(.60, .61, .58), vec3f(.20, .205, .185) * (.8 + .4 * b.b), max(ss(-.03, .02, p.y + m + ss(.0, .3, nup) * .14), ss(.09, .11, abs(p.x)) * ss(-.1, .2, nup))); finn = max(ss(.12, .22, p.y), max(ss(.1, .2, abs(p.x)) * step(p.z, .3), ss(.46, .56, -p.z))); alb = mix(alb, vec3f(.07), ss(.225, .27, p.y) * .7);
+      let gs = abs(fract((p.z - .16) * 42.) - .5); alb *= 1. - .7 * ss(.16, .06, gs) * step(.16, p.z) * step(p.z, .279) * ss(.045, .03, abs(p.y - .005)) * step(.04, abs(p.x)); iris = vec3f(.42, .38, .20); slit = 1.; scr = .14; eye = spot(p, vec3f(.179, .008, .422), .0095);
+    } else if (k < 18.5) {                           // stingray: sand brown with small blue spots; under the sand all but the eyes and the spiracles is sand
+      let pk = spC(vec3f(p.x, 0., p.z) * 30.); alb = mix(vec3f(.58, .54, .46), mix(vec3f(.26, .20, .115), vec3f(.40, .32, .20), a.a * .6 + b.b * .4), ss(-.2, .2, nup)); alb = mix(alb, vec3f(.10, .24, .42), ss(.24, .15, pk) * ss(.1, .3, nup) * step(-.02, p.z) * .85); alb *= .85 + .3 * b.g;
+      let ey = distance(vec3f(abs(p.x), p.yz), vec3f(.042, .052, .336)); let cv = i.st * 1.5 * ss(.022, .040, ey) + (b.b - .5) * .5; alb = mix(alb, vec3f(.50, .44, .33) * (.72 + .5 * cell), ss(.45, .62, cv) * step(.02, i.st)); alb = mix(alb, vec3f(.03), ss(.012, .006, distance(vec3f(abs(p.x), p.yz), vec3f(.047, .042, .296))));
+      finn = ss(.17, .27, abs(p.x)) * .7 * (1. - i.st); iris = vec3f(.42, .34, .14); slit = 2.; eye = spot(p, vec3f(.053, .058, .342), .0125); gl = .3 * (1. - .8 * i.st);
+    } else if (k < 19.5) {                           // giant grouper: old olive brown, paler blotches, worn fins
+      let bl = ss(.42, .66, r1 * .65 + a.a * .35); alb = mix(vec3f(.10, .085, .05), vec3f(.30, .26, .16), bl) * (.7 + .5 * b.b); alb = mix(alb, vec3f(.36, .33, .25), ss(-.05, -.15, p.y) * .45); alb = mix(alb, vec3f(.045, .035, .022), ss(.55, .75, sl1) * .6); alb *= .75; let sc = spC(vec3f(p.x * .6, p.y, p.z) * 58.); alb *= 1. - .3 * near * ss(.32, .5, sc) * step(p.z, .28);
+      let fn1 = max(max(ss(.175, .20, p.y), ss(.17, .20, -p.y)), max(ss(.13, .16, abs(p.x)), ss(.36, .42, -p.z))); alb = mix(alb, vec3f(.07, .06, .04) * (.7 + .6 * sin(p.z * 260.) * near), fn1 * .7); finn = fn1 * .45; let gc = abs(length(vec2f(p.z - .33, p.y * .8)) - .145); alb *= 1. - .45 * ss(.008, .001, gc) * step(p.z, .24) * step(abs(p.y), .12); iris = vec3f(.36, .24, .08); eye = spot(p, vec3f(.090, .056, .328), .0145); gl = .4; scr = .2;
+    } else if (k > 20.5 && k < 21.5) {                           // spotted garden eel: ivory, peppered, two dark marks
+      let sp = ss(.36, .22, spC(vec3f(p.x * 1.2, p.y * 1.2, p.z) * 72.)); alb = mix(vec3f(.60, .57, .47), vec3f(.055, .045, .04), max(sp * .9, max(ss(.022, .014, abs(p.z - .34)), ss(.02, .012, abs(p.z - .12))) * .85)); iris = vec3f(.5); eye = spot(p, vec3f(.0092, .002, .474), .0065); gl = .5; finn = .3;
+    } else if (k < 21.5) {                           // clownfish: orange, three white bands with dark edges
+      let q = p.z + p.y * p.y * 1.5; let e1 = abs(q - .235 - .02 * cos(p.y * 9.)) - .034; let e2 = abs(q - .01 - .05 * ss(.16, .0, abs(p.y))) - .036; let e3 = abs(q + .275) - .022; let e = min(e1, min(e2, e3)) + m * .03;
+      alb = mix(vec3f(.95, .25, .02), vec3f(.95, .42, .05), ss(.05, -.16, p.y)) * (.85 + .3 * b.b); let edge = max(ss(.20, .245, p.y), max(ss(.19, .235, -p.y), max(ss(.165, .19, abs(p.x)), ss(.48, .505, -p.z)))); alb = mix(alb, vec3f(.02, .015, .015), max(ss(.017, .010, e), edge)); alb = mix(alb, vec3f(.80, .82, .80), ss(.004, -.004, e) * (1. - edge)); iris = vec3f(.30, .13, .04); finn = max(ss(.12, .2, abs(p.x)), max(ss(.16, .22, abs(p.y)), ss(.34, .42, -p.z))) * .6; eye = spot(p, vec3f(.074, .028, .355), .019); gl = .7; pw = 50.;
+    } else {                                         // anemone: tan to green tentacles with lilac tips on a rosy column
+      let u = fract(i.sd) * 2.; let tn = mix(vec3f(.40, .30, .17), vec3f(.24, .34, .18), ss(.35, .65, u)); alb = mix(tn * (.45 + .75 * i.st), mix(vec3f(.56, .22, .50), vec3f(.60, .52, .34), step(.7, u)), ss(.80, .93, i.st)); alb = mix(alb, mix(vec3f(.42, .11, .13), vec3f(.36, .20, .36), u) * (.7 + .5 * b.b), step(i.st, .012)); finn = 1.3 * ss(.05, .5, i.st); gl = .25;
+    }
   } else if (k > 13.5) {                             // giant squid: torn brick-red skin over silver, eyes like plates
     alb = mix(vec3f(.46, .10, .065), vec3f(.62, .42, .36), ss(.42, .74, a.a * .55 + cell * .45)); alb *= (.70 + .45 * b.b) * (1. - .25 * near * ss(.30, .5, pd)); eye = spot(p, vec3f(.042, .003, .052), .013); iris = vec3f(.16, .15, .12); gl = .7; pw = 40.; finn = .12;
   } else if (k > 12.5) {                             // anglerfish: near-black, loose skin, pale teeth, a lit lure
@@ -1229,12 +1265,13 @@ fn scars(q: vec2f, sd: f32, many: f32) -> f32 {
   if (scr > 0. && near > 0.) { let sq = vec2f(p.z, atan2(p.y, abs(p.x) + .02) * .16) * 7.; alb = mix(alb, alb * 1.5 + .055, scars(sq, i.sd, scr) * near * (1. - eye) * ss(-.09, -.02, p.y)); }
   alb *= 1. + (textureSample(tD, sR, vec2f(p.z, p.y + p.x) * 19.).b - .5) * .35 * near * (1. - eye);
   let pup = select(length(eyq.xy), length(eyq.xy * select(vec2f(2.3, .85), vec2f(.80, 2.1), slit > 1.5)), slit > .5); let irs = iris * (.55 + .6 * ss(.95, .5, eyq.z)) * (.7 + .5 * sin(atan2(eyq.y, eyq.x) * 23.) * .3) * (.75 - .35 * eyq.y);
-  if (k < 9.5 || k > 10.5) { alb = mix(alb, mix(irs, vec3f(.004), ss(.62, .52, pup)), eye); } gl = mix(gl, 2.4, eye); pw = mix(pw, 260., eye);
+  if ((k < 9.5 || k > 10.5) && k < 21.5) { alb = mix(alb, mix(irs, vec3f(.004), ss(.62, .52, pup)), eye); } gl = mix(gl, 2.4, eye); pw = mix(pw, 260., eye);
   let E = sunE(i.wp.y) * i.lt; let nd = sat(dot(n, L)); let tl = torch(i.wp, n);
   var c = alb * (E * nd * (.3 + ca * 1.1) + amb(i.wp, vec3f(n.x, n.y * .8 + .15, n.z), vv.g) * 1.15 + side(i.wp, n, 1.) * .8 + tl);
   c += (E * (.3 + ca) * .6 + tl) * pow(sat(dot(n, normalize(V + L))), pw) * gl;
   c += amb(i.wp, vec3f(0., 1., 0.), vv.g) * (pow(1. - sat(dot(n, V)), 4.) * .22 + eye * (.05 + .9 * pow(1. - sat(dot(n, V)), 3.)) + eye * ss(.30, .16, length(eyq.xy - vec2f(.30, .38))) * 1.1); // wet sheen, and the bright surface mirrored in the eye
   c += alb * (E * sat(-dot(n, L)) * .9 + amb(i.wp, -n, vv.g) * .35) * finn; // light through the thin edges of the fins
+  if (k > 18.5 && k < 19.5) { c = mix(c * .62, c, ss(4., 0., dist) * .35); } // it lives in the shade of the hold
   if (k > 12.5 && k < 13.5) { c += vec3f(.35, .95, .80) * ss(.045, .02, distance(p, vec3f(0., .30, .455))) * 5.; }
   return fin(fog(c, i.wp));
 }

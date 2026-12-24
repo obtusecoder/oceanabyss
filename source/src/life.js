@@ -77,12 +77,12 @@ fn SDF(p: vec3f) -> f32 {
 async function buildLife() {
   const out = [];
   for (const [name, o, sz, code] of LIFE_SDF) {
-    const vs = name === 'Turtle' ? 0.085 : 0.07, n = sz.map((v) => Math.ceil(v / vs / 4) * 4), b = { cn: n.map((v) => v / 2), g: null };
+    const vs = { Turtle: 0.085, Stingray: 0.09, Grouper: 0.09, Clownfish: 0.13, 'Beach crab': LV > 1 ? 0.15 : 0.105 }[name] ?? 0.07, n = sz.map((v) => Math.ceil(v / vs / 4) * 4), b = { cn: n.map((v) => v / 2), g: null };
     const m = await buildBody(b, name, LIFE_HEAD + code + SDF_PASSES, o, n, vs), f = new Float32Array(m.vb);
     for (let i = 0; i < f.length; i += 4) { f[i] /= 10; f[i + 1] /= 10; f[i + 2] /= 10; }
-    out.push(m);
+    if (CAP) (window.__tris ||= {})[name] = m.ib.length / 3; out.push(m);
   }
-  return out;
+  const c = out.pop(); out.push(eelMesh().build(), anemoneMesh().build(), c); return out; // the beach crab last (more.js)
 }
 // instances: centre x, y, z, loop radius, then seed, angular speed (sign: direction), length (m), kind
 function makeLife() {

@@ -95,7 +95,7 @@ function mkSound(ac) {
     if (q & 64) play(step_, t, rr(120, 160), 60, 0.12, 0.16, 0.004); if (q & 128) play(splash, t, rr(300, 420), rr(700, 900), 0.18, 0.05, 0.03); if (q & 256) for (let i = 0; i < 5; i++) play(splash, t + i * 0.05, rr(250, 600), rr(700, 1200), 0.2, 0.09, 0.01);
     if (q & 512) play(splash, t, 130, 70, 0.22, 0.28, 0.008); // brushed against an animal
     // dolphins close by whistle and click, from where they are
-    if ((q & 1024 || t > tD) && !menu) { tD = t + rr(1.2, 4); let b = null; for (let i = 0; i < nearN; i++) { const a = NEARA[i]; if (a.k === 1 && a.d < 45 && (!b || a.d < b.d)) b = a; } if (b) whistle(t, panOf(b), min(1, 9 / (b.d + 3)), rnd() < 0.4); }
+    if ((q & 1024 || t > tD) && !menu) { tD = t + rr(1.2, 4); let b = null; for (let i = 0; i < nearN; i++) { const a = NEARA[i]; if ((a.k === 1 || a.k === 15) && a.d < 45 && (!b || a.d < b.d)) b = a; } if (b) whistle(t, panOf(b), min(1, 9 / (b.d + 3)), rnd() < 0.4); }
     if (t > tB) { // a burst of 1-6 bubbles: short rising blips, smaller bubbles higher and shorter
       let tt = t;
       for (let n = 1 + rnd() * rnd() * 6 | 0; n--;) { const f = rr(380, 1300); play(bub, tt, f, f * rr(1.4, 2.2), 0.05 + 40 / f, rr(0.03, 0.08), 0.006); tt += rr(0.07, 0.2); }
