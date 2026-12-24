@@ -13,6 +13,8 @@ This version is built on **[Abyssal Garden](https://github.com/Noniv/abyssal-gar
 - **Cave mouths:** the sinkholes are now caves in the cliffs of rocky rises on the seabed: arches, tall clefts and low wide mouths, with dripstone in the opening and fallen blocks in front, and one broken crater where a roof fell in.
 - **A line reel:** clip on at the stake beside a sinkhole and an orange line pays out behind you. Follow it back to get out.
 - **Animals that notice you:** sharks circle and back off when you swim at them, dolphins race the scooter and play around a still diver, whales slow down to look, turtles and rays flee if rushed and come close if you stay calm, and rays gather over your torch. All of them are solid, and small fish part around you and around hunters.
+- **Schools of fish** in which every fish watches its neighbours: they swim in bursts and glides, bend into their turns, and a fright runs through the school like a wave.
+- **Two worlds of sound:** muffled water, crackling reef and distant whales below; wind, leaves, surf, birds, crickets and footsteps on sand, grass, earth, stone, wood or water above.
 - **Sound levels** for the ocean, wildlife, diver, effects and music in the menu.
 - **Monuments** out in the open: temple ruins with a fallen colossal head, a fighter-plane wreck, a submarine, a whale fall, an anchor and cannon field, and hydrothermal vents in the deep basin.
 - **Wildlife:** reef sharks, great hammerheads, dolphin pods, orcas, humpback whales, whale sharks, seals, sea turtles, eagle rays, mantas, squid, jellyfish and fish schools; octopuses, moray eels and crabs around rocky dens; blind fish in the caves. Seals and dolphins flee from the orcas. Stingrays lie under the sand with only their eyes out, whole fields of garden eels sink away as you come near, clownfish dart into their anemones, a giant grouper follows you round the galleon's hold, and crabs run for their holes on the island's beach. Octopuses and squid leave a cloud of ink when crowded. Fish scatter as you come near and kelp bends around you.
@@ -28,7 +30,7 @@ This version is built on **[Abyssal Garden](https://github.com/Noniv/abyssal-gar
 - **Rare meetings in the deep:** five animals come up out of the dark over the deepest ground. The logbook keeps the ones you have met.
 - **Swimming with weight:** thrust against water drag, glide, drift and swell, a scooter that spools up, and solid collision with rock, wrecks and the galleon's decks.
 - **A diver's torch.** It gets brighter the deeper you go and inside the wreck.
-- **A map** of the whole ocean with scroll-wheel zoom, your trail, and the distance and direction to every place. Track a place, or right-click to set a waypoint, and the compass leads you there. There is no teleporting.
+- **A map** of the whole ocean with scroll-wheel zoom, your trail, and the distance and direction to every place. Track a place, or right-click to set a waypoint, and the compass leads you there. Places inside the caves are marked with their depth, and the compass takes you to the best way in and on through the passages. There is no teleporting.
 - **A natural Earth-ocean colour grade**, with no glowing plants.
 
 The earlier engine is preserved in this branch's history (commit `6e31319`).
