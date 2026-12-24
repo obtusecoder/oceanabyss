@@ -380,7 +380,7 @@ const VILW = vec3f(${VIL.slice(0, 3).map((v) => v.toFixed(3)).join(', ')}); cons
 fn village(p: vec3f, n: vec3f) -> vec3f {
   let o = p - vec3f(VILW); if (abs(o.x) > 58. || abs(o.z) > 58. || abs(o.y) > 14.) { return vec3f(0.); }
   let q = vec3f(o.x * VILCS.x - o.z * VILCS.y, o.y, o.x * VILCS.y + o.z * VILCS.x); let m = vec3f(n.x * VILCS.x - n.z * VILCS.y, n.y, n.x * VILCS.y + n.z * VILCS.x); var c = 0.;
-  for (var i = 0; i < 12; i++) { let l = VLAMPS[i]; let w = l.xyz - q; let d2 = dot(w, w); if (d2 > l.w * l.w) { continue; } let d = sqrt(d2); c += ss(l.w, 0., d) / (.35 + d2 * .5) * (sat(dot(m, w) / max(d, .01)) * .85 + .15); }
+  let tr = q.x < -20.; let i0 = select(0, 8, tr); let i1 = select(select(8, 9, q.x < -18.), 12, tr); for (var i = i0; i < i1; i++) { let l = VLAMPS[i]; let w = l.xyz - q; let d2 = dot(w, w); if (d2 > l.w * l.w) { continue; } let d = sqrt(d2); c += ss(l.w, 0., d) / (.35 + d2 * .5) * (sat(dot(m, w) / max(d, .01)) * .85 + .15); }
   return vec3f(1., .60, .26) * c * 2.6;
 }
 fn torch(p: vec3f, n: vec3f) -> vec3f {
