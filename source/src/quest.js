@@ -26,7 +26,7 @@ let QN = null; const QR = new Map();
 function qNet() {
   if (QN) return QN; const P = [], L = [], key = new Map(), at = (p) => { const k = `${round(p[0])},${round(p[2])},${round(p[1])}`; let i = key.get(k); if (i === undefined) { key.set(k, i = P.length); P.push(p); L.push([]); } return i; }, ends = [], mouth = [];
   for (const E of CAVE.edges) { const l = E.map(at); for (let k = 1; k < l.length; k++) { const a = l[k - 1], b = l[k], d = hypot(P[a][0] - P[b][0], P[a][1] - P[b][1], P[a][2] - P[b][2]); L[a].push([b, d]); L[b].push([a, d]); } ends.push(l[l.length - 1]); if (E.ent !== undefined) mouth[E.ent] = l[0]; }
-  return QN = { P, L, mouth, room: ends.slice(-4) }; // the last four passages lead to the chambers
+  return QN = { P, L, mouth, room: ends.slice(CAVE.nc - 4, CAVE.nc) }; // the last four passages lead to the chambers
 }
 // c: chamber 0 to 3, or 4 for the nearest way out
 function qWay(c) {
@@ -34,15 +34,32 @@ function qWay(c) {
   for (let k = 0; k < S.length; k++) { const a = S[k]; for (const [b, d] of N.L[a]) if (D[a] + d < D[b] - 0.01) { D[b] = D[a] + d; X[b] = a; S.push(b); } } QR.set(c, w = { D, X }); return w;
 }
 const QO = [0, 0, 0], QCH = (g) => CAVE.ch.findIndex((c) => c.name === g);
-// ---- the mountain: around it by water to the west beach, then up the path (to the hut by its side path)
-let QM = null; // [to the tower, to the hut], each a list of [x, z]
+// ---- the island: by water to the beach where the shortest way starts, then along the path you are nearest to
+let QM = null; // ways: [goal 0 the light, 1 the hut; name of the beach; points [x, z]], and metres by water to each beach from every 16 m
+const QG = 16, QN_ = 84, QX0 = IMX - QG * QN_ / 2, QZ0 = IMZ - QG * QN_ / 2;
+function qIsle() {
+  const [A, B, , C] = LAND.path.map((Q) => Q.map((q) => [q[0] + LX, q[1] + LZ])), at = (R, p) => { let j = 0, m = 1e9; R.forEach((q, i) => { const d = hypot(q[0] - p[0], q[1] - p[1]); if (d < m) { m = d; j = i; } }); return j; };
+  const N = [...C].reverse(), j = at(A, C[0]), h = at(A, B[0]); QM = { ways: [[0, 'west beach', A], [0, 'north-west beach', [...N, ...A.slice(j)]], [1, 'west beach', [...A.slice(0, h), ...B]], [1, 'north-west beach', [...N, ...A.slice(h, j).reverse(), ...B]]], sea: new Uint8Array(QN_ * QN_), D: [] };
+  for (let k = 0; k < QN_ * QN_; k++) { const x = QX0 + (k % QN_ + 0.5) * QG, z = QZ0 + (floor(k / QN_) + 0.5) * QG; let hi = -99; for (const a of [-7, 0, 7]) for (const b of [-7, 0, 7]) hi = max(hi, hAt(x + a, z + b)); QM.sea[k] = hi < -1.6 ? 1 : 0; }
+  for (const w of [0, 1]) { const D = new Float32Array(QN_ * QN_).fill(1e9), [bx, bz] = QM.ways[w][2][0], S = []; for (let k = 0; k < D.length; k++) if (QM.sea[k]) { const d = hypot(QX0 + (k % QN_ + 0.5) * QG - bx, QZ0 + (floor(k / QN_) + 0.5) * QG - bz); if (d < 52) { D[k] = d; S.push(k); } }
+    for (let s = 0; s < S.length; s++) { const k = S[s], x = k % QN_, z = floor(k / QN_); for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) { const i = x + a, j = z + b, n = i + j * QN_; if ((!a && !b) || i < 0 || j < 0 || i >= QN_ || j >= QN_ || !QM.sea[n]) continue; const d = D[k] + QG * hypot(a, b); if (d < D[n] - 0.01) { D[n] = d; S.push(n); } } } QM.D.push(D); }
+}
+// can one swim straight from x, z to X, Z (the last metres up a beach apart)?
+function qSwimTo(x, z, X, Z) { const l = hypot(X - x, Z - z), n = Math.ceil(l / 9); for (let k = 1; k < n; k++) { const t = k / n; if (l * (1 - t) < 45) break; if (inLand(x + (X - x) * t, z + (Z - z) * t) && hAt(x + (X - x) * t, z + (Z - z) * t) > -1.2) return false; } return true; }
+const QS = { x: 1e9, z: 0, g: -1, r: [0, 0, 0, ''] }; // the last answer, good for 6 m
 function qClimb(x, z) {
-  if (!QM) { const [A, B] = LAND.path.map((Q) => Q.map((q) => [q[0] + LX, q[1] + LZ])); let j = 0, m = 1e9; A.forEach((q, i) => { const d = hypot(q[0] - B[0][0], q[1] - B[0][1]); if (d < m) { m = d; j = i; } }); QM = [A, [...A.slice(0, j), ...B]]; }
-  const R = QM[QP !== QLAMP && qPage(QP) === 28 ? 1 : 0], n = R.length; if (QPT[3] < 9) return;
-  if (LAND.zone && !front) { let b = 0, m = 1e9; for (let i = 0; i < n; i++) { const d = hypot(R[i][0] - x, R[i][1] - z); if (d < m) { m = d; b = i; } } const k = b + 18; if (m > 40 || k >= n) return; QPT[1] = R[k][0]; QPT[2] = R[k][1]; QPT[3] = m + (n - b) * 0.5 + hypot(R[n - 1][0] - QO[0], R[n - 1][1] - QO[2]); return; }
-  const [bx, bz] = R[0], a = atan2(z - LZ, x - LX), r = hypot(x - LX, z - LZ), g = atan2(bz - LZ, bx - LX); let d = (g - a) % TAU; if (d > PI) d -= TAU; if (d < -PI) d += TAU; qVia = 'west beach';
-  const vx = bx - x, vz = bz - z, t = clamp(((LX - x) * vx + (LZ - z) * vz) / (vx * vx + vz * vz), 0, 1); QPT[1] = bx; QPT[2] = bz; QPT[3] = hypot(vx, vz);
-  if (hypot(x + vx * t - LX, z + vz * t - LZ) < 125 && abs(d) > 0.4) { const e = a + Math.sign(d) * min(abs(d), Math.acos(min(200 / r, 1)) + 0.4); QPT[1] = LX + cos(e) * 200; QPT[2] = LZ + sin(e) * 200; QPT[3] = hypot(QPT[1] - x, QPT[2] - z) + 200 * abs(g - e > PI ? g - e - TAU : e - g > PI ? e - g - TAU : g - e); }
+  if (!QM) qIsle(); if (QPT[3] < 9) return; const goal = QP !== QLAMP && qPage(QP) === 28 ? 1 : 0;
+  if (LAND.zone && !front) {
+    let R = null, b = 0, m = 1e9, len = 1e9; for (const [g, , W] of QM.ways) if (g === goal) for (let i = 0; i < W.length; i++) { const d = hypot(W[i][0] - x, W[i][1] - z), l = (W.length - i) * 0.5; if (d < m - 1 || (d < m + 1 && l < len)) { m = min(d, m); b = i; R = W; len = l; } }
+    const k = b + 18, n = R.length; if (k >= n) return; const near = m > 30 ? b : k; QPT[1] = R[near][0]; QPT[2] = R[near][1]; QPT[3] = m + len + hypot(R[n - 1][0] - QO[0], R[n - 1][1] - QO[2]); return;
+  }
+  if (QS.g !== goal || hypot(QS.x - x, QS.z - z) > 6) {
+    QS.x = x; QS.z = z; QS.g = goal; let best = 1e9; const r = QS.r; r[2] = 1e9;
+    for (let w = 0; w < 2; w++) { const W = QM.ways[goal * 2 + w], [bx, bz] = W[2][0], walk = W[2].length * 0.5 * 1.3; let c = hypot(bx - x, bz - z), px = bx, pz = bz;
+      if (!qSwimTo(x, z, bx, bz)) { c = 1e9; for (let k = 0; k < QN_ * QN_; k++) { const e = QM.D[w][k]; if (e > 1e8) continue; const cx = QX0 + (k % QN_ + 0.5) * QG, cz = QZ0 + (floor(k / QN_) + 0.5) * QG, d = hypot(cx - x, cz - z); if (d + e < c - 0.5 && d > 14 && qSwimTo(x, z, cx, cz)) { c = d + e; px = cx; pz = cz; } } }
+      if (c + walk < best) { best = c + walk; r[0] = px; r[1] = pz; r[2] = c; r[3] = W[1]; } }
+  }
+  if (QS.r[2] < 1e8) { QPT[1] = QS.r[0]; QPT[2] = QS.r[1]; QPT[3] = QS.r[2]; qVia = QS.r[3]; }
 }
 // sets QPT for the step followed
 function qAim() {

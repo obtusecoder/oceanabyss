@@ -98,7 +98,7 @@ function anemoneMesh() {
 // 0 stingrays, 1 grouper, 2 garden eels, 3 clownfish, 4 anemones, 5 crabs on the beach: as CR_ in critters.js
 const EX = { ray: [], gr: null, eel: [], ane: [], sho: [], D: null, ib: null, off: [], n: [0, 0, 0, 0, 0, 0] }, EXK = [18, 19, 21, 20, 22, 9];
 function moreInit() {
-  rseed(911); const lo = LV > 1, flat = (x, z, r, s) => abs(hAt(x + r, z) - hAt(x - r, z)) < s && abs(hAt(x, z + r) - hAt(x, z - r)) < s, away = (x, z, r) => !CAVE.ents.some((e) => hypot(e.x - x, e.z - z) < e.r + r) && !CR_.L.some((l) => hypot(l.x - x, l.z - z) < r) && !(abs(x - LX) < 210 && abs(z - LZ) < 210);
+  rseed(911); const lo = LV > 1, flat = (x, z, r, s) => abs(hAt(x + r, z) - hAt(x - r, z)) < s && abs(hAt(x, z + r) - hAt(x, z - r)) < s, away = (x, z, r) => !CAVE.ents.some((e) => hypot(e.x - x, e.z - z) < e.r + r) && !CR_.L.some((l) => hypot(l.x - x, l.z - z) < r) && !(inLand(x, z) && landAt(x, z) > -13);
   const clear = (x, z) => { const h = hAt(x, z); return !BODIES.some((b) => bodyD(b, x, h + 1, z) > -3); };
   // stingrays on level sand, most of them near the places people go
   for (let i = 0; i < 3000 && EX.ray.length < 44; i++) {
@@ -126,7 +126,7 @@ function moreInit() {
   // the old one in the hold
   { const p = shipW(5, -4.7, 0.9); EX.gr = { x: p[0], y: p[1], z: p[2], vx: 0, vy: 0, vz: 0, yaw: 0, pit: 0, rol: 0, len: 1.9, ph: 0, t: 0, go: 0, l: [0, 0, 0] }; }
   // the beach
-  if (LAND.on) for (let i = 0; i < 6000 && EX.sho.length < 46; i++) { const a = PI + rr(-1.1, 1.1), r = rr(75, 185), x = LX + cos(a) * r, z = LZ + sin(a) * r, h = landAt(x, z); if (h < 0.7 || h > 2.6 || !flat(x, z, 0.8, 0.5) || EX.sho.some((o) => hypot(o.hx - x, o.hz - z) < 2)) continue; EX.sho.push({ hx: x, hz: z, x, z, y: h, yaw: rnd() * TAU, dir: 1, sp: 0, go: 0, t: rnd() * 3, dn: 0, dig: 0, len: rr(0.22, 0.36), sd: rnd(), ph: rnd() * 40 }); }
+  if (LAND.on) for (let i = 0; i < 60000 && EX.sho.length < 120; i++) { const a = PI + rr(-1.1, 1.1), r = rr(75, 185), nw = EX.sho.length > 40, x = nw ? IMX + rr(-440, 440) : LX + cos(a) * r, z = nw ? IMZ + rr(-440, 440) : LZ + sin(a) * r, h = landAt(x, z); if (h < 0.7 || h > 2.6 || !flat(x, z, 0.8, 0.5) || EX.sho.some((o) => hypot(o.hx - x, o.hz - z) < 2)) continue; EX.sho.push({ hx: x, hz: z, x, z, y: h, yaw: rnd() * TAU, dir: 1, sp: 0, go: 0, t: rnd() * 3, dn: 0, dig: 0, len: rr(0.22, 0.36), sd: rnd(), ph: rnd() * 40 }); }
   for (const a of EX.ray) TKEEP.push([a.x, a.z, 1.5]); for (const a of EX.eel) TKEEP.push([a.x, a.z, 6]); for (const a of EX.ane) TKEEP.push([a.x, a.z, 0.7]);
   let o = 0; [EX.ray.length, 1, 260, 80, 40, max(EX.sho.length, 1)].forEach((n, i) => { EX.off[i] = o; o += n; }); EX.off[6] = o; EX.D = new Float32Array(o * 12); EX.ib = buf(EX.D, BU.VERTEX);
 }
@@ -173,7 +173,7 @@ function more(dt) {
       exPut(1, g.x, g.y, g.z, g.ph, g.yaw, g.pit, g.rol, g.len, 0.4, 0.45 + min(sp, 0.7), 0);
     }
   }
-  if (LAND.on && py > -2 && abs(px - LX) < 320 && abs(pz - LZ) < 320) for (const c of EX.sho) {
+  if (LAND.on && py > -2 && abs(px - IMX) < LIN + 30 && abs(pz - IMZ) < LIN + 30) for (const c of EX.sho) {
     const rx = c.x - px, rz = c.z - pz; if (rx * rx + rz * rz > (LV > 1 ? 25 * 25 : 45 * 45)) continue; const d = hypot(rx, c.y - py + 1.2, rz) || 1e-3, sx = cos(c.yaw), sz = sin(c.yaw), run = here && d < 4.5, far = hypot(c.x - c.hx, c.z - c.hz); c.t -= dt;
     if (here && d < 6) crTold(128, 'Shore crabs', 'Quick, sideways, and gone down a hole before you get there. Stand still');
     c.dig = c.dig ? d < 6.5 && v > 0.25 || c.dig > dt && (c.dig -= dt) > 0 ? c.dig : 0 : here && d < 2.1 ? 1.5 + 2 * c.sd : 0; c.dn += ((c.dig ? 1 : 0) - c.dn) * (1 - exp(-dt * (c.dig ? 7 : 1.6)));

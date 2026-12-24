@@ -6,7 +6,7 @@
 const CVS = 0.9375, CNC = 32, CCH = CNC * CVS, CNS = CNC + 4; // voxel, cells and metres per chunk, samples per axis (a cell of margin each side)
 const CGX = 172, CGY = 10, CX0 = -2568, CY0 = -288;        // chunk table over the world
 const CTAB = new Int16Array(CGX * CGX * CGY).fill(-1); // chunk index per table cell
-const CAVE = { nodes: [], edges: [], ents: [], rooms: [], ch: [], grid: null, line: null };
+const CAVE = { nc: 0, nodes: [], edges: [], ents: [], rooms: [], ch: [], grid: null, line: null };
 const caveKey = (x, y, z) => { const i = floor((x - CX0) / CCH), j = floor((y - CY0) / CCH), k = floor((z - CX0) / CCH); return i < 0 || j < 0 || k < 0 || i >= CGX || j >= CGY || k >= CGX ? -1 : i + CGX * (j + CGY * k); };
 const CCS = CCH / 16; // collision grid: 17 samples 1.9 m apart per axis, distance in 1/42 m, > 0 in rock
 // distance to the cave wall (m) at a world point: > 0 in rock, < 0 in the cave; 3 where there is no cave. Allocation-free.
@@ -64,6 +64,17 @@ function planCaves() {
   const homes = []; for (const name of ['Bell chamber', 'Mirror chamber', 'Column chamber', 'Animal chamber']) { const n = spread(halls.filter((q) => !q.ent && !homes.includes(q)), homes.length ? homes : [{ x: 0, z: 0 }]); homes.push(n); let b = null; for (let t = 0; t < 90; t++) { const a = rnd() * TAU, d = rr(95, 170), x = n.x + cos(a) * d, z = n.z + sin(a) * d, h = min(hAt(x, z), hAt(x + 18, z), hAt(x - 18, z), hAt(x, z + 18), hAt(x, z - 18)); let cl = 1e9; for (const P of CAVE.edges) for (const p of P) cl = min(cl, hypot(p[0] - x, p[2] - z)); const c = min(cl, 60) + min(h, -30) * 0.1; if (cl > 34 && far(x, z, GREAT, 125) && abs(x) < 2400 && abs(z) < 2400 && (!b || c > b[0])) b = [c, x, z, h, cos(a), sin(a)]; }
     const [, x, z, h, dx, dz] = b, W = max(min(n.y + 4, h - 30), -232); CAVE.ch.push({ name, x, z, W, dx, dz }); CAVE.edges.push(path([n.x, n.y, n.z], [x - dx * 13, W - 5, z - dz * 13], 4.4, 4, 14, true)); const P = CAVE.edges[CAVE.edges.length - 1]; for (const p of P) if (hypot(p[0] - x, p[2] - z) < 26) { p[1] = min(p[1], W - 4.6); p[3] = min(p[3], 4); } P[P.length - 1][1] = W - 5; }
   GREAT.forEach(furnish);
+}
+// once the island stands: from the pool in its forest down to the terraces, and a branch that comes out in the bay
+function isleCaves() {
+  const g = GREAT[6], n = CAVE.nodes.find((q) => q.g === g), [px, pz] = LAND.pool, [bx, bz] = LAND.bay, J = [px - 34, -66, pz + 6, 6, 0]; CAVE.nc = CAVE.edges.length;
+  const way = (x, z, r, K) => { // straight down from the seabed at x, z, then through the points of K, bending as it goes
+    const h = hAt(x, z), P = [[x, h + 7, z, r, 0], [x, h, z, r, 0], [x, h - 9, z, r * 0.9, 0], [x, h - 18, z, 5.4, 0]], C = [P[2], P[3], ...K]; CAVE.ents.push({ x, z, r, h });
+    for (let i = 1; i < C.length - 1; i++) { const a = C[i - 1], b = C[i], c = C[i + 1], d = C[min(i + 2, C.length - 1)], m = max(2, round(hypot(c[0] - b[0], c[1] - b[1], c[2] - b[2]) / 10)); for (let k = 1; k <= m; k++) { const t = k / m, f = (j) => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t), w = k === m ? 0 : 1; P.push(k === m ? [...c] : [f(0), min(f(1), hAt(f(0), f(2)) - 14), f(2), f(3) + w * (fbm(f(0) * 0.07, 6, f(2) * 0.07, 2) - 0.5) * 3.4, 0]); } }
+    P.ent = CAVE.ents.length - 1; CAVE.edges.push(P);
+  };
+  way(px, pz, 6.2, [[px - 16, -48, pz + 2, 5.6, 0], J, [px - 62, -80, pz + 14, 5.4, 0], [n.x + 26, -92, n.z + 6, 5.6, 0], [n.x, n.y, n.z, 4.6, 0]]);
+  way(bx, bz, 6.4, [[bx - 14, -50, bz - 26, 5.4, 0], [bx - 34, -57, bz - 78, 6.6, 0], [bx - 66, -60, bz - 128, 5, 0], [px + 6, -62, pz + 48, 6.4, 0], J]);
 }
 // the solid pieces, lights and shafts of light of a cavern; nothing stands in the way of a passage
 function furnish(g) {

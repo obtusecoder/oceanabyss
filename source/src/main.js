@@ -105,7 +105,7 @@ const shadowPipe = (m, vsE, buffers, o = {}) => device.createRenderPipeline({ la
 
 const LDR = 'rgb10a2unorm'; // graded image before the final upscale
 await say('Compiling shaders…', 0.05, 300);
-planCaves(); landInit();
+planCaves(); landInit(); isleCaves();
 const mSolid = mod(W_SOLID.replace('/*ENT*/', `const NENT = ${CAVE.ents.length}; const ENT = array<vec3f, ${CAVE.ents.length}>(${CAVE.ents.map((e) => `vec3f(${e.x.toFixed(2)}, ${e.z.toFixed(2)}, ${(e.r + 5).toFixed(2)})`).join(', ')});\n`)), mLeaf = mod(W_LEAF), mAnim = mod(CAP && CAPQ.has('row') ? W_ANIM.replace('/*ROW*/', 'if (i.a.w < 0.) { let q = i.p * i.b.z; let c0 = cos(i.b.y); let s0 = sin(i.b.y); let w = i.a.xyz + vec3f(q.x * c0 + q.z * s0, q.y, q.z * c0 - q.x * s0); o.cp = g.vp * vec4f(w, 1.); o.wp = w; o.n = vec3f(i.n.x * c0 + i.n.z * s0, i.n.y, i.n.z * c0 - i.n.x * s0); o.op = i.p; o.sd = i.b.x; o.lt = 1.; o.ax = i.n.w; return o; }') : W_ANIM), mSurf = mod(W_SURF), mSpr = mod(W_SPR);
 const pTerrain = scenePipe(mSolid, 'vs', 'fs', [vbSolid, ibSolid], { cull: 'back' });
 const vbGrid = { arrayStride: 4, attributes: [A(0, 0, 'uint16x2')] }, ibPatch = { arrayStride: 32, stepMode: 'instance', attributes: [A(1, 0, 'float32x4'), A(2, 16, 'float32x4')] };
@@ -345,7 +345,7 @@ PZ.stat = PZ.parts.reduce((L, p) => { const [a, n] = p.r; return L.flatMap(([s, 
 PZ.buf = buf(PINST, BU.VERTEX); PZ.bb = buf(PZ.beams, BU.VERTEX); PZ.worms = makeWorms(); PZ.wb = buf(PZ.worms, BU.VERTEX);
 const inId = buf(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1]), BU.VERTEX), inCave = buf(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 11, 0, 1, 0]), BU.VERTEX), bPool = buf(new Float32Array(CAVE.ch.flatMap((c) => [c.x, c.W, c.z, 26])), BU.VERTEX);
 CAVE.ch.forEach((c) => PLACES.push([c.name, c.x, c.z, 20, c.W])); GREAT.forEach((g) => PLACES.push([g.name, g.x, g.z, min(g.e[2], 34), g.y]));
-const bShaft = buf(new Float32Array(GREAT.flatMap((g) => g.beams.flatMap(([a, w, b, k]) => [...a, w, ...b, k]))), BU.VERTEX); CAVE.ents.forEach((e, i) => PLACES.push([`${['Sinkhole', 'Blue hole', 'Dark mouth', 'Chimney', 'Well', 'Rift', 'Gullet', 'Drop', 'Shaft', 'Swallow hole'][i]}`, e.x, e.z, 14]));
+const bShaft = buf(new Float32Array(GREAT.flatMap((g) => g.beams.flatMap(([a, w, b, k]) => [...a, w, ...b, k]))), BU.VERTEX); CAVE.ents.forEach((e, i) => PLACES.push([`${['Sinkhole', 'Blue hole', 'Dark mouth', 'Chimney', 'Well', 'Rift', 'Gullet', 'Drop', 'Shaft', 'Swallow hole', 'The green pool', 'Bay cave'][i]}`, e.x, e.z, 14]));
 
 placeRelics(); relicBuild(); ldr.rel = relicLand();
 for (const { data: d } of Wd.tiny) for (let i = 0; i < d.length; i += 12) if (RELICS.some((r) => hypot(d[i] - r.p[0], d[i + 1] - r.p[1], d[i + 2] - r.p[2]) < 0.9)) d[i + 3] = 0; // no urchin sits on a relic
@@ -757,7 +757,7 @@ function solidAt(wx, wy, wz) {
   // out in the open ocean: height above the seabed (scaled for slopes up to ~45 degrees)
   const cd = wy < hAt(wx, wz) + 9 ? caveD(wx, wy, wz) : 3;
   let w = -3; for (let k = 0; k < BODIES.length; k++) { const d = bodyD(BODIES[k], wx, wy, wz); if (d > w) w = d; }
-  w = hardD(wx, wy, wz, w); if (inLand(wx, wz)) return landD(wx, wy, wz, w);
+  w = hardD(wx, wy, wz, w); if (inLand(wx, wz)) return landD(wx, wy, wz, w, cd);
   if (cd < 3 || wy < -57) { let t = (hAt(wx, wz) - wy) * 0.75; t = (cd < t ? cd : t) + 0.3; return t > w ? t : w; } // in or beside a cave: rock where both the seabed and the cave wall say so
   if (abs(wx) > 187 || abs(wz) > 187) { const t = (hAt(wx, wz) - wy) * 0.75 + 0.3; return t > w ? t : w; }
   const x = (wx - OX) / VS - CO, y = (wy - OY) / VS, z = (wz - OZ) / VS - CO;
@@ -1049,7 +1049,7 @@ if (CAP) {
   window.__levels = async (on) => { sound(); for (const k in VOLS) setLevel(k, k === 'all' || on.includes(k) ? 1 : 0); menu = false; F[SPD] = 1; const an = new AnalyserNode(AC, { fftSize: 2048 }); OUT.connect(an); await new Promise((r) => setTimeout(r, 900)); let e = 0, n = 0; const d = new Float32Array(2048); for (let i = 0; i < 30; i++) { if (i === 3) for (const k in VOLS) if (k !== 'all') preview(k); F[BST] = 1; await new Promise((r) => setTimeout(r, 60)); an.getFloatTimeDomainData(d); for (const v of d) { e += v * v; n++; } } OUT.disconnect(an); return sqrt(e / n); };
   window.__audio = async () => { sound(); for (let i = 0; i < 40; i++) { step(50); sfx |= i === 20 ? 30 : 0; await new Promise((r) => setTimeout(r, 50)); } return AC.state; };
   window.__bench = async (n) => { menu = false; window.__nodraw = 1; dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB' })); for (let i = 0; i < n; i++) { F[LAST] += 200; step(200); } return info.textContent; };
-  window.__sky = (h, s = 0, fl = 0) => { SKY.h = h; skyAll(s > 0.5 ? 'storm' : 'sunny', s); skySet(h, s, fl); }; window.__wx = (k) => { skyAll(k); SKY.left = 1e9; skySet(SKY.h, SKY.s, 0); }; window.__wk = WX; window.__pud = (w, p) => { SKY.wet = w; SKY.pud = p; }; window.__S = SKY; window.__D = DP; window.__come = deepCome; window.__fin = FIN; window.__take = (i) => takeRelic(i); window.__bell = BELL; window.__use = puzzleUse; window.__clue = clue; window.__land = LAND; window.__lt = LT; window.__at = (x, z) => landAt(x, z); window.__home1 = () => { toFront(); return [HOME[0], HOME[1], HOME[2]]; }; window.__ls = LS; window.__pos = () => [F[CX], F[CY], F[CZ]]; window.__rel = (i) => !!RELGOT[i]; window.__use2 = () => { const u = landUse(); return u && u.label; }; window.__air1 = () => [F[AIR], F[GRD], F[SUB], AR.dive]; window.__wc = WCO; window.__wp = (t) => { whalePos(t); return WP3.slice(); }; window.__log = LOG; window.__PG = PGD; window.__sfx = () => sfx;
+  window.__sky = (h, s = 0, fl = 0) => { SKY.h = h; skyAll(s > 0.5 ? 'storm' : 'sunny', s); skySet(h, s, fl); }; window.__wx = (k) => { skyAll(k); SKY.left = 1e9; skySet(SKY.h, SKY.s, 0); }; window.__wk = WX; window.__at2 = hAt; window.__caveinfo = () => ({ ents: CAVE.ents.map((e) => [e.x | 0, e.z | 0, e.r | 0]), cr: CR_.L.map((l) => [l.x | 0, l.z | 0]), ch: CAVE.ch.map((c) => [c.name, c.x | 0, c.W | 0, c.z | 0]), nodes: CAVE.nodes.map((n) => [n.x | 0, n.y | 0, n.z | 0, n.r | 0, n.g ? 'G' + n.g.t : 0]), edges: CAVE.edges.map((P) => P.map((p) => [p[0] | 0, p[1] | 0, p[2] | 0, +p[3].toFixed(1)])) }); window.__pud = (w, p) => { SKY.wet = w; SKY.pud = p; }; window.__S = SKY; window.__D = DP; window.__come = deepCome; window.__fin = FIN; window.__take = (i) => takeRelic(i); window.__bell = BELL; window.__use = puzzleUse; window.__clue = clue; window.__land = LAND; window.__lt = LT; window.__at = (x, z) => landAt(x, z); window.__home1 = () => { toFront(); return [HOME[0], HOME[1], HOME[2]]; }; window.__ls = LS; window.__pos = () => [F[CX], F[CY], F[CZ]]; window.__rel = (i) => !!RELGOT[i]; window.__use2 = () => { const u = landUse(); return u && u.label; }; window.__air1 = () => [F[AIR], F[GRD], F[SUB], AR.dive]; window.__wc = WCO; window.__wp = (t) => { whalePos(t); return WP3.slice(); }; window.__log = LOG; window.__PG = PGD; window.__sfx = () => sfx;
   window.__poses = () => POSES.map((p) => p.slice());
   window.__h = (x, z) => hAt(x, z);
   window.__jel = () => Array.from(JEL);

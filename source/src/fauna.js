@@ -36,7 +36,7 @@ function faunaInit(life, mantas) {
   for (const [r0, r1] of [[330, 560], [900, 1500], [1500, 2100]]) { const [x, h, z] = spot(-90, -24, r0, r1); D[0] = x; D[1] = max(h * 0.4, -13); D[2] = z; D[3] = rr(60, 95); D[5] = 1.25 * (rnd() < 0.5 ? -1 : 1) / D[3]; D[6] = rr(8.5, 11); add(16, D, 0, rnd(), rnd() * TAU, 0.75, 2, 2); }
   for (let i = 0; i < 9; i++) { const [x, h, z] = spot(-55, -12, 260, i < 4 ? 700 : 2100), R = rr(26, 48); D[0] = x; D[1] = h + 2; D[2] = z; D[3] = R; D[5] = rr(1.7, 2.3) * (rnd() < 0.5 ? -1 : 1) / R; D[6] = rr(3.2, 4.4); add(17, D, 0, rnd(), rnd() * TAU, 0.8, 0.5, 3); }
   for (const a of ANIM) if (a.k === 15) ORC.push(a);
-  for (const a of ANIM) { const x = a.hx - LX, z = a.hz - LZ, d = hypot(x, z) || 1, n = 215 + a.R; if (d < n) { a.hx = LX + x / d * n; a.hz = LZ + z / d * n; a.hy = max(a.hy, hAt(a.hx, a.hz) + 5); } } // no loops through the mountain
+  for (const a of ANIM) { const dry = () => { for (let q = 0; q < 16; q++) for (const r of [0, a.R * 0.6, a.R + 25]) if (hAt(a.hx + cos(q * TAU / 16) * r, a.hz + sin(q * TAU / 16) * r) > -9) return true; return false; }; if (max(abs(a.hx - IMX), abs(a.hz - IMZ)) < LIN + a.R + 40) { const x = a.hx - IMX + 40, z = a.hz - IMZ - 60, d = hypot(x, z) || 1; let m = 0; while (dry() && m++ < 60) { a.hx = clamp(a.hx + x / d * 20, -2400, 2400); a.hz = clamp(a.hz + z / d * 20, -2400, 2400); } if (m) a.hy = max(a.hy, hAt(a.hx, a.hz) + 5); } } // no loops through the mountain
   AND = new Float32Array(ANIM.length * 12); let o = 0; for (const a of ANIM) a.o = 12 * o++; ibAn = buf(AND, BU.VERTEX);
 }
 const wrapA = (a) => a - TAU * round(a / TAU);
@@ -137,7 +137,7 @@ function fauna(dt) {
     a.rol += (clamp(a.yr * K.bank, -0.9, 0.9) + rollTo - a.rol) * (1 - exp(-dt * (a.b === 2 ? 0.5 : 2.5)));
     const c2 = cos(a.pit), wx = sin(a.yaw) * c2, wy = sin(a.pit), wz = -cos(a.yaw) * c2, kd = exp(-dt * 1.6); a.ox = a.x; a.oy = a.y; a.oz = a.z;
     a.x += (wx * a.sp + a.kx) * dt; a.y += (wy * a.sp + a.ky) * dt; a.z += (wz * a.sp + a.kz) * dt; a.kx *= kd; a.ky *= kd; a.kz *= kd;
-    if (inLand(a.x, a.z) && landAt(a.x, a.z) > -5 - a.len * 0.3) { const x = a.x - LX, z = a.z - LZ, d = hypot(x, z) || 1; a.x += x / d * dt * (a.sp + 3); a.z += z / d * dt * (a.sp + 3); } // off the beach
+    if (inLand(a.x, a.z) && landAt(a.x, a.z) > -5 - a.len * 0.3) { const x = landAt(a.x - 6, a.z) - landAt(a.x + 6, a.z), z = landAt(a.x, a.z - 6) - landAt(a.x, a.z + 6), d = hypot(x, z) || 1; a.x += x / d * dt * (a.sp + 3); a.z += z / d * dt * (a.sp + 3); } // off the beach
     if (a.y > hi) a.y = hi; const fl = hAt(a.x, a.z) + a.len * (K.cap ? K.cap[2] : 0.12) + 0.15; if (a.y < fl) a.y = min(a.y + dt * 6, fl);
     a.tb += dt * (K.t0 + K.t1 * a.sp / a.len); if (a.tb > TAU * 200) a.tb -= TAU * 200;
     if (a.b < 2 && d < preyD) { preyD = d; prey = i; }

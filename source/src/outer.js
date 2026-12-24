@@ -40,7 +40,7 @@ async function genHeightGPU() {
 }
 // bilinear height (allocation-free)
 function hAt(x, z) {
-  if (LAND.on && x > LX - 296 && x < LX + 296 && z > LZ - 296 && z < LZ + 296) return landAt(x, z);
+  if (inLand(x, z)) return landAt(x, z);
   let u = (x - W0) / WC - 0.5, v = (z - W0) / WC - 0.5;
   u = u < 0 ? 0 : u > WN - 1.001 ? WN - 1.001 : u; v = v < 0 ? 0 : v > WN - 1.001 ? WN - 1.001 : v;
   const i = u | 0, j = v | 0, fu = u - i, fv = v - j, k = (i + j * WN) * 2;
