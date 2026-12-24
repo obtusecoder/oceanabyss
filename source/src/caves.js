@@ -65,16 +65,36 @@ function planCaves() {
     const [, x, z, h, dx, dz] = b, W = max(min(n.y + 4, h - 30), -232); CAVE.ch.push({ name, x, z, W, dx, dz }); CAVE.edges.push(path([n.x, n.y, n.z], [x - dx * 13, W - 5, z - dz * 13], 4.4, 4, 14, true)); const P = CAVE.edges[CAVE.edges.length - 1]; for (const p of P) if (hypot(p[0] - x, p[2] - z) < 26) { p[1] = min(p[1], W - 4.6); p[3] = min(p[3], 4); } P[P.length - 1][1] = W - 5; }
   GREAT.forEach(furnish);
 }
+// ---- the way in: a rocky rise on the seabed with a cave mouth in its cliff. e: x, z, r, h (the ground in front), f (the way
+// the mouth looks), k (0 arch, 1 tall cleft, 2 low and wide, 3 no hill but the broken rim of a fallen roof), T (height)
+function mouthAt(e, x, z, h) {
+  const a = x - e.x, b = z - e.z, u = a * e.f[0] + b * e.f[1], v = b * e.f[0] - a * e.f[1]; if (hypot(u + 12, v) > 50) return h;
+  const n = fbm(x * 0.055 + 3, e.r, z * 0.055, 3) - 0.5, o = 1 - abs(2 * fbm(x * 0.075 + 9, e.r * 2, z * 0.075, 3) - 1), m = fbm(x * 0.17, e.r + 5, z * 0.17, 2) - 0.5;
+  if (e.k === 3) { const r = hypot(u, v), g = sstep(0.75, 1.5, abs(atan2(v, u) + n)); return h + (6 + 14 * n + 5 * m) * g * Math.exp(-(((r - e.r - 6.5 + n * 5) / (r < e.r + 6.5 ? 2.6 : 6)) ** 2)); }
+  const q = hypot((u + 14) / (u > -14 ? 23 : 30), v / 29) + n * 1.1, top = e.T * (1 - sstep(0.30, 1.08, q)) * (0.62 + n * 0.9 + o * 0.5), face = sstep(3.2, -2.6, u + n * 8 + m * 4 + v * v * 0.011), l = (top * 0.3) % 1;
+  h = mix(h, e.h, sstep(17, 8, hypot(u - 5, v))); const y = h + (top + (sstep(0.5, 0.95, l) - l) * 1.3 * min(top / 4, 1) + m * 3 * min(top / 5, 1)) * face; return y > h ? max(h, min(y, -4.5)) : h;
+}
+// the first metres of the passage behind such a mouth, up to where it starts down
+const mouthWay = (e) => { const p = (u, y, r, s) => [e.x + e.f[0] * u, e.h + y, e.z + e.f[1] * u, r, s], r = e.r; return e.k === 1 ? [p(10, 4, 4.3, 1), p(0, 3.6, 4, 1), p(-7, 2, 3.9, 1), p(-14, -2.5, 5, 0)] : e.k === 2 ? [p(10, 3.2, 5, 2), p(0, 2.7, 4.9, 2), p(-8, 1.4, 4.4, 2), p(-15, -3, 5, 0)] : [p(10, r * 0.75, r, 0), p(0, r * 0.62, r * 0.98, 0), p(-8, r * 0.35, r * 0.84, 0), p(-15, -3, 5.4, 0)]; };
+function caveMouths() {
+  CAVE.ents.forEach((e, i) => {
+    const P = CAVE.edges.find((q) => q.ent === i), n = P[P.length - 1], l = hypot(n[0] - e.x, n[2] - e.z) || 1, g = greatAt(n[0], n[1], n[2], 1.3); e.f = [(e.x - n[0]) / l, (e.z - n[2]) / l]; e.k = g && g.t === 3 ? 3 : [0, 2, 1][i % 3]; e.T = rr(15, 19); e.d = e.r + 9;
+    if (e.k !== 3) { const A = mouthWay(e), s = A[3], k = max(9, Math.ceil((s[1] - n[1]) / 9)); P.length = 0; P.push(...A); for (let q = 1; q <= k; q++) { const t = q / k, w = t * t * (3 - 2 * t), x = mix(s[0], n[0], w), z = mix(s[2], n[2], w), y = mix(s[1], n[1], pow(t, 0.85)); P.push(q === k ? n : [x, min(y, hAt(x, z) - 10), z, mix(s[3], 5, t), 0]); } }
+    const R = 32, i0 = floor((e.x - e.f[0] * 12 - 50 - W0) / WC), j0 = floor((e.z - e.f[1] * 12 - 50 - W0) / WC), m = 51, ia = clamp(i0, 0, WN - m), ja = clamp(j0, 0, WN - m);
+    for (let j = ja; j < ja + m; j++) for (let c = ia; c < ia + m; c++) { const o = (c + j * WN) * 2, h = HM[o], y = mouthAt(e, W0 + (c + 0.5) * WC, W0 + (j + 0.5) * WC, h); if (y !== h) { HM[o] = y; HM[o + 1] = max(HM[o + 1], sstep(0.4, 2, abs(y - h))); } }
+    Q.writeTexture({ texture: tH, origin: [ia, ja] }, HM, { offset: (ia + ja * WN) * 8, bytesPerRow: WN * 8 }, [m, m]);
+  });
+}
 // once the island stands: from the pool in its forest down to the terraces, and a branch that comes out in the bay
 function isleCaves() {
   const g = GREAT[6], n = CAVE.nodes.find((q) => q.g === g), [px, pz] = LAND.pool, [bx, bz] = LAND.bay, J = [px - 34, -66, pz + 6, 6, 0]; CAVE.nc = CAVE.edges.length;
-  const way = (x, z, r, K) => { // straight down from the seabed at x, z, then through the points of K, bending as it goes
-    const h = hAt(x, z), P = [[x, h + 7, z, r, 0], [x, h, z, r, 0], [x, h - 9, z, r * 0.9, 0], [x, h - 18, z, 5.4, 0]], C = [P[2], P[3], ...K]; CAVE.ents.push({ x, z, r, h });
+  const way = (x, z, r, K, e0) => { // straight down from the seabed at x, z, then through the points of K, bending as it goes
+    const by = e0 ? e0.h : hAt(x, z), h = by, P = e0 ? mouthWay(e0) : [[x, h + 7, z, r, 0], [x, h, z, r, 0], [x, h - 9, z, r * 0.9, 0], [x, h - 18, z, 5.4, 0]], C = [P[2], P[3], ...K]; CAVE.ents.push(e0 || { x, z, r, h, k: 4, d: r + 5 });
     for (let i = 1; i < C.length - 1; i++) { const a = C[i - 1], b = C[i], c = C[i + 1], d = C[min(i + 2, C.length - 1)], m = max(2, round(hypot(c[0] - b[0], c[1] - b[1], c[2] - b[2]) / 10)); for (let k = 1; k <= m; k++) { const t = k / m, f = (j) => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t), w = k === m ? 0 : 1; P.push(k === m ? [...c] : [f(0), min(f(1), hAt(f(0), f(2)) - 14), f(2), f(3) + w * (fbm(f(0) * 0.07, 6, f(2) * 0.07, 2) - 0.5) * 3.4, 0]); } }
     P.ent = CAVE.ents.length - 1; CAVE.edges.push(P);
   };
   way(px, pz, 6.2, [[px - 16, -48, pz + 2, 5.6, 0], J, [px - 62, -80, pz + 14, 5.4, 0], [n.x + 26, -92, n.z + 6, 5.6, 0], [n.x, n.y, n.z, 4.6, 0]]);
-  way(bx, bz, 6.4, [[bx - 14, -50, bz - 26, 5.4, 0], [bx - 34, -57, bz - 78, 6.6, 0], [bx - 66, -60, bz - 128, 5, 0], [px + 6, -62, pz + 48, 6.4, 0], J]);
+  way(bx, bz, 6.4, [[bx + 18, -33, bz - 24, 5.4, 0], [bx + 13, -47, bz - 48, 5.4, 0], [bx - 16, -57, bz - 84, 6.6, 0], [bx - 66, -60, bz - 128, 5, 0], [px + 6, -62, pz + 48, 6.4, 0], J], LAND.be);
 }
 // the solid pieces, lights and shafts of light of a cavern; nothing stands in the way of a passage
 function furnish(g) {
@@ -99,10 +119,12 @@ struct C { o: vec4f, s: vec4u };            // chunk: corner; first capsule, cou
 @group(0) @binding(2) var<storage, read_write> O: array<f32>;
 @group(0) @binding(3) var<uniform> CHM: array<vec4f, 8>; // chambers: x, water level, z, 0; direction inland x, z
 @group(0) @binding(4) var<uniform> GR: array<vec4f, ${GREAT.length * 26}>; // caverns: middle + kind; half size + turn; 24 pieces
-/*ISLE*/
+/*ENT*/
 @group(0) @binding(5) var HT: texture_2d<f32>; // the seabed as it stands, island included
 fn hT(p: vec2f) -> f32 { let q = (p - ${W0}.) / ${WC}. - .5; let i = vec2i(floor(q)); let f = fract(q); return mix(mix(textureLoad(HT, i, 0).x, textureLoad(HT, i + vec2i(1, 0), 0).x, f.x), mix(textureLoad(HT, i + vec2i(0, 1), 0).x, textureLoad(HT, i + vec2i(1, 1), 0).x, f.x), f.y); }
-fn Hc(p: vec2f) -> vec2f { if (max(abs(p.x - ISLE.x), abs(p.y - ISLE.y)) < ISLE.z) { return vec2f(hT(p)); } return Hw(p); }
+// ground at p; near a mouth the bare rock is cut deeper: cracks, ledges and hollows, none where the seabed grid takes over
+fn Hc(p: vec2f) -> vec2f { return vec2f(hT(p)); }
+fn cutK(p: vec2f) -> f32 { var k = 0.; for (var i = 0; i < NENT; i++) { let e = ENT[i]; k = max(k, ss(e.z - .5, e.z - 6., distance(p, e.xy))); } return k; }
 // a great cavern: x distance to its rock, y how far inside its shell, z height over its floor
 fn great(k: u32, p: vec3f, nz: f32) -> vec3f {
   let O = GR[k * 26u]; let E = GR[k * 26u + 1u]; let t = i32(O.w); let w = p - O.xyz; let ca = cos(E.w); let sa = sin(E.w);
@@ -148,10 +170,12 @@ fn smn(a: f32, b: f32, k: f32) -> f32 { let h = max(k - abs(a - b), 0.) / k; ret
     let tn = d + nz * ss(17., 24., length(q.xz)) + 60. * ss(-6., -3., u);
     d = min(tn, vc);
   } else { d += nz; }
-  if (c.s.z > 0u) { d = min(d, Hc(p.xz).x - p.y); }
+  if (c.s.z > 0u) { let k = cutK(p.xz); let h = Hc(p.xz).x - p.y; let gx = hT(p.xz + vec2f(2., 0.)) - hT(p.xz - vec2f(2., 0.)); let gz = hT(p.xz + vec2f(0., 2.)) - hT(p.xz - vec2f(0., 2.)); let steep = ss(.35, 1.6, length(vec2f(gx, gz)) / 4.);
+    let cr = 3.6 * ss(.42, .72, fbm(p * vec3f(.24, .15, .24) + 3., 3)) + 1.5 * fbm(p * .6, 2) + 1.3 * abs(fract(p.y * .33 + vn(p * .09) * 2.5) - .5); d = min(d, h + 0. - k * steep * cr); }
   O[ci * n * n * n + l.x + n * (l.y + n * l.z)] = clamp(d, -4., 4.);
 }
 `;
+const entList = () => `const NENT = ${CAVE.ents.length}; const ENT = array<vec3f, ${CAVE.ents.length}>(${CAVE.ents.map((e) => `vec3f(${e.x.toFixed(2)}, ${e.z.toFixed(2)}, ${e.d.toFixed(2)})`).join(', ')});\n`; // mouths: x, z, how far around them the caves' mesh stands in for the seabed
 // chunks touched by the network, their capsules, the mesh and the collision copies
 async function buildCaves() {
   const M = new Map(), SEG = [], add = (a, b, ent) => { const id = SEG.length / 8; SEG.push(a[0], a[1], a[2], a[3], b[0], b[1], b[2], b[3] + 100 * (a[4] || 0)); const R = max(a[3], b[3]) * (a[4] ? 1.95 : 1) + 3.4, n = max(1, Math.ceil(hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / 6)); for (let q = 0; q <= n; q++) { const p = mix3(a, b, q / n); for (let x = p[0] - R; ; x = min(x + CCH, p[0] + R)) { for (let y = p[1] - R; ; y = min(y + CCH, p[1] + R)) { for (let z = p[2] - R; ; z = min(z + CCH, p[2] + R)) { const k = caveKey(x, y, z); if (k >= 0) { let c = M.get(k); if (!c) M.set(k, c = { s: new Set(), e: 0, c: 0 }); c.s.add(id); if (ent) c.e = 1; } if (z === p[2] + R) break; } if (y === p[1] + R) break; } if (x === p[0] + R) break; } } };
@@ -159,7 +183,7 @@ async function buildCaves() {
   for (const n of CAVE.nodes) if (!n.g) { add([n.x - n.r * 0.5, n.y, n.z, n.r * 0.8], [n.x + n.r * 0.5, n.y + 1, n.z + 2, n.r], 0); }
   CAVE.ch.forEach((c, i) => { for (let x = -25; x <= 25; x += 5) for (let y = -13; y <= 19; y += 4) for (let z = -25; z <= 25; z += 5) { const k = caveKey(c.x + x, c.W + y, c.z + z); if (k < 0) continue; let q = M.get(k); if (!q) M.set(k, q = { s: new Set(), e: 0, c: 0 }); q.c = i + 1; } });
   GREAT.forEach((g, i) => { const [a, b, c] = g.e; for (let u = -a - 12; u <= a + 12; u += 7) for (let y = -b - 9; y <= b + 9; y += 7) for (let v = -c - 14; v <= c + 14; v += 7) { if (g.t !== 2 && hypot(u / (a + 11), y / (b + 9), v / (c + 11)) > 1.1) continue; const w = gW(g, u, y, v), k = caveKey(w[0], w[1], w[2]); if (k < 0) continue; let q = M.get(k); if (!q) M.set(k, q = { s: new Set(), e: 0, c: 0 }); q.c = i + 5; } });
-  for (const e of CAVE.ents) for (let x = -14; x <= 14; x += 7) for (let z = -14; z <= 14; z += 7) for (let y = -10; y <= 10; y += 5) { const k = caveKey(e.x + x, hAt(e.x + x, e.z + z) + y, e.z + z); if (k >= 0) { const c = M.get(k); if (c) c.e = 1; else M.set(k, { s: new Set(), e: 1, c: 0 }); } }
+  for (const e of CAVE.ents) for (let x = -20; x <= 20; x += 5) for (let z = -20; z <= 20; z += 5) for (let y = -10; y <= 10; y += 5) { const k = caveKey(e.x + x, hAt(e.x + x, e.z + z) + y, e.z + z); if (k >= 0) { const c = M.get(k); if (c) c.e = 1; else M.set(k, { s: new Set(), e: 1, c: 0 }); } }
   const keys = [...M.keys()].sort((a, b) => a - b), nC = keys.length, CK = new ArrayBuffer(nC * 32), cf = new Float32Array(CK), cu = new Uint32Array(CK), LS = [];
   // capsule lists are flattened per chunk (each chunk reads one contiguous run)
   keys.forEach((k, i) => { const c = M.get(k), x = k % CGX, y = floor(k / CGX) % CGY, z = floor(k / CGX / CGY); CTAB[k] = i; cf[i * 8] = CX0 + x * CCH; cf[i * 8 + 1] = CY0 + y * CCH; cf[i * 8 + 2] = CX0 + z * CCH; cu[i * 8 + 4] = LS.length / 8; cu[i * 8 + 5] = c.s.size; cu[i * 8 + 6] = c.e; cu[i * 8 + 7] = c.c; for (const s of c.s) for (let q = 0; q < 8; q++) LS.push(SEG[s * 8 + q]); });
@@ -168,7 +192,7 @@ async function buildCaves() {
   let hs = 7; for (const v of GRU) hs = Math.imul(hs ^ round(v * 100), 16777619); for (const v of LS) hs = Math.imul(hs ^ round(v * 100), 16777619); for (const v of CHM) hs = Math.imul(hs ^ round(v * 100), 16777619);
   for (const e of CAVE.ents) for (let k = -16; k <= 16; k += 4) hs = Math.imul(hs ^ round((hAt(e.x + k, e.z) + hAt(e.x, e.z + k)) * 100), 16777619);
   const pack = await memo('caves', W_CAVE + hs + nC, async () => {
-    const N3 = CNS ** 3, B = 48, p = device.createComputePipeline({ layout: 'auto', compute: { module: mod(W_CAVE.replace('/*ISLE*/', `const ISLE = vec3f(${IMX}., ${IMZ}., ${LIN - 6}.);`)), entryPoint: 'main' } }), bs = buf(new Float32Array(LS), BU.STORAGE), bu = buf(CHM, BU.UNIFORM), bg = buf(GRU, BU.UNIFORM), size = B * N3 * 4;
+    const N3 = CNS ** 3, B = 48, p = device.createComputePipeline({ layout: 'auto', compute: { module: mod(W_CAVE.replace('/*ENT*/', entList())), entryPoint: 'main' } }), bs = buf(new Float32Array(LS), BU.STORAGE), bu = buf(CHM, BU.UNIFORM), bg = buf(GRU, BU.UNIFORM), size = B * N3 * 4;
     const bo = device.createBuffer({ size, usage: BU.STORAGE | BU.COPY_SRC }), rd = [0, 1].map(() => device.createBuffer({ size, usage: BU.MAP_READ | BU.COPY_DST })), grid = new Int8Array(nC * 4913), info = new Uint32Array(nC * 4);
     let VB = new ArrayBuffer(1 << 24), vf = new Float32Array(VB), vs = new Int8Array(VB), nv = 0, IB = new Uint16Array(1 << 22), ni = 0;
     const run = (o) => { const n = min(B, nC - o), bc = buf(new Uint8Array(CK, o * 32, n * 32), BU.STORAGE), e = device.createCommandEncoder(), c = e.beginComputePass(); c.setPipeline(p); c.setBindGroup(0, device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: [...[bs, bc, bo, bu, bg].map((buffer, binding) => ({ binding, resource: { buffer } })), { binding: 5, resource: tH.createView() }] })); c.dispatchWorkgroups(CNS / 4, CNS / 4, n * CNS / 4); c.end(); const r = rd[(o / B) & 1]; e.copyBufferToBuffer(bo, 0, r, 0, size); Q.submit([e.finish()]); return r.mapAsync(GPUMapMode.READ).then(() => [r, n, bc]); };
@@ -182,7 +206,7 @@ async function buildCaves() {
         const map = new Int32Array(sn.nv).fill(-1), P = sn.pos, S1 = (x, y, z) => { x = x < 0 ? 0 : x > CNS - 1.01 ? CNS - 1.01 : x; y = y < 0 ? 0 : y > CNS - 1.01 ? CNS - 1.01 : y; z = z < 0 ? 0 : z > CNS - 1.01 ? CNS - 1.01 : z; const a = x | 0, b = y | 0, c = z | 0, u = x - a, v = y - b, w = z - c, k = a + CNS * (b + CNS * c), s = CNS * CNS, e = D[k] + (D[k + 1] - D[k]) * u, f = D[k + CNS] + (D[k + CNS + 1] - D[k + CNS]) * u, g = D[k + s] + (D[k + s + 1] - D[k + s]) * u, h = D[k + s + CNS] + (D[k + s + CNS + 1] - D[k + s + CNS]) * u, m = e + (f - e) * v; return m + (g + (h - g) * v - m) * w; };
         for (let t = 0; t < sn.ni; t += 6) { // whole quads, each owned by the chunk its first corner's cell is in
           const a = sn.idx[t] * 3; const cx = floor(P[a]), cy = floor(P[a + 1]), cz = floor(P[a + 2]); if (cx < 1 || cy < 1 || cz < 1 || cx > CNC || cy > CNC || cz > CNC) continue;
-          if (ent) { const wx = ox + (P[a] - 1) * CVS, wz = oz + (P[a + 2] - 1) * CVS, wy = oy + (P[a + 1] - 1) * CVS, rd2 = hypot(wx - ent.x, wz - ent.z); if (rd2 > ent.r + 6.2 && abs(wy - hAt(wx, wz)) < 2.5) continue; } // beyond the sinkhole's rim the seabed grid takes over
+          if (ent) { const wx = ox + (P[a] - 1) * CVS, wz = oz + (P[a + 2] - 1) * CVS, wy = oy + (P[a + 1] - 1) * CVS, rd2 = hypot(wx - ent.x, wz - ent.z); if (rd2 > ent.d + 1.2) { const hh = hAt(wx, wz), sl = hypot(hAt(wx + 1.5, wz) - hAt(wx - 1.5, wz), hAt(wx, wz + 1.5) - hAt(wx, wz - 1.5)) / 3; if (abs(wy - hh) < 2.5 + sl * 1.5) continue; } } // beyond the sinkhole's rim the seabed grid takes over
           if (ni + 6 > IB.length) { const b2 = new Uint16Array(IB.length * 2); b2.set(IB); IB = b2; }
           for (let j = 0; j < 6; j++) { const v = sn.idx[t + j]; if (map[v] < 0) { if ((nv + 1) * 16 > VB.byteLength) { const b2 = new ArrayBuffer(VB.byteLength * 2); new Uint8Array(b2).set(new Uint8Array(VB)); VB = b2; vf = new Float32Array(VB); vs = new Int8Array(VB); }
             const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2]; let nx = S1(x - 0.8, y, z) - S1(x + 0.8, y, z), ny = S1(x, y - 0.8, z) - S1(x, y + 0.8, z), nz = S1(x, y, z - 0.8) - S1(x, y, z + 0.8); const l = hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
@@ -226,7 +250,7 @@ function dressCaves(meshIds) { // meshIds: [plain, close by] of every shape of d
   rseed(901); const I = [[], [], [], []];
   const wall = (x, y, z, dx, dy, dz) => { for (let t = 0; t < 26; t += 0.5) if (caveD(x + dx * t, y + dy * t, z + dz * t) > 0) return t; return -1; };
   const put = (m, x, y, z, s, q, mat) => { // nothing hangs in the open sea over a sinkhole; crystals grow out of the rock, not beside it
-    if (y > hAt(x, z) - 0.4) return;
+    if (y > hAt(x, z) - (m === 0 && s > 0.4 ? 1.6 : 0.4) || (m === 0 && y > hAt(x, z) - 9 && caveD(x, y + 1.2, z) <= 0 && caveD(x, y - 1.2, z) <= 0)) return;
     if (m === 3) { const a = 2 * (q[0] * q[1] - q[3] * q[2]), b = 1 - 2 * (q[0] * q[0] + q[2] * q[2]), c = 2 * (q[1] * q[2] + q[3] * q[0]); let t = 0; while (t < 3 && caveD(x, y, z) < 0) { x -= a * 0.15; y -= b * 0.15; z -= c * 0.15; t += 0.15; } if (t >= 3) return; }
     I[m].push(x, y, z, s, q[0], q[1], q[2], q[3], mat, rnd(), 1, 0); };
   const reach = (x, y, z, s) => { for (let t = 0; t < 90; t += 0.6) if (caveD(x, y + s * t, z) > 0) return t; return -1; };
@@ -243,6 +267,11 @@ function dressCaves(meshIds) { // meshIds: [plain, close by] of every shape of d
     if (g.t === 1) { if (rnd() < 0.62) for (let j = 0; j < 6; j++) { const f = rnd() < 0.35 ? 1 : -1, n = nrm3([rr(-0.7, 0.7), -f, rr(-0.7, 0.7)]); put(3, x + rr(-0.9, 0.9), f > 0 ? y + up + 0.4 : y - dn - 0.4, z + rr(-0.9, 0.9), rr(0.8, 2.4) * (j ? 1 : 1.9), qMul(qFromY(...n), qAxis(0, 1, 0, rnd() * 6)), 12); } }
     else if (g.t === 5 && r < 0.6) { if (rnd() < 0.12) put(1 + (rnd() * 2 | 0), x, y - dn + 0.1, z, rr(0.3, 0.8), qRand(), 11); }
     else if (rnd() < 0.4) put(0, x, y - dn - 0.4, z, rr(0.6, g.t === 4 ? 4 : 2.2), qAxis(0, 1, 0, rnd() * 6), 11); else if (rnd() < 0.5) put(1 + (rnd() * 2 | 0), x, y - dn + 0.15, z, rr(0.5, g.t === 3 ? 3 : 1.6), qRand(), 11); }
+  // at the mouths: dripstone hanging in the opening, blocks fallen from the cliff
+  for (const e of CAVE.ents) if (e.k < 4) for (let k = 0; k < 70; k++) {
+    const hang = k < 34 && e.k !== 3, a = rr(-1.35, 1.35), r = rr(0.5, 1) * (e.r + 6), u = hang ? rr(-12, 1) : e.k === 3 ? cos(a * 2.3) * (e.r + rr(4, 13)) : 4 + cos(a) * r, v = hang ? rr(-7, 7) : e.k === 3 ? sin(a * 2.3) * (e.r + rr(4, 13)) : sin(a) * r * 1.25, x = e.x + e.f[0] * u - e.f[1] * v, z = e.z + e.f[1] * u + e.f[0] * v;
+    if (hang) { const y = e.h + 1.5; if (caveD(x, y, z) > -0.6) continue; const t = wall(x, y, z, 0, 1, 0); if (t < 2.5 || y + t > hAt(x, z) - 1.6 || [0.8, 1.5, 2.2].some((q) => caveD(x, y + t + q, z) <= 0.2)) continue; put(0, x, y + t + 0.3, z, min(rr(0.6, 2.6), t * 0.42), qMul(qAxis(1, 0, 0, PI), qAxis(0, 1, 0, rnd() * 6)), 11); continue; }
+    if (e.k !== 3 && abs(v) < 4.4) continue; const s = rnd() < 0.22 ? rr(1.1, 2.3) : rr(0.25, 0.9), y = hAt(x, z); if (y > e.h + 3) continue; I[1 + (rnd() * 2 | 0)].push(x, y + s * 0.1, z, s, ...qRand(), 1, rnd(), 1, 0); }
   // crystals: clusters growing out of the walls
   for (const P of CAVE.edges) if (P.ent === undefined) for (let k = 4; k < P.length - 3; k += 5 + (rnd() * 9 | 0)) { const p = P[k], a = rnd() * TAU, e = rr(-0.9, 0.7), d = nrm3([cos(a), e, sin(a)]), t = wall(p[0], p[1], p[2], ...d); if (t < 0 || near(p[0], p[2])) continue; for (let j = 0; j < 9; j++) { const o = [p[0] + d[0] * (t + 0.15) + rr(-0.7, 0.7), p[1] + d[1] * (t + 0.15) + rr(-0.6, 0.6), p[2] + d[2] * (t + 0.15) + rr(-0.7, 0.7)], n = nrm3([-d[0] + rr(-0.6, 0.6), -d[1] + rr(-0.6, 0.6), -d[2] + rr(-0.6, 0.6)]); put(3, ...o, rr(0.25, 1.1), qMul(qFromY(...n), qAxis(0, 1, 0, rnd() * 6)), 12); } }
   if (CAP) window.__dec = () => I.flatMap((a, m) => { const o = []; for (let i = 0; i < a.length; i += 12) o.push([m, a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 5], a[i + 6], a[i + 7]]); return o; });

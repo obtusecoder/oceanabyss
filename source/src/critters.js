@@ -78,7 +78,7 @@ function critterInit() {
   rseed(77); const flat = (x, z) => abs(hAt(x + 1.5, z) - hAt(x - 1.5, z)) < 0.9 && abs(hAt(x, z + 1.5) - hAt(x, z - 1.5)) < 0.9, R = [];
   for (let i = 0, k = 0; k < 64 && i < 4000; i++) {
     const s = SITES[i % SITES.length], a = rnd() * TAU, w = k % 4, r = w < 2 ? s[2] + rr(6, 45) : w === 2 ? rr(290, 430) : rr(450, 2300), x = (w < 2 ? s[0] : 0) + cos(a) * r, z = (w < 2 ? s[1] : 0) + sin(a) * r, h = hAt(x, z);
-    if (max(abs(x), abs(z)) < 210 || max(abs(x), abs(z)) > 2450 || h > -4 || h < -120 || !flat(x, z) || CAVE.ents.some((e) => hypot(e.x - x, e.z - z) < e.r + 22) || BODIES.some((b) => bodyD(b, x, h + 1, z) > -2.5) || CR_.L.some((l) => hypot(l.x - x, l.z - z) < 14)) continue;
+    if (max(abs(x), abs(z)) < 210 || max(abs(x), abs(z)) > 2450 || h > -4 || h < -120 || !flat(x, z) || CAVE.ents.some((e) => hypot(e.x - x, e.z - z) < e.d + 26) || BODIES.some((b) => bodyD(b, x, h + 1, z) > -2.5) || CR_.L.some((l) => hypot(l.x - x, l.z - z) < 14)) continue;
     const yaw = rnd() * TAU, sy = sin(yaw), cy = cos(yaw), L = { x, y: h, z, yaw, i: k }; CR_.L.push(L); k++;
     // three rocks with the den between them, open towards yaw
     for (const [q, d, sc] of [[2.1, 0.95, rr(0.6, 0.85)], [-2.1, 0.95, rr(0.55, 0.8)], [0.2 + PI, 0.85, rr(0.7, 1)]]) { const ax = x + sin(yaw + q) * d * (0.8 + sc * 0.35), az = z - cos(yaw + q) * d * (0.8 + sc * 0.35), u = rnd() * TAU; R.push(ax, hAt(ax, az) + sc * 0.22, az, sc, 0, sin(u / 2), 0, cos(u / 2), 1, rnd(), 150, 0); }

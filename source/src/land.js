@@ -5,7 +5,7 @@
 // summit, a hut, and a plank over the cliff to dive back in.
 // ============================================================================
 const LX = 1550, LZ = -100, IMX = 1420, IMZ = -304, LN = 1024, LHF = LN / 2, LIN = 488; // the light; middle of the map of the island, its texels of 1 m, half size, half of the part that counts
-const LAND = { bay: [1378, -112], on: 0, H: null, M: null, tex: null, trees: [], gr: new Map(), palms: [], rocks: [], box: [], blk: [], ord: null, dst: null, tw: [0, 0, 0], hut: null, edge: null, start: null, near: 0, zone: 0 };
+const LAND = { bay: [1378, -112], be: { x: 1378, z: -112, r: 6.6, h: -19, f: [-0.7071, 0.7071], k: 0, T: 13, d: 15.6 }, on: 0, H: null, M: null, tex: null, trees: [], gr: new Map(), palms: [], rocks: [], box: [], blk: [], ord: null, dst: null, tw: [0, 0, 0], hut: null, edge: null, start: null, near: 0, zone: 0 };
 const inLand = (x, z) => LAND.on && x > IMX - LIN && x < IMX + LIN && z > IMZ - LIN && z < IMZ + LIN;
 // ground you can stand on; and a height there that is clear of it (a spot on the tower or the plank is left alone)
 const dryAt = (x, z) => inLand(x, z) && landAt(x, z) > -2, landUp = (x, y, z) => max(y, landAt(x, z) + 1.7, 0.9);
@@ -60,7 +60,7 @@ function landInit() {
   const G2 = N / 2 + 1, NG = new Float32Array(G2 * G2); for (let j = 0; j < G2; j++) for (let i = 0; i < G2; i++) NG[i + j * G2] = north(i * 2 + 0.5 - LHF + IMX - LX, j * 2 + 0.5 - LHF + IMZ - LZ); // every other metre is enough
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const u = i + 0.5 - LHF + IMX - LX, v = j + 0.5 - LHF + IMZ - LZ, k = i + j * N, e = hAt(u + LX, v + LZ), r = min(hypot(u, v) / 298, max(abs(i + 0.5 - LHF), abs(j + 0.5 - LHF)) / 482); let h = e;
-    { const o = (i >> 1) + (j >> 1) * G2, fi = (i & 1) / 2, fj = (j & 1) / 2, b = base(u, v, mix(mix(NG[o], NG[o + 1], fi), mix(NG[o + G2], NG[o + G2 + 1], fi), fj)); if (b > -90) { const q = max(7 - abs(b - e), 0) / 7; h = max(b, e) + q * q * 1.75; h = mix(h, e, max(sstep(0.86, 1, max(abs(i + 0.5 - LHF), abs(j + 0.5 - LHF)) / 482), sstep(236, 274, v))); h = sink(u, v, h); } }
+    { const o = (i >> 1) + (j >> 1) * G2, fi = (i & 1) / 2, fj = (j & 1) / 2, b = base(u, v, mix(mix(NG[o], NG[o + 1], fi), mix(NG[o + G2], NG[o + G2 + 1], fi), fj)); if (b > -90) { const q = max(7 - abs(b - e), 0) / 7; h = max(b, e) + q * q * 1.75; h = mix(h, e, max(sstep(0.86, 1, max(abs(i + 0.5 - LHF), abs(j + 0.5 - LHF)) / 482), sstep(236, 274, v))); h = mouthAt(LAND.be, u + LX, v + LZ, sink(u, v, h)); } }
     if (D[k] < 7) { h = mix(PH[k], h, sstep(1.3, 5.5, D[k])); M[k] = 1 - sstep(0.7, 1.7, D[k] + (fbm(u * 0.6, 5, v * 0.6, 2) - 0.5) * 1.2); }
     M[k] = max(M[k], 1 - sstep(2.6, 3.4, hypot(u - hutU, v - hutV))); H[k] = h;
   }

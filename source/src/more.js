@@ -98,7 +98,7 @@ function anemoneMesh() {
 // 0 stingrays, 1 grouper, 2 garden eels, 3 clownfish, 4 anemones, 5 crabs on the beach: as CR_ in critters.js
 const EX = { ray: [], gr: null, eel: [], ane: [], sho: [], D: null, ib: null, off: [], n: [0, 0, 0, 0, 0, 0] }, EXK = [18, 19, 21, 20, 22, 9];
 function moreInit() {
-  rseed(911); const lo = LV > 1, flat = (x, z, r, s) => abs(hAt(x + r, z) - hAt(x - r, z)) < s && abs(hAt(x, z + r) - hAt(x, z - r)) < s, away = (x, z, r) => !CAVE.ents.some((e) => hypot(e.x - x, e.z - z) < e.r + r) && !CR_.L.some((l) => hypot(l.x - x, l.z - z) < r) && !(inLand(x, z) && landAt(x, z) > -13);
+  rseed(911); const lo = LV > 1, flat = (x, z, r, s) => abs(hAt(x + r, z) - hAt(x - r, z)) < s && abs(hAt(x, z + r) - hAt(x, z - r)) < s, away = (x, z, r) => !CAVE.ents.some((e) => hypot(e.x - x, e.z - z) < e.d + 10 + r) && !CR_.L.some((l) => hypot(l.x - x, l.z - z) < r) && !(inLand(x, z) && landAt(x, z) > -13);
   const clear = (x, z) => { const h = hAt(x, z); return !BODIES.some((b) => bodyD(b, x, h + 1, z) > -3); };
   // stingrays on level sand, most of them near the places people go
   for (let i = 0; i < 3000 && EX.ray.length < 44; i++) {

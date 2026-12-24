@@ -105,8 +105,8 @@ const shadowPipe = (m, vsE, buffers, o = {}) => device.createRenderPipeline({ la
 
 const LDR = 'rgb10a2unorm'; // graded image before the final upscale
 await say('Compiling shaders…', 0.05, 300);
-planCaves(); landInit(); isleCaves();
-const mSolid = mod(W_SOLID.replace('/*ENT*/', `const NENT = ${CAVE.ents.length}; const ENT = array<vec3f, ${CAVE.ents.length}>(${CAVE.ents.map((e) => `vec3f(${e.x.toFixed(2)}, ${e.z.toFixed(2)}, ${(e.r + 5).toFixed(2)})`).join(', ')});\n`)), mLeaf = mod(W_LEAF), mAnim = mod(CAP && CAPQ.has('row') ? W_ANIM.replace('/*ROW*/', 'if (i.a.w < 0.) { let q = i.p * i.b.z; let c0 = cos(i.b.y); let s0 = sin(i.b.y); let w = i.a.xyz + vec3f(q.x * c0 + q.z * s0, q.y, q.z * c0 - q.x * s0); o.cp = g.vp * vec4f(w, 1.); o.wp = w; o.n = vec3f(i.n.x * c0 + i.n.z * s0, i.n.y, i.n.z * c0 - i.n.x * s0); o.op = i.p; o.sd = i.b.x; o.lt = 1.; o.ax = i.n.w; return o; }') : W_ANIM), mSurf = mod(W_SURF), mSpr = mod(W_SPR);
+planCaves(); rseed(5150); caveMouths(); landInit(); isleCaves();
+const mSolid = mod(W_SOLID.replace('/*ENT*/', entList())), mLeaf = mod(W_LEAF), mAnim = mod(CAP && CAPQ.has('row') ? W_ANIM.replace('/*ROW*/', 'if (i.a.w < 0.) { let q = i.p * i.b.z; let c0 = cos(i.b.y); let s0 = sin(i.b.y); let w = i.a.xyz + vec3f(q.x * c0 + q.z * s0, q.y, q.z * c0 - q.x * s0); o.cp = g.vp * vec4f(w, 1.); o.wp = w; o.n = vec3f(i.n.x * c0 + i.n.z * s0, i.n.y, i.n.z * c0 - i.n.x * s0); o.op = i.p; o.sd = i.b.x; o.lt = 1.; o.ax = i.n.w; return o; }') : W_ANIM), mSurf = mod(W_SURF), mSpr = mod(W_SPR);
 const pTerrain = scenePipe(mSolid, 'vs', 'fs', [vbSolid, ibSolid], { cull: 'back' });
 const vbGrid = { arrayStride: 4, attributes: [A(0, 0, 'uint16x2')] }, ibPatch = { arrayStride: 32, stepMode: 'instance', attributes: [A(1, 0, 'float32x4'), A(2, 16, 'float32x4')] };
 const vbShipL = { arrayStride: 28, attributes: [A(0, 0, 'float32x3'), A(1, 12, 'snorm8x4'), A(2, 16, 'float32x2'), A(3, 24, 'uint8x4')] }, ibShipL = { arrayStride: 32, stepMode: 'instance', attributes: [A(4, 0, 'float32x4'), A(5, 16, 'float32x4')] };

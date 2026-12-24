@@ -335,7 +335,11 @@ fn caus2(p: vec3f, d: f32) -> f32 {
 // caves. g.cv: x how dark it is where the camera is (0 open sea, 1 deep in a cave), y the eye is in air, z water level of
 // the chamber around, w 1 near a chamber. Daylight reaching p: fades with the depth of rock above it
 var<private> openSea: bool = false; // set for the seabed itself: its far, coarser patches may dip below the exact height
-fn day(p: vec3f) -> f32 { if (g.cv.x <= 0. || openSea) { return 1.; } return exp(-max(hS(p.xz).x - p.y - 2., 0.) / 7.5); }
+fn day(p: vec3f) -> f32 {
+  if (g.cv.x <= 0. || openSea) { return 1.; } var h = hS(p.xz).x - p.y; // just inside a mouth in a cliff the light still comes in from the side
+  if (h > 2. && h < 24.) { let q = min(min(hS(p.xz + vec2f(5., 0.)).x, hS(p.xz - vec2f(5., 0.)).x), min(hS(p.xz + vec2f(0., 5.)).x, hS(p.xz - vec2f(0., 5.)).x)) - p.y; h = mix(max(q, 0.), h, .22 + .78 * ss(12., 24., h)); }
+  return exp(-max(h - 2., 0.) / 7.5);
+}
 // length of the line of sight that runs through water
 fn wet(p: vec3f, d: f32) -> f32 {
   if (g.cv.w < .5) { return d; } let a = g.cam.y - g.cv.z; let b = p.y - g.cv.z;
