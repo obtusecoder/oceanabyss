@@ -1,6 +1,6 @@
 {
   "name": "abyssal-garden",
-  "version": "1.9.0-test.2",
+  "version": "1.9 test 3",
   "private": true,
   "description": "A procedural underwater world rendered with WebGPU, bundled into one HTML file",
   "type": "module",
