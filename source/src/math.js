@@ -55,6 +55,9 @@ const NX = 512, NY = 80, NZ = 512, VS = 0.75, OX = -192, OY = -56, OZ = -192;
 // open ocean (outer.js): heightmap texels, metres per texel, world corner (x and z)
 const WN = 2560, WC = 2, W0 = -2560;
 // levelled sites for set pieces out in the open: x, z, radius
+const VIL = [233, -46.65, -160, -0.666]; // the hidden village (village.js): x, y, z of its ground, yaw
+// its lamps: x, y above the ground, z, reach. Along the lane, in the houses, out on the trail
+const VLAMP = [[-15, 2.25, -2.4, 9], [-2, 2.25, 2.4, 9], [2.6, 2.25, -2.4, 9], [15, 2.25, 2.4, 9], [-7, 3.2, -9, 6], [8, 4.4, 9, 6], [8, 3.9, -9, 6], [-7, 3.1, 9, 7], [-23, 0.75, 1.3, 5], [-31, 0.75, -1.2, 5], [-39, 0.75, 1.4, 5], [-47, 0.75, -1.2, 5]];
 const SITES = [[-900, -700, 40], [720, 640, 22], [1240, 240, 46], [-340, 1120, 30], [470, -520, 28], [1520, -1280, 34], [-1420, 1260, 34], [-1600, -300, 30]];
 const CELLS = 16, CELLW = 24; // culling grid over XZ
 const NCHUNK = 7; // 3 small + 3 large rock chunk meshes + pebbles

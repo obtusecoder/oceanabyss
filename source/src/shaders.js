@@ -375,6 +375,14 @@ fn fog(c: vec3f, wp: vec3f) -> vec3f {
 fn qrot(q: vec4f, v: vec3f) -> vec3f { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 // diver's torch (strength g.mis.w): a spot held just below and right of the eye along the view; the water absorbs
 // it on the way out and back, red first (less than daylight: this is a warm light close by), so it shows true colours up close
+// the lamps of the hidden village (village.js), known beforehand: nothing to pay anywhere else
+const VILW = vec3f(${VIL.slice(0, 3).map((v) => v.toFixed(3)).join(', ')}); const VILCS = vec2f(${cos(VIL[3]).toFixed(5)}, ${sin(VIL[3]).toFixed(5)}); const VLAMPS = array<vec4f, 12>(${VLAMP.map((l) => `vec4f(${l.map((v) => v.toFixed(2)).join(', ')})`).join(', ')});
+fn village(p: vec3f, n: vec3f) -> vec3f {
+  let o = p - vec3f(VILW); if (abs(o.x) > 58. || abs(o.z) > 58. || abs(o.y) > 14.) { return vec3f(0.); }
+  let q = vec3f(o.x * VILCS.x - o.z * VILCS.y, o.y, o.x * VILCS.y + o.z * VILCS.x); let m = vec3f(n.x * VILCS.x - n.z * VILCS.y, n.y, n.x * VILCS.y + n.z * VILCS.x); var c = 0.;
+  for (var i = 0; i < 12; i++) { let l = VLAMPS[i]; let w = l.xyz - q; let d2 = dot(w, w); if (d2 > l.w * l.w) { continue; } let d = sqrt(d2); c += ss(l.w, 0., d) / (.35 + d2 * .5) * (sat(dot(m, w) / max(d, .01)) * .85 + .15); }
+  return vec3f(1., .60, .26) * c * 2.6;
+}
 fn torch(p: vec3f, n: vec3f) -> vec3f {
   let k = g.mis.w;
   if (k <= 0.) { return vec3f(0.); }
@@ -477,7 +485,7 @@ fn hueOf(r: f32) -> vec3f { // cloth, leather and book bindings
   if (i.cut + (g3.b - .5) * .35 + (g1.a - .5) * .2 < 0.) { discard; } // torn sails
   let inCv = f32(g.cv.x > .5); // no sea growth in the caves, only dust
   let aoS = i.ao; let up = n0.y; let grown = mt == 12 || mt == 15 || mt == 16;
-  var sea = seaGrowth(n0, b1, b2, b3, ss(.30, .75, aoS) * (1. - inCv), select(0., -.06, mt == 5 || mt == 3 || mt == 4)); if (grown) { sea.crust = 0.; sea.film = 0.; sea.silt *= .4; sea.h = 0.; } let find = i.cut > 2.; if (find) { sea.crust *= .12; sea.film *= .25; sea.silt *= .22; sea.h *= .12; }
+  var sea = seaGrowth(n0, b1, b2, b3, ss(.30, .75, aoS) * (1. - inCv), select(0., -.06, mt == 5 || mt == 3 || mt == 4)); if (grown) { sea.crust = 0.; sea.film = 0.; sea.silt *= .4; sea.h = 0.; } if (mt == 23 || mt == 24) { sea.crust *= .22; sea.film *= .3; sea.silt *= .6; } let find = i.cut > 2.; if (find) { sea.crust *= .12; sea.film *= .25; sea.silt *= .22; sea.h *= .12; }
   let silt = sea.silt * select(select(.85, .35, mt == 11 || mt == 7), 0., mt == 16) * (1. - .6 * inCv);
   // relief: grain and fine checks in wood, pitting in metal, weave in canvas and rope
   var h = select(b3.b * .5 + g3.b * .5, g1.b * .55 + g2.b * .45, wood);
@@ -539,6 +547,9 @@ fn hueOf(r: f32) -> vec3f { // cloth, leather and book bindings
       if (rn < .5) { let an = i.uv.x / .15; let y = i.uv.y; var blu = max(ss(.006, .003, abs(y - .065)) + ss(.004, .002, abs(y - .078)), ss(.006, .003, abs(y - .275)) + ss(.004, .002, abs(y - .262))); let fy = (y - .17) / .075; blu = max(blu, ss(.16, .04, abs(abs(fy) - abs(cos(an * 2.5)) * .85)) * step(abs(fy), 1.)); blu = max(blu, ss(.30, .22, length(vec2f((fract(an * 2.5 / 3.14159 + .5) - .5) * 2.6, fy * 1.1))));
         alb = mix(vec3f(.46, .455, .41), vec3f(.035, .065, .20), blu * (.65 + .5 * b3.b)) * (.85 + .3 * b2.b); let bare = max(ss(.60, .66, b3.a * .5 + g3.b * .5), ss(.385, .40, y)); alb = mix(alb, vec3f(.27, .125, .07) * (.7 + .6 * g3.b), bare); gloss = mix(.85, .05, bare); alb = mix(alb, vec3f(.10, .105, .07), ss(.5, .7, b2.a * .5 + b3.b * .5) * .6); }
       else { alb = mix(vec3f(.43, .425, .39), vec3f(.33, .30, .21), b2.a) * (.8 + .3 * g3.b); alb = mix(alb, vec3f(.09, .11, .055), ss(.56, .72, b3.a) * .6); gloss = .3; } }
+    case 24 { // the whelk: cream with brown flames along the whorls, rose and smooth within (rn over .5)
+      let fl = ss(.46, .62, g3.b * .3 + b2.a * .35 + .35 * (.5 + .5 * sin(atan2(P.z + 9., P.x + 7.) * 9. + i.uv.x * 5.))); alb = mix(vec3f(.56, .45, .32), vec3f(.33, .135, .055), fl * .85 * ss(.05, .25, i.uv.x) * ss(1., .8, i.uv.x)); alb *= .84 + .3 * g3.b; gloss = .3;
+      if (rn > .5) { alb = mix(vec3f(.46, .27, .22), vec3f(.44, .37, .30), b2.a) * (.85 + .25 * b3.b); gloss = .7; } }
     case 14 { alb = vec3f(.95, .36, .04); gloss = .35; } // the diver's own line
     default { alb = hueOf(rn) * (.75 + .5 * g3.b); gloss = .08; }
   }
@@ -563,9 +574,9 @@ fn hueOf(r: f32) -> vec3f { // cloth, leather and book bindings
   let am = (amb(i.wp, N, v1.g) + side(i.wp, N, sat((v2.r - .5) * 2.7))) * ao;
   let dl = E * (sat(nl) + select(0., .45 * sat(-nl), mt == 4 || mt == 15)) * (.10 + mix(vec3f(.7), ca, ss(.1, .45, dot(n0, L))) * 3.2);
   let tl = torch(i.wp, N) * (.55 + .45 * h);
-  let dk = day(i.wp); let lm = lamps(i.wp, N, V, gloss * 2.) * (.3 + .7 * aoS);
+  let dk = day(i.wp); let lm = lamps(i.wp, N, V, gloss * 2.) * (.3 + .7 * aoS) + village(i.wp, N);
   var c = alb * ((dl + am) * dk + tl + lm) * (1. - .55 * metal); if (mt == 14) { c += alb * .035; } if (find) { c += alb * .012; }
-  if (mt == 13) { c = select(mix(mix(vec3f(1., .30, .18), vec3f(1., .72, .2), ss(.0, .1, rn)), mix(vec3f(.3, 1., .45), vec3f(.3, .55, 1.), ss(.2, .3, rn)), ss(.1, .2, rn)) * .9, select(vec3f(.35, .6, .9) * (.25 + g.lp[5].z * .35), vec3f(1., .82, .55) * 6., rn > .8), rn > .5); }
+  if (mt == 13) { c = select(mix(mix(vec3f(1., .30, .18), vec3f(1., .72, .2), ss(.0, .1, rn)), mix(vec3f(.3, 1., .45), vec3f(.3, .55, 1.), ss(.2, .3, rn)), ss(.1, .2, rn)) * .9, select(vec3f(.35, .6, .9) * (.25 + g.lp[5].z * .35), select(vec3f(1., .82, .55) * 6., vec3f(1., .56, .20) * 2.6, rn > .92), rn > .8), rn > .5); }
   let hv = normalize(V + L); let sc = mix(vec3f(1.), alb * 2.2, metal);
   c += sc * tl * pow(sat(dot(N, V)), mix(8., 60., gloss)) * gloss * 1.5 + sc * E * dk * (.25 + ca) * pow(sat(dot(N, hv)), mix(10., 70., gloss)) * gloss * sat(nl) * 1.8;
   let rf = reflect(-V, N); c += sc * (amb(i.wp, rf, v1.g) + side(i.wp, rf, 1.)) * dk * ao * (.05 + gloss * mix(.5, 1.6, metal)) * mix(.6 * pow(1. - sat(dot(N, V)), 2.5), .5, metal);
@@ -1084,7 +1095,7 @@ fn animF(r: vec3f) -> mat3x3f {
   let ndv = sat(dot(n, V));
   let ir = .5 + .5 * cos(TAU * (vec3f(0., .33, .67) + ndv * 1.1 + tx.a * 1.5 + .55));
   let fillN = vec3f(n.x, abs(n.y) * .55 + .25, n.z);
-  var c = alb * (E * sat(dot(n, L)) * (.3 + ca) + amb(i.wp, fillN, vv.g) * 1.1 + side(i.wp, n, 1.) * .8 + torch(i.wp, n));
+  var c = alb * (E * sat(dot(n, L)) * (.3 + ca) + amb(i.wp, fillN, vv.g) * 1.1 + side(i.wp, n, 1.) * .8 + torch(i.wp, n) + village(i.wp, n));
   c += ir * vec3f(.35, .16, .6) * (.03 + .08 * tx.b) * (.4 + E.g * .2 * ca.g) * (1. - top * .3);
   c += E * pow(sat(dot(n, normalize(V + L))), 30.) * .5 * (.3 + ca) + E * pow(sat(dot(n, normalize(V + L))), 220.) * em * 5.;
   c += alb * E * sat(-dot(n, L)) * .8 * ss(.55, .95, au); // thin wing tips let light through

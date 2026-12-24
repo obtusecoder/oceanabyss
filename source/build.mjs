@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { transformSync } from 'esbuild';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const FILES = ['quality.js', 'offline.js', 'math.js', 'shaders.js', 'air.js', 'reef.js', 'fish.js', 'outer.js', 'world.js', 'ship.js', 'growth.js', 'galleon.js', 'wrecks.js', 'relics.js', 'monuments.js', 'caves.js', 'puzzles.js', 'life.js', 'fauna.js', 'school.js', 'critters.js', 'hard.js', 'game.js', 'saves.js', 'keys.js', 'sky.js', 'deep.js', 'more.js', 'story.js', 'land.js', 'map.js', 'reel.js', 'quest.js', 'pad.js', 'touch.js', 'photo.js', 'wild.js', 'main.js', 'audio.js', 'bench.js']; // concatenation order matters
+const FILES = ['quality.js', 'offline.js', 'math.js', 'shaders.js', 'air.js', 'reef.js', 'fish.js', 'outer.js', 'world.js', 'ship.js', 'growth.js', 'galleon.js', 'wrecks.js', 'relics.js', 'village.js', 'monuments.js', 'caves.js', 'puzzles.js', 'life.js', 'fauna.js', 'school.js', 'critters.js', 'hard.js', 'game.js', 'saves.js', 'keys.js', 'sky.js', 'deep.js', 'more.js', 'story.js', 'land.js', 'map.js', 'reel.js', 'quest.js', 'pad.js', 'touch.js', 'photo.js', 'wild.js', 'main.js', 'audio.js', 'bench.js']; // concatenation order matters
 const dev = process.argv.includes('--dev'), readable = dev || process.argv.includes('--readable');
 const out = dev ? 'dev.html' : 'index.html';
 

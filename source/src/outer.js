@@ -101,6 +101,7 @@ function tFree(x, z) {
   for (const { p } of RELICS) { const dx = p[0] - x, dz = p[2] - z; if (dx * dx + dz * dz < 25) return false; }
   for (const e of CAVE.ents) { const f = e.f, dx = x - e.x, dz = z - e.z, a = f && e.k < 3 ? dx - f[0] * 14 : 1e3, b = f ? dz - f[1] * 14 : 0; if (dx * dx + dz * dz < (e.d + 1) * (e.d + 1) || a * a + b * b < (LV ? 700 : 400) || (LV && f && e.k < 3 && (dx + f[0] * 13) ** 2 + (dz + f[1] * 13) ** 2 < 1100)) return false; }
   for (let i = 0; i < SITES.length; i++) { const s = SITES[i], dx = x - s[0], dz = z - s[1]; if (dx * dx + dz * dz < s[2] * s[2] * 1.3) return false; }
+  { const a = x - VIL[0], b = z - VIL[2]; if (a * a + b * b < 23 * 23) return false; }
   return true;
 }
 // a giant kelp plant: stipes with blades all the way up

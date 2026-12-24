@@ -55,7 +55,7 @@ function gameSave() {
   if (front || PH.on) return; // the front page looks at the ship, not from where the diver is
   reelSave();
   const f = [], r = []; PLACES.forEach((p, i) => { if (FOUND[i]) f.push(p[0]); }); for (let i = 0; i < NREL; i++) if (RELGOT[i]) r.push(i);
-  statSave(); keep(SK('abyssDive'), JSON.stringify({ v: 1, p: [F[CX], F[CY], F[CZ], F[YAW], F[PIT]].map((x) => +x.toFixed(2)), f, r, z: PZ.open.map((o) => +(o >= 1)), t: trackI < 0 ? '' : dest()[0], w: trackI === WP ? [round(WPT[1]), round(WPT[2])] : 0, h: +SKY.h.toFixed(2), s: [...DP.seen], e: FIN.done, q: trackI === QT ? QP : '', k: SKY.told, l: LT.on, a: [...WGOT], pt: round(diveT), d: Date.now() }));
+  statSave(); keep(SK('abyssDive'), JSON.stringify({ v: 1, p: [F[CX], F[CY], F[CZ], F[YAW], F[PIT]].map((x) => +x.toFixed(2)), f, r, z: PZ.open.map((o) => +(o >= 1)), t: trackI < 0 ? '' : dest()[0], w: trackI === WP ? [round(WPT[1]), round(WPT[2])] : 0, h: +SKY.h.toFixed(2), s: [...DP.seen], e: FIN.done, vg: VGE.on + VGE.read, q: trackI === QT ? QP : '', k: SKY.told, l: LT.on, a: [...WGOT], pt: round(diveT), d: Date.now() }));
 }
 function gameLoad() {
   let s; try { s = JSON.parse(lsGet(SK('abyssDive')) || 'null'); } catch {}
@@ -67,7 +67,7 @@ function gameLoad() {
     for (const i of s.r || []) if (i >= 0 && i < NREL) takeRelic(i, true);
     (s.z || []).forEach((o, c) => { if (o && c < 4) { puzzleRestore(c); relicFree(24 + c); } });
   }
-  if (s && s.v === 1) { if (Number.isFinite(s.h)) SKY.h = clamp(s.h, 0, 23.99); if (Array.isArray(s.s)) for (let i = 0; i < 5; i++) if (s.s[i]) { DP.seen[i] = 1; seenN++; } FIN.done = s.e ? 1 : 0; SKY.told = s.k ? 1 : 0; LT.on = LT.k = s.l ? 1 : 0; if (CHAPS.some((_, c) => qSteps(c).includes(s.q)) && !qDone(s.q)) qFollow(s.q, true); } else if (!CAP) SKY.h = 9.5;
+  if (s && s.v === 1) { if (Number.isFinite(s.h)) SKY.h = clamp(s.h, 0, 23.99); if (Array.isArray(s.s)) for (let i = 0; i < 5; i++) if (s.s[i]) { DP.seen[i] = 1; seenN++; } FIN.done = s.e ? 1 : 0; VGE.on = +(s.vg > 0); VGE.read = +(s.vg > 1); SKY.told = s.k ? 1 : 0; LT.on = LT.k = s.l ? 1 : 0; if (CHAPS.some((_, c) => qSteps(c).includes(s.q)) && !qDone(s.q)) qFollow(s.q, true); } else if (!CAP) SKY.h = 9.5;
   if (CAP) SKY.left = 1e9; else { do nextSky(); while (SKY.kind === 'storm'); skyAll(SKY.kind); }
   // a dive saved before the caves were dug anew may be inside the rock: up to the open water above it
   if (solidAt(F[CX], F[CY], F[CZ]) > 0.1) F[CY] = dryAt(F[CX], F[CZ]) ? landUp(F[CX], F[CY], F[CZ]) : min(hAt(F[CX], F[CZ]) + 4, -2);
@@ -154,7 +154,7 @@ function gameTick(dt) {
     if (x * x + z * z < r * r && (Y === undefined ? F[CVK] < 0.9 : abs(F[CY] - Y) < 20)) { FOUND[i] = 1; foundN++; sfx |= 2; toast(PLACES[i][0], foundN === PLACES.length ? 'Every place in the ocean charted' : `Discovered · ${foundN} of ${PLACES.length}`); progress(); if (trackI === i) trackI = -1; gameSave(); }
   }
   if (trackI === WP && hypot(WPT[1] - F[CX], WPT[2] - F[CZ]) < 10) { trackI = -1; cmpYaw = 1e9; sfx |= 16; toast('Waypoint reached', ''); }
-  reelTick(dt); storyTick(dt); landTick(dt); qTick(dt); achTick(dt);
+  reelTick(dt); storyTick(dt); landTick(dt); vilTick(); qTick(dt); achTick(dt);
   if (toastT > 0 && (toastT -= dt) <= 0) toastEl.className = '';
   compass();
   if ((hudT += dt) > 0.2) { hudT = 0; const up = LAND.zone && F[CY] > 1.9, s = `${max(0, up ? F[CY] - 1.7 : -F[CY]).toFixed(0)}`; if (dEl.textContent !== s) dEl.textContent = s; if (up !== hudUp) { hudUp = up; dEl.nextElementSibling.textContent = up ? 'm up' : 'm deep'; } }

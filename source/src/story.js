@@ -50,7 +50,7 @@ function nextPage() { for (const [, L] of CHAPS) { let b = -1, m = 1e9; for (con
 const COMP = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 function clue() {
   const i = trackI === QT && QP !== QBELL && QP !== QLAMP && qLeft(QP) ? qPage(QP) : nextPage(); if (i < 0) return FIN.done ? 'The log is closed. The sea is yours to wander.' : 'Every page is in. Go back to the galleon and ring the bell at her bow.';
-  const x = RELP[i * 3] - qx(), z = RELP[i * 3 + 2] - qz(), d = hypot(x, z); return `${CLUES[RELICS[i].place]} ${d < 40 ? 'You are close.' : `To the ${COMP[round(atan2(x, -z) / TAU * 8 + 8) % 8]}, ${d >= 950 ? (d / 1000).toFixed(1) + ' km' : round(d / 10) * 10 + ' m'}.`}`;
+  const x = RELP[i * 3] - qx(), z = RELP[i * 3 + 2] - qz(), d = hypot(x, z); return `${CLUES[RELICS[i].place]}${!VGE.on && RELICS[i].place === 'Anchor field' ? ' On the way there, follow the small lamps.' : ''} ${d < 40 ? 'You are close.' : `To the ${COMP[round(atan2(x, -z) / TAU * 8 + 8) % 8]}, ${d >= 950 ? (d / 1000).toFixed(1) + ' km' : round(d / 10) * 10 + ' m'}.`}`;
 }
 // the page itself, for a while, when its relic is picked up; also the lines of the ending
 function card(h, s, t, secs) { cardEl.innerHTML = ''; for (const [tag, x] of [['b', h], ['i', s], ['p', t]]) if (x) { const e = document.createElement(tag); e.textContent = x; cardEl.append(e); } cardEl.className = 'on'; cardT = secs; hintEl.className = ''; }

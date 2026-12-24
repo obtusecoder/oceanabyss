@@ -42,7 +42,7 @@ function reelTick(dt) {
       if (RL.n > 0) { o = (RL.n - 1) * 3; const X = x - F[FX] * 0.25 - F[UX] * 0.15, Y = y - 0.15, Z = z - F[FZ] * 0.25 - F[UZ] * 0.15; lineRing(RL.n - 1, P[o], P[o + 1], P[o + 2], X - P[o], Y - P[o + 1], Z - P[o + 2]); lineRing(RL.n, X, Y, Z, X - P[o], Y - P[o + 1], Z - P[o + 2]); }
     }
   }
-  reelPrompt((PZ.act < 0 && relicNear() >= 0 ? R_REL : null) || pr || bellNear() || landUse());
+  reelPrompt((PZ.act < 0 && relicNear() >= 0 ? R_REL : null) || pr || bellNear() || vilUse() || landUse());
   if ((RL.t += dt) > 0.25) { RL.t = 0; const s = RL.e < 0 ? '' : `Line ${round(RL.n * RSEG / 5) * 5} m, back to the ${mouthName(RL.e)}`; if (s !== RL.txt) $g('ln').textContent = RL.txt = s; }
 }
 function reelDraw(r, cx, cy, cz) {
