@@ -5,7 +5,7 @@
 // summit, a hut, and a plank over the cliff to dive back in.
 // ============================================================================
 const LX = 1550, LZ = -100, LN = 640, LHF = LN / 2, LIN = 300; // centre, texels of 1 m, half size, half of the part that counts
-const LAND = { on: 0, H: null, M: null, tex: null, palms: [], rocks: [], box: [], blk: [], ord: null, dst: null, tw: [0, 0, 0], hut: null, edge: null, start: null, near: 0, zone: 0 };
+const LAND = { on: 0, H: null, M: null, tex: null, trees: [], palms: [], rocks: [], box: [], blk: [], ord: null, dst: null, tw: [0, 0, 0], hut: null, edge: null, start: null, near: 0, zone: 0 };
 const inLand = (x, z) => LAND.on && x > LX - LIN && x < LX + LIN && z > LZ - LIN && z < LZ + LIN;
 // ground you can stand on; and a height there that is clear of it (a spot on the tower or the plank is left alone)
 const dryAt = (x, z) => inLand(x, z) && landAt(x, z) > -2, landUp = (x, y, z) => max(y, landAt(x, z) + 1.7, 0.9);
@@ -77,6 +77,10 @@ function landStuff(D) {
   const sl = (x, z) => hypot(landAt(x + 1, z) - landAt(x - 1, z), landAt(x, z + 1) - landAt(x, z - 1)) / 2, off = (x, z) => D[floor(x - LX + LHF) + floor(z - LZ + LHF) * LN], clear = (x, z, r) => off(x, z) > r && hypot(x - LAND.hut.x, z - LAND.hut.z) > r + 3.6 && hypot(x - LAND.tw[0], z - LAND.tw[2]) > r + 7 && hypot(x - LAND.boat[0], z - LAND.boat[2]) > r + 2;
   for (let t = 0; t < 6000 && LAND.palms.length < 44; t++) { const a = PI + rr(-1.5, 1.5), r = rr(60, 150), x = LX + cos(a) * r, z = LZ + sin(a) * r, h = landAt(x, z); if (h < 1.7 || h > 24 || sl(x, z) > 0.55 || !clear(x, z, 2.4) || LAND.palms.some((p) => hypot(p[0] - x, p[2] - z) < 4.2)) continue; LAND.palms.push([x, h - 0.15, z, rr(6, 10.5), rr(0.8, 3), a + rr(-0.9, 0.9)]); }
   for (let t = 0; t < 9000 && LAND.rocks.length < 90; t++) { const a = rnd() * TAU, r = sqrt(rnd()) * 150, x = LX + cos(a) * r, z = LZ + sin(a) * r, h = landAt(x, z), s = t < 3000 ? rr(0.9, 2.3) : rr(0.25, 0.8); if (h < -0.4 || !clear(x, z, s + 1.4) || sl(x, z) < (h > 3 ? 0.35 : 0) || sl(x, z) > 1.5 || LAND.rocks.length > 26 && s > 0.85) continue; LAND.rocks.push([x, h - s * 0.12, z, s]); }
+  // groves of broad-leaved trees on the lower slopes [x, y, z, height, crown radius], and more palms where the sand ends
+  rseed(6151); const E = LAND.edge, far = (x, z, L, d) => !L.some((p) => hypot(p[0] - x, p[2] - z) < d);
+  for (let t = 0; t < 9000 && LAND.trees.length < 170; t++) { const a = rnd() * TAU, r = sqrt(rnd()) * 132, x = LX + cos(a) * r, z = LZ + sin(a) * r, h = landAt(x, z), H = rr(5.5, 10.5), R = H * rr(0.3, 0.42); if (h < 4 || h > 40 || sl(x, z) > 0.72 || !clear(x, z, 3.1) || hypot(x - LAND.tw[0], z - LAND.tw[2]) < 24 || hypot(x - E[0], z - E[2]) < 15 || fbm(x * 0.03 + 11, 2, z * 0.03, 2) < 0.475 || !far(x, z, LAND.trees, 3.4) || !far(x, z, LAND.palms, 2.4) || !far(x, z, LAND.rocks.filter((q) => q[3] > 0.6), 2.6)) continue; LAND.trees.push([x, h - 0.2, z, H, R]); }
+  for (let t = 0; t < 9000 && LAND.palms.length < 92; t++) { const a = PI + rr(-1.7, 1.7), r = rr(66, 150), x = LX + cos(a) * r, z = LZ + sin(a) * r, h = landAt(x, z); if (h < 1.9 || h > 20 || sl(x, z) > 0.5 || !clear(x, z, 2.2) || !far(x, z, LAND.palms, 3) || !far(x, z, LAND.trees, 2.6)) continue; LAND.palms.push([x, h - 0.15, z, rr(4, 10), rr(0.6, 3), a + rr(-1.2, 1.2)]); }
 }
 // how deep a point is in something built or lying on the island
 function landSolid(x, y, z) {
@@ -88,6 +92,7 @@ function landSolid(x, y, z) {
   }
   for (const b of LAND.box) { const a = x - b[0], c = z - b[2]; if (a * a + c * c > 36) continue; w = max(w, min(b[3] - abs(a * b[6] + c * b[7]), b[4] - abs(y - b[1]), b[5] - abs(c * b[6] - a * b[7]))); }
   for (const p of LAND.palms) { const a = x - p[0], c = z - p[2]; if (a * a + c * c < 9 && y < p[1] + 4) w = max(w, 0.17 - sqrt(a * a + c * c)); }
+  for (const p of LAND.trees) { const a = x - p[0], c = z - p[2]; if (a * a + c * c < 9 && y < p[1] + 3) w = max(w, 0.026 * p[3] - sqrt(a * a + c * c)); }
   for (const p of LAND.rocks) if (p[3] > 0.6) { const a = x - p[0], b = y - p[1], c = z - p[2]; if (a * a + c * c < 16) w = max(w, p[3] * 0.88 - sqrt(a * a + b * b + c * c)); }
   return w;
 }
@@ -147,10 +152,43 @@ function landWrack(H, leaf) {
 function landAO(x, z, rad, k) {
   const i0 = floor(x - LX + LHF), j0 = floor(z - LZ + LHF), n = Math.ceil(rad) + 1; for (let j = j0 - n; j <= j0 + n; j++) for (let i = i0 - n; i <= i0 + n; i++) { if (i < 0 || j < 0 || i >= LN || j >= LN) continue; const d = hypot(i + 0.5 - LHF + LX - x, j + 0.5 - LHF + LZ - z), o = i + j * LN; LAND.AO[o] *= 1 - k * sstep(rad, rad * 0.25, d); }
 }
-const LMAT = { stone: 0, wood: 1, brass: 2, thatch: 3, glass: 4, trunk: 5, rib: 6, plaster: 7, silver: 8, rubble: 9, mortar: 10 };
+const LMAT = { stone: 0, wood: 1, brass: 2, thatch: 3, glass: 4, trunk: 5, rib: 6, plaster: 7, silver: 8, rubble: 9, mortar: 10, bark: 11 };
+// trees, banana plants, ferns and ground cover, thickest in the shade of the groves
+function jungle(H, leaf, sl) {
+  rseed(7177); const E = LAND.edge, [tx, , tz] = LAND.tw, Dk = (x, z) => LAND.D[floor(x - LX + LHF) + floor(z - LZ + LHF) * LN], q3 = LV > 1 ? 0.3 : LV ? 0.65 : 1, solid = (x, z) => LAND.rocks.some((q) => q[3] > 0.5 && hypot(q[0] - x, q[2] - z) < q[3]);
+  const free = (x, z, d) => Dk(x, z) > d && hypot(x - LAND.hut.x, z - LAND.hut.z) > d + 3.4 && hypot(x - tx, z - tz) > d + 6.5 && hypot(x - E[0], z - E[2]) > d + 4;
+  for (const [x, y, z, h, R] of LAND.trees) {
+    landAO(x, z, R * 1.25, 0.5); const a = rnd() * TAU, ln = h * rr(0.02, 0.12), bz = h * rr(0.42, 0.55), at = (t) => [x + cos(a) * ln * t * t, y + h * t, z + sin(a) * ln * t * t], T = []; for (let k = 0; k <= 7; k++) T.push(at(k / 7 * 0.8)); const r0 = 0.024 * h;
+    H.set(LMAT.bark, rnd()); H.tube(T, (t) => r0 * (1 - 0.72 * t + 0.9 * pow(1 - t, 9)), LV > 1 ? 6 : 9);
+    const nl = 5 + rnd() * 4 | 0, lobes = [[at(0.9), R * 0.72]]; for (let q = 0; q < nl; q++) { const b = q * 2.4 + rnd(), u = rr(0.5, 0.86), r = R * rr(0.42, 0.62), d = R * rr(0.55, 0.85) * (1.25 - u * 0.6), c = at(u), p = [c[0] + cos(b) * d, c[1] + rr(-0.2, 0.5), c[2] + sin(b) * d], s = at(max(u - 0.24, 0.28)); lobes.push([p, r]); H.tube([s, [mix(s[0], p[0], 0.5), mix(s[1], p[1], 0.62), mix(s[2], p[2], 0.5)], p], (t) => r0 * 0.36 * (1 - 0.75 * t), 5); }
+    const top = y + h * 0.95, area = lobes.reduce((s, l) => s + l[1] * l[1], 0), n = (LV > 1 ? 150 : LV ? 300 : 560) * h / 8, C = at(0.72);
+    for (const [c, r] of lobes) for (let k = n * r * r / area | 0; k--;) {
+      const b = rnd() * TAU, cy = rr(-0.55, 1), sy = sqrt(1 - cy * cy), f = pow(rnd(), 0.35), nx = cos(b) * sy, nz = sin(b) * sy, p = [c[0] + nx * r * f, c[1] + cy * r * 0.78 * f, c[2] + nz * r * f];
+      let ox = p[0] - C[0], oy = (p[1] - C[1]) * 1.3, oz = p[2] - C[2]; const l = hypot(ox, oy, oz) || 1; ox = nx * 0.6 + ox / l * 0.5; oy = cy * 0.6 + oy / l * 0.5 + 0.2; oz = nz * 0.6 + oz / l * 0.5; const m = hypot(ox, oy, oz);
+      const s = rr(0.55, 0.95) * (LV > 1 ? 1.55 : LV ? 1.25 : 1); leaf(p, s, b + rr(-1.1, 1.1), rr(-0.55, 0.7), 0.40 * s, 9, ox / m, oy / m, oz / m, clamp(0.22 + 0.5 * f * f + 0.42 * (p[1] - y - bz) / (top - y - bz), 0.16, 1));
+    }
+  }
+  const spot = (n, tries, d, hs, slope, f, put) => { for (let t = 0, k = 0; t < tries && k < n; t++) { const a = rnd() * TAU, g = rnd(), P = g < 0.34 ? LAND.path[rnd() * 3 | 0] : rnd() < 0.75 ? LAND.trees : LAND.palms, T = P[rnd() * P.length | 0], w = g < 0.34, r = w ? 2 + rnd() * 5 : g < 0.76 ? 0.5 + rnd() * 5.5 : sqrt(rnd()) * 134, x = (w ? LX + T[0] : g < 0.76 ? T[0] : LX) + cos(a) * r, z = (w ? LZ + T[1] : g < 0.76 ? T[2] : LZ) + sin(a) * r, h = landAt(x, z); if (h < hs || h > 46 || sl(x, z) > slope || !free(x, z, d) || solid(x, z) || rnd() > f(x, z) + (w ? 0.22 : 0)) continue; k++; put(x, h, z); } };
+  const G = new Uint8Array(75 * 75), gi = (x, z) => clamp(floor((x - LX) / 4 + 37), 0, 74) + clamp(floor((z - LZ) / 4 + 37), 0, 74) * 75; for (const T of LAND.trees) for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) G[gi(T[0] + i * 4, T[2] + j * 4)] = 1; for (const T of LAND.palms) G[gi(T[0], T[2])] |= 2;
+  const shade = (x, z) => G[gi(x, z)], lush = (x, z) => sstep(0.44, 0.6, fbm(x * 0.055 + 3, 9, z * 0.055, 2));
+  spot(260, 9000, 2.1, 3, 0.7, (x, z) => 0.15 + (shade(x, z) ? 0.5 : 0) + 0.4 * lush(x, z), (x, h, z) => { // bananas: a soft stem, broad torn leaves arching out of it
+    const s = rr(0.7, 1.5), st = s * rr(0.7, 1.3), n = 7 + rnd() * 4 | 0; landAO(x, z, s * 1.3, 0.45); H.set(LMAT.rib, 0.7); H.tube([[x, h - 0.1, z], [x, h + st * 0.6, z], [x, h + st, z]], (t) => 0.085 * s * (1 - 0.45 * t), 6);
+    for (let q = 0; q < n; q++) { const b = q * 2.4 + rr(-0.25, 0.25), u = q / n; leaf([x, h + st * (0.86 + 0.14 * u), z], s * rr(1.25, 1.75), b, mix(0.35, 1.2, u) + rr(-0.12, 0.12), s * rr(0.2, 0.27), 6, 0, 0, 0, 0.6 + 0.4 * u); }
+  });
+  spot(1500 * max(q3, 0.45) | 0, 16000, 1.5, 3, 0.95, (x, z) => 0.12 + (shade(x, z) ? 0.6 : 0) + 0.3 * lush(x, z), (x, h, z) => { const s = rr(0.5, 1.25), n = 9 + rnd() * 5 | 0; landAO(x, z, s * 0.9, 0.35); for (let q = 0; q < n; q++) leaf([x, h - 0.03, z], s * rr(0.75, 1.1), q * 2.4 + rr(-0.2, 0.2), mix(0.45, 1.25, q / n) + rr(-0.1, 0.1), s * rr(0.15, 0.2), 7, 0, 0, 0, 0.55 + 0.45 * q / n); });
+  spot(13000 * q3 | 0, 70000, 1.25, 2.9, 0.8, (x, z) => (shade(x, z) ? 0.95 : 0.55 * lush(x, z) * lush(x, z)), (x, h, z) => { const s = rr(0.7, 1.3) / sqrt(max(q3, 0.5)), n = 4 + rnd() * 3 | 0; for (let q = 0; q < n; q++) { const b = q * 2.4 + rnd() * 0.6; leaf([x + cos(b) * 0.05, h + rr(0.05, 0.2) * s, z + sin(b) * 0.05], s * rr(0.2, 0.34), b, rr(0.05, 0.6), s * rr(0.09, 0.13), 8, 0, 0, 0, rr(0.5, 1)); } });
+}
+// leaves by 20 m cell, shuffled within it, so that only cells in view are drawn and far ones with fewer, wider leaves
+function leafCells(L, LS) {
+  const n = L.length / 8, W = 20, C = new Map(), s0 = _seed; rseed(99); for (let i = 0; i < n; i++) { const k = floor((L[i * 8] - LX) / W) * 4096 + floor((L[i * 8 + 2] - LZ) / W); let c = C.get(k); if (!c) C.set(k, c = []); c.push(i); }
+  const u = new ArrayBuffer(n * 36), f = new Float32Array(u), b = new Int8Array(u); let o = 0; LAND.lc = [];
+  for (const c of C.values()) { let lo = 1e9, hi = -1e9, x = 0, z = 0; for (let i = c.length - 1; i > 0; i--) { const j = rnd() * (i + 1) | 0, t = c[i]; c[i] = c[j]; c[j] = t; } const at = o; for (const i of c) { for (let k = 0; k < 8; k++) f[o * 9 + k] = L[i * 8 + k]; for (let k = 0; k < 4; k++) b[o * 36 + 32 + k] = LS[i * 4 + k]; lo = min(lo, L[i * 8 + 1]); hi = max(hi, L[i * 8 + 1]); x += L[i * 8]; z += L[i * 8 + 2]; o++; } LAND.lc.push([x / c.length, (lo + hi) / 2, z / c.length, hypot(15, (hi - lo) / 2 + 1), at, c.length]); }
+  _seed = s0; return { leaves: f, nl: n };
+}
 function landMesh() {
   const H = new Hard(), L = [], [tx, ty, tz] = LAND.tw; rseed(991);
-  const leaf = (p, len, yaw, tilt, w, kind) => L.push(p[0], p[1], p[2], len, yaw, tilt, w, kind + rnd() * 0.98); // kinds: 0 palm, 1 dune grass, 2 bush, 3 dead palm, 4 straw, 5 seaweed
+  const LS = []; // for each leaf the way its crown faces there, and how much daylight reaches it (0, 0, 0: its own way)
+  const leaf = (p, len, yaw, tilt, w, kind, nx = 0, ny = 0, nz = 0, ao = 1) => { L.push(p[0], p[1], p[2], len, yaw, tilt, w, kind + rnd() * 0.98); LS.push(nx * 127, ny * 127, nz * 127, ao * 127); }; // kinds: 0 palm, 1 dune grass, 2 bush, 3 dead palm, 4 straw, 5 seaweed, 6 banana, 7 fern, 8 broad leaves on the ground, 9 a twig of a tree
   const cyl = (r, a, q) => [tx + cos(a) * r, q + ty, tz + sin(a) * r], top = (q) => TWH * min(1, q / 5.7);
   // the tower: a round core, the stair winding up around it, a parapet
   H.set(LMAT.stone, 0.3); H.lathe([[TWA + 0.12, -1.5], [TWA + 0.12, 0.4], [TWA + 0.12, 0.4], [TWA, 0.5], [TWA, TWH - 0.3], [TWA, TWH - 0.3], [TWA + 0.12, TWH - 0.2], [TWA + 0.12, TWH], [TWA + 0.12, TWH], [0, TWH]], [tx, ty, tz], [0, 1, 0], 48);
@@ -198,11 +236,12 @@ function landMesh() {
   let ns = 0; for (let t = 0; t < 20000 && ns < (LV > 1 ? 170 : 300); t++) { const a = rnd() * TAU, r = sqrt(rnd()) * 126, x = LX + cos(a) * r, z = LZ + sin(a) * r, h = landAt(x, z), s = rr(0.55, 1.35), k = floor(x - LX + LHF) + floor(z - LZ + LHF) * LN; if (h < 3.4 || sl(x, z) > 0.75 || LAND.D[k] < s + 1.5 || hypot(x - LAND.hut.x, z - LAND.hut.z) < s + 4 || hypot(x - tx, z - tz) < s + 7 || hypot(x - E[0], z - E[2]) < s + 5 || fbm(x * 0.045 + 7, 5, z * 0.045, 2) < 0.49) continue; ns++; landAO(x, z, s * 1.7, 0.62);
     H.set(LMAT.rib); for (let q = 0; q < 5; q++) { const b = q * 1.26 + rnd(), c = s * rr(0.35, 0.6); H.tube([[x, h - 0.1, z], [x + cos(b) * c * 0.4, h + s * 0.4, z + sin(b) * c * 0.4], [x + cos(b) * c, h + s * 0.72, z + sin(b) * c]], (t) => 0.02 * (1 - 0.6 * t) * s, 4); }
     const m = (LV > 1 ? 130 : 200) * (0.5 + 0.5 * s) | 0, w = (LV > 1 ? 0.062 : 0.05) * (0.7 + 0.3 * s); for (let q = 0; q < m; q++) { const b = rnd() * TAU, cy = rnd(), sy = sqrt(1 - cy * cy), R = s * (0.72 + 0.28 * sin(b * 3 + s * 9) * sy) * rr(0.62, 1), p = [x + cos(b) * sy * R, h + 0.06 + cy * R * 0.95, z + sin(b) * sy * R]; leaf(p, rr(0.16, 0.27) * (0.75 + 0.3 * s), b + rr(-0.9, 0.9), Math.asin(cy) * 0.8 + rr(-0.5, 0.35), w, 2); } }
+  jungle(H, leaf, sl);
   for (const q of LAND.rocks) landAO(q[0], q[2], q[3] * 1.5 + 0.3, 0.5); for (const q of LAND.box) if (q[1] < 16 || q[4] > 0.5) landAO(q[0], q[2], max(q[3], q[5]) * 0.7 + 0.7, 0.25); landAO(tx, tz, 7.6, 0.6); landAO(LAND.boat[0], LAND.boat[2], 1.9, 0.55);
   for (let k = 0; k < LN * LN; k++) LAND.T2[k * 4 + 3] = LAND.half(max(LAND.AO[k], 0.12)); Q.writeTexture({ texture: LAND.tex2 }, LAND.T2, { bytesPerRow: LN * 8 }, [LN, LN]); LAND.T2 = LAND.AO = null;
   const n = H.n, u = new Uint8Array(n * 28), f = new Float32Array(u.buffer), b = new Uint8Array(H.b.buffer); for (let i = 0; i < n; i++) { const q = i * 28, s = i * 8; for (let k = 0; k < 3; k++) { f[i * 7 + k] = H.p[i * 5 + k]; u[q + 12 + k] = b[s + k]; } u[q + 15] = 127; f[i * 7 + 4] = H.p[i * 5 + 3]; f[i * 7 + 5] = H.p[i * 5 + 4]; u[q + 24] = b[s + 4]; u[q + 25] = b[s + 5]; }
   const R = new Float32Array(LAND.rocks.length * 12); LAND.rocks.forEach(([x, y, z, s], i) => { let a = rr(-1, 1), b = rr(-1, 1), c = rr(-1, 1), d = rr(-1, 1); const l = hypot(a, b, c, d); R.set([x, y, z, s, a / l, b / l, c / l, d / l, 1, rnd(), 0, 0], i * 12); });
-  return { vb: u, ib: new Uint32Array(H.i), leaves: new Float32Array(L), rocks: R };
+  return { vb: u, ib: new Uint32Array(H.i), ...leafCells(L, LS), rocks: R };
 }
 // ---- drawing. This is compiled as one module with the air pass, which shares its sky, noise and light
 // Ground materials, baked once: slope of the relief (xy), its height (z) and a tint (w), each one a tile that repeats
@@ -268,8 +307,8 @@ fn litL(al: vec3f, n: vec3f, p: vec3f, sh: f32, ao: f32, tr: f32, gl: f32) -> ve
   return c;
 }
 fn haze(c: vec3f, p: vec3f) -> vec3f { let q = p - g.cam.xyz; let d = length(q); return mix(c, dome(normalize(vec3f(q.x, .02 * d, q.z))) * vec3f(.86, .93, 1.), 1. - exp(-d * (1. + 2.2 * g.sn.w) / 7800. - d * g.wx.y / 5200.)); }
-fn grassK(p: vec3f, ny: f32, path: f32) -> f32 { return ss(2.3, 4.4, p.y + (mac(p.xz / 47.) - .5) * 2.2) * ss(.70, .86, ny + (mac(p.xz / 29. + .3) - .5) * .16) * (1. - ss(.1, .7, path)); }
-fn grassC(p: vec2f) -> vec3f { let v = mac(p / 97.); let w = mac(p.yx / 31. + .4); let u = mac(p / 7.3); return mix(mix(vec3f(.036, .068, .016), vec3f(.088, .108, .030), v), vec3f(.158, .138, .062), ss(.5, 1., w) * .34) * (.72 + .56 * u); }
+fn grassK(p: vec3f, ny: f32, path: f32) -> f32 { return ss(2.3, 4.4, p.y + (mac(p.xz / 47.) - .5) * 2.2) * ss(.70, .86, ny + (mac(p.xz / 29. + .3) - .5) * .16) * (1. - ss(.25, .62, path + (mac(p.xz / 1.9) - .5) * .7 * ss(.02, .2, path))); }
+fn grassC(p: vec2f) -> vec3f { let v = mac(p / 97.); let w = mac(p.yx / 31. + .4); let u = mac(p / 7.3); return mix(mix(vec3f(.046, .070, .017), vec3f(.112, .114, .030), v), vec3f(.225, .180, .078), ss(.30, .95, w) * .55) * (.72 + .56 * u); }
 // rain standing in the hollows of flat ground, 0 to 1: higher ground dries out, sand drains
 fn puddle(p: vec3f, ny: f32, micro: f32) -> f32 {
   if (g.wg.y < .01 || ny < .975 || p.y < 1.7) { return 0.; }
@@ -286,9 +325,9 @@ fn rockM(p: vec3f, n: vec3f, dx: vec3f, dy: vec3f, t: f32) -> RK {
     if (w.y > 0.) { let v = mt(p.xz * s + .37, 2, dx.xz * s, dy.xz * s) * w.y * m; a += v; gr += vec3f(v.x, 0., v.y); }
     if (w.z > 0.) { let v = mt(p.xy * s + .71, 2, dx.xy * s, dy.xy * s) * w.z * m; a += v; gr += vec3f(v.x, v.y, 0.); } }
   let q = 1. / (.62 + .38 * nr); a *= q; let big = mac(vec2f(p.x + p.z, p.y * 1.7) / 41.); let ly = mac(vec2f((p.x - p.z) / 210., p.y / 13. + big * .25)); let ly2 = mac(vec2f((p.x + p.z) / 90. + .5, p.y / 3.7 + big * .4));
-  var al = mix(vec3f(.088, .078, .070), vec3f(.225, .196, .156), sat(ly * .55 + ly2 * .30 + (a.w - .5) * .5)); al = mix(al, vec3f(.27, .185, .115), ss(.62, .95, big) * .45) * (.22 + 1.45 * a.z);
+  var al = mix(vec3f(.112, .104, .096), vec3f(.275, .252, .216), sat(ly * .55 + ly2 * .30 + (a.w - .5) * .5)); al = mix(al, vec3f(.27, .185, .115), ss(.62, .95, big) * .45) * (.22 + 1.45 * a.z);
   al = mix(al, vec3f(.33, .33, .27) * (.6 + .6 * a.z), ss(.60, .82, a.w + (big - .5) * .3) * .35); // lichen
-  al = mix(al, vec3f(.062, .085, .024), ss(.35, .8, n.y) * ss(.42, .75, mac(p.xz / 9.) + (.5 - a.z) * .5) * .75 * ss(2., 6., p.y)); al = mix(al, vec3f(.040, .044, .034) * (.6 + .8 * a.z), ss(2.3, .6, p.y + (big - .5) * 1.6)); return RK(al, gr, a.z);
+  al = mix(al, vec3f(.062, .076, .028) * (.45 + 1.1 * a.z), ss(.45, .9, n.y) * ss(.50, .80, mac(p.xz / 9.) * .55 + mac(p.xz / 1.7) * .35 + (.5 - a.z) * .7 + .08) * .7 * ss(2., 6., p.y)); al = mix(al, vec3f(.040, .044, .034) * (.6 + .8 * a.z), ss(2.3, .6, p.y + (big - .5) * 1.6)); return RK(al, gr, a.z);
 }
 struct LTO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) sm: f32 };
 // the ground: 32 m blocks at three densities, each with a skirt so that no gap can open between two of them
@@ -315,7 +354,7 @@ struct LTO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) 
     }
     if (${HIQ} && t < 13.) { for (var q = 0; q < 2; q++) { let z = select(2.3, 5.9, q > 0); let g0 = p.xz * z + f32(q) * 7.7; let id = floor(g0); let h1 = ha(vec3f(id, 3.)); let h2 = ha(vec3f(id, 5.)); if (h1 > .05 + .30 * ss(.55, .1, abs(p.y - .85))) { continue; } // shells
       let an = h2 * 6.283; let q0 = fract(g0) - .3 - .4 * vec2f(h2, fract(h2 * 9.3)); let v = vec2f(q0.x * cos(an) + q0.y * sin(an), q0.y * cos(an) - q0.x * sin(an)) / (.09 + .10 * fract(h2 * 5.1)); let fa = abs(atan2(v.y, v.x + 1.)); let ex = select(length(v + vec2f(1., 0.)) / 1.75 + ss(.62, .78, fa), length(vec2f(v.x, v.y * 2.2)), fract(h2 * 13.) > .6); let m = ss(1., .84, ex) * ss(13., 6., t); al = mix(al * (1. - .4 * ss(1.4, 1., ex) * (1. - m) * ss(13., 6., t)), mix(vec3f(.62, .57, .49), vec3f(.50, .32, .25), step(.55, fract(h2 * 7.))) * (.65 + .4 * (.5 + .5 * cos(fa * 26.))), m * w.y); } } }
-  if (w.w > 0.) { al += w.w * mix(mix(vec3f(.125, .088, .055), vec3f(.205, .152, .098), m2), mix(vec3f(.125, .110, .092), vec3f(.235, .212, .178), ss(.55, 1., D.w)), ss(.44, .54, D.w)) * (.45 + 1.1 * D.z); gr += w.w * vec3f(D.x, 0., D.y) * .8; cv += w.w * (.5 + .75 * D.z); }
+  if (w.w > 0.) { al += w.w * mix(mix(mix(vec3f(.125, .088, .055), vec3f(.205, .152, .098), m2), mix(vec3f(.300, .225, .140), vec3f(.420, .330, .215), m2), ss(.15, .7, H.z)), mix(vec3f(.125, .110, .092), vec3f(.235, .212, .178), ss(.55, 1., D.w)), ss(.44, .54, D.w)) * (.45 + 1.1 * D.z); gr += w.w * vec3f(D.x, 0., D.y) * .8; cv += w.w * (.5 + .75 * D.z); }
   if (w.z > 0.) { al += w.z * R.al; gr += w.z * R.gr * 1.05; cv += w.z * (.42 + .95 * R.h); gl += w.z * .05; }
   al *= 1. - .34 * g.wg.x * (1. - w.z * .4); gl += .12 * g.wg.x; var n = normalize(n0 - gr * mix(.8, 1.05, near)); let sh = i.sm * lsh(p + n0 * .08); let pu = puddle(p, ny, dot(w, hs)); if (pu < .01) { return fin(haze(litL(al, n, p, sh, H.w * min(cv, 1.1), tr, gl), p)); }
   // still water a finger deep: mud beneath it, the sky in it, rings where drops land
@@ -329,8 +368,8 @@ fn ss4(x: vec4f) -> vec4f { let t = clamp(x * 5., vec4f(0.), vec4f(1.)); return 
 // ---- things in the mesh
 fn sway(p: vec3f, up: f32) -> vec3f { let t = g.cam.w; let w = .35 + 1.5 * g.wv.x; let k = up * up * .0022 * w; return vec3f(.8, 0., .4) * k * (1. + .8 * sin(t * 1.1 + p.x * .05 + p.z * .07)) + vec3f(.3, .0, -.5) * k * sin(t * 1.9 + p.x * .21); }
 struct LO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n: vec3f, @location(2) uv: vec2f, @location(3) @interpolate(flat) m: vec2f, @location(4) sm: f32 };
-@vertex fn vsLM(@location(0) p0: vec3f, @location(1) n: vec4f, @location(2) uv: vec2f, @location(3) m: vec4u) -> LO { var o: LO; var p = p0; if (m.x == 5u || m.x == 6u) { p += sway(p, max(p.y - lh0(p.xz), 0.)); } o.wp = p; o.n = n.xyz; o.uv = uv; o.m = vec2f(f32(m.x), f32(m.y) / 255.); o.sm = lmt(p + vec3f(0., .1, 0.)); o.cp = g.vp * vec4f(p, 1.); return o; }
-@vertex fn vsLMs(@location(0) p0: vec3f, @location(1) n: vec4f, @location(2) uv: vec2f, @location(3) m: vec4u) -> @builtin(position) vec4f { var p = p0; if (m.x == 5u || m.x == 6u) { p += sway(p, max(p.y - lh0(p.xz), 0.)); } return l.m * vec4f(p, 1.); }
+@vertex fn vsLM(@location(0) p0: vec3f, @location(1) n: vec4f, @location(2) uv: vec2f, @location(3) m: vec4u) -> LO { var o: LO; var p = p0; if (m.x == 5u || m.x == 6u || m.x == 11u) { p += sway(p, max(p.y - lh0(p.xz), 0.)); } o.wp = p; o.n = n.xyz; o.uv = uv; o.m = vec2f(f32(m.x), f32(m.y) / 255.); o.sm = lmt(p + vec3f(0., .1, 0.)); o.cp = g.vp * vec4f(p, 1.); return o; }
+@vertex fn vsLMs(@location(0) p0: vec3f, @location(1) n: vec4f, @location(2) uv: vec2f, @location(3) m: vec4u) -> @builtin(position) vec4f { var p = p0; if (m.x == 5u || m.x == 6u || m.x == 11u) { p += sway(p, max(p.y - lh0(p.xz), 0.)); } return l.m * vec4f(p, 1.); }
 @fragment fn fsLM(i: LO, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
   let p = i.wp; let ddx = dpdx(p); let ddy = dpdy(p); let k = i32(i.m.x + .5); let r = i.m.y; let t = distance(p, g.cam.xyz); let near = ss(60., 4., t); var n = normalize(i.n); if (dot(n, g.cam.xyz - p) < 0.) { n = -n; } var al = vec3f(.4); var gl = .03; var tr = 0.; let q = p * 7.; let c = vn3(q); let c2 = vn3(p * 1.6 + 3.);
   if (k == 0) { // rubble masonry: courses of uneven stones with mortar between
@@ -354,7 +393,8 @@ struct LO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
   else if (k == 8) { al = mix(vec3f(.42, .41, .385), vec3f(.085, .072, .066), ss(.40, .68, c2 * .3 + vn3(p * 31.) * .4 + (1. - n.y) * .25)); gl = 1.8; }
   else if (k == 5) { // palm bark: a scar where every frond has been, fibres between, pale lichen, darker towards the foot
     let b = fract(i.uv.x * 5.2 + c * .3); let fb = vn2(vec2f(i.uv.x * 3., i.uv.y * 90.)); al = mix(vec3f(.115, .088, .064), vec3f(.325, .280, .225), ss(.0, .35, b) * (.55 + .45 * fb)) * (.75 + .5 * c); al = mix(al, vec3f(.34, .35, .29), ss(.60, .72, vn3(p * 4.1) * .7 + c * .3) * .55); al *= mix(.62, 1., ss(.0, 1.6, p.y - lh0(p.xz))); n = normalize(n + (vec3f(fb, b, vn2(vec2f(i.uv.x * 3. + 9., i.uv.y * 90.))) - .5) * .5 * near); }
-  else if (k == 6) { al = vec3f(.22, .26, .07); tr = .2; }
+  else if (k == 6) { al = mix(vec3f(.22, .26, .07), mix(vec3f(.20, .22, .075), vec3f(.16, .105, .055), ss(.45, .7, vn2(vec2f(i.uv.x * 5., i.uv.y * 40.)) * .6 + c * .4)), step(.6, r)); tr = .2; }
+  else if (k == 11) { let fu = vn2(vec2f(i.uv.x * 2.1, i.uv.y * 26. + r * 40.)); let f2 = vn2(vec2f(i.uv.x * 7., i.uv.y * 80.)); al = mix(vec3f(.060, .048, .036), vec3f(.235, .205, .165), fu * .65 + f2 * .35) * (.75 + .5 * c2); al = mix(al, vec3f(.30, .31, .25), ss(.62, .74, vn3(p * 3.7) * .7 + c * .3) * .5); al = mix(al, vec3f(.055, .080, .022), ss(.45, .75, c2) * ss(3., 0., p.y - lh0(p.xz)) * .6); n = normalize(n + (vec3f(fu, f2, vn2(vec2f(i.uv.x * 2.1 + 9., i.uv.y * 26.))) - .5) * .7 * near); }
   var o = litL(al, n, p, i.sm * lsh(p + n * .06), .85, tr, gl); if (k == 4) { o += vec3f(1., .60, .22) * l.a.x * (9. + 4. * sin(g.cam.w * 11.) * vn2(vec2f(g.cam.w * 3., 1.))); } return fin(haze(o, p));
 }
 // stones, and the two pages' finds
@@ -375,7 +415,7 @@ fn crabP(l0: vec3f, a: vec4f, b: vec4f, c: vec4f, n: vec3f) -> array<vec3f, 2> {
   let e = ss(.018, .013, distance(vec3f(abs(p.x), p.yz), vec3f(.055, .086, .17))); al = mix(al, vec3f(.008), e); return fin(haze(litL(al, n, i.wp, i.s.z * lsh(i.wp + n * .01), .45 + .55 * sat(p.y * 6. + .6), .1, .35 + 2. * e), i.wp)); // damp shell, black bead eyes
 }
 // ---- leaves (from a buffer) and grass (placed by the shader around the eye)
-struct BO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n: vec3f, @location(2) c: vec3f, @location(3) s: vec3f };
+struct BO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n: vec3f, @location(2) c: vec3f, @location(3) s: vec3f, @location(4) u: vec4f };
 fn blade(vi: u32, p0: vec3f, len: f32, yaw: f32, tilt: f32, wd: f32, droop: f32, w0: f32) -> array<vec3f, 2> {
   return bladeT(f32(vi >> 1u) / 4., f32(vi & 1u) * 2. - 1., p0, len, yaw, tilt, wd, droop, w0);
 }
@@ -383,12 +423,43 @@ fn bladeT(t: f32, s: f32, p0: vec3f, len: f32, yaw: f32, tilt: f32, wd: f32, dro
   let d = vec3f(cos(yaw) * cos(tilt), sin(tilt), sin(yaw) * cos(tilt)); let sd = vec3f(-sin(yaw), 0., cos(yaw)); let w = wd * (1. - t * t) * (w0 + (1. - w0) * min(t * 4., 1.));
   let p = p0 + d * len * t - vec3f(0., droop * len * t * t, 0.); let tg = d - vec3f(0., 2. * droop * t, 0.); return array<vec3f, 2>(p + sd * s * w, normalize(cross(sd, tg) + sd * s * .35));
 }
-@vertex fn vsLB(@builtin(vertex_index) vi: u32, @location(0) a: vec4f, @location(1) b: vec4f) -> BO {
+// far cells are drawn with fewer leaves (landLeaves): the rest grow to fill in
+fn leafW(d: f32) -> f32 { return clamp(sqrt(d / ${LV > 1 ? 18 : LV ? 34 : 50}.), 1., 2.3); }
+// plants with leaves of their own outline: a strip the width of the leaf, cut to shape in fsLF
+fn frond(vi: u32, p0: vec3f, len: f32, yaw: f32, tilt: f32, wd: f32, droop: f32, fold: f32) -> array<vec3f, 2> {
+  let t = f32(vi >> 1u) / 4.; let s = f32(vi & 1u) * 2. - 1.; let d = vec3f(cos(yaw) * cos(tilt), sin(tilt), sin(yaw) * cos(tilt)); let sd = vec3f(-sin(yaw), 0., cos(yaw)); let p = p0 + d * len * t - vec3f(0., droop * len * t * t, 0.); let tg = normalize(d - vec3f(0., 2. * droop * t, 0.)); let n = cross(sd, tg);
+  return array<vec3f, 2>(p + (sd * s + n * fold) * wd, normalize(n + sd * s * .3));
+}
+@vertex fn vsLF(@builtin(vertex_index) vi: u32, @location(0) a: vec4f, @location(1) b: vec4f, @location(2) c: vec4f) -> BO {
+  var o: BO; let kd = i32(b.w); if (kd < 6) { return vsLB(vi, a, b); } let r = fract(b.w); let d = distance(a.xyz, g.cam.xyz); let tree = kd == 9; var up = 0.; if (tree) { up = max(a.y - lh0(a.xz), 0.); } let w = leafW(d);
+  let fl = sin(g.cam.w * (2.2 + r * 2.) + r * 40.) * (.03 + .13 * g.wv.x); let q = frond(vi, a.xyz + sway(a.xyz, up), a.w * mix(1., w, .6), b.x + fl, b.y + fl * .7, b.z * w, array<f32, 4>(.62, .60, .25, .22)[kd - 6], select(0., .22, kd == 6));
+  let t = f32(vi >> 1u) / 4.; o.wp = q[0]; o.n = select(q[1], normalize(c.xyz + q[1] * select(-.35, .35, dot(q[1], c.xyz) > 0.)), dot(c.xyz, c.xyz) > .1); o.u = vec4f(t, f32(vi & 1u) * 2. - 1., b.w, d);
+  if (kd == 6) { o.c = mix(vec3f(.095, .165, .024), vec3f(.200, .245, .045), r); } else if (kd == 7) { o.c = mix(vec3f(.060, .120, .018), vec3f(.150, .195, .034), r) * (.6 + .6 * t); } else if (kd == 8) { o.c = mix(vec3f(.030, .088, .024), vec3f(.085, .150, .034), r * r); } else { let sp = mac(a.xz / 31.); o.c = mix(mix(vec3f(.040, .078, .016), vec3f(.105, .135, .026), sp), vec3f(.150, .170, .034), r * r * .7); }
+  o.s = vec3f(select(.75, .55, tree), c.w, lmt(a.xyz + vec3f(0., .2, 0.))); o.cp = g.vp * vec4f(o.wp, 1.); return o;
+}
+@vertex fn vsLFs(@builtin(vertex_index) vi: u32, @location(0) a: vec4f, @location(1) b: vec4f, @location(2) c: vec4f) -> @builtin(position) vec4f { let kd = i32(b.w); if (kd < 6) { return vsLBs(vi, a, b); } var up = 0.; if (kd == 9) { up = max(a.y - lh0(a.xz), 0.); } let w = leafW(distance(a.xyz, g.cam.xyz)); let q = frond((vi >> 1u) * 4u + (vi & 1u), a.xyz + sway(a.xyz, up), a.w * mix(1., w, .6), b.x, b.y, b.z * w * array<f32, 4>(.8, .6, .8, .72)[kd - 6] * (1. - .8 * pow(abs(f32(vi >> 1u) - 1.), 3.)), array<f32, 4>(.62, .60, .25, .22)[kd - 6], 0.); return l.m * vec4f(q[0], 1.); }
+// leaflets in pairs along a rib: n of them, swept forward by k, each b as wide as its gap; below 0 is leaf
+fn pinnae(t: f32, s: f32, n: f32, k: f32, b: f32, len: f32) -> f32 { let x = abs(s); let y = (t - x * k) * n + select(0., .5, s > 0.); let f = abs(fract(y) - .5) * 2.; let e = x / max(len, .02); return f - b * sqrt(max(1. - e * e, 0.)) * ss(-.02, .10, e) - step(1., 0.) + ss(.98, 1.02, e); }
+@fragment fn fsLF(i: BO) -> @location(0) vec4f {
+  let kd = i32(i.u.z); let t = i.u.x; let s = i.u.y; let x = abs(s); var al = i.c; var n = normalize(i.n); var gl = .06; let fwt = fwidth(t); let fws = fwidth(s); let near = ss(26., 6., i.u.w);
+  if (kd >= 6) {
+    var m = -1.; let r = fract(i.u.z); let rib = ss(.055 + fws, .02, x);
+    if (kd == 6) { let ed = pow(sin(3.1416 * min(t * .90 + .075, 1.)), .55); let id = floor(t * 17. + x * 1.6 + r * 9.); let h = ha(vec3f(id, floor(s + 1.), floor(r * 50.))); let g0 = abs(fract(t * 17. + x * 1.6 + r * 9.) - .5) * 2.; m = max(x - ed, select(-1., g0 * -1. + .86 + .5 * (1. - x), h > .55)); if (h > .55) { m = max(x - ed, (g0 - .86 + (1. - x) * -.25) * step(.3 + .4 * fract(h * 7.), x)); }
+      al *= .86 + .22 * sin((t * 17. + x * 1.6) * 25.) * near * .5 + .12; al = mix(al, vec3f(.34, .36, .12), rib * .8); al = mix(al, vec3f(.30, .20, .07), ss(ed - .16, ed, x) * .55 * step(.4, r)); al = mix(al, al * vec3f(1.5, 1.05, .5), ss(.8, 1., r)); gl = .22; }
+    else if (kd == 7) { let len = sin(3.1416 * pow(clamp(t * .93 + .06, 0., 1.), .62)); m = min(pinnae(t, s, 19., .12, .82, len), x - .035); al = mix(al, vec3f(.13, .11, .04), ss(.05, .02, x) * .6); }
+    else if (kd == 8) { let ed = pow(max(1. - pow(abs(t * 1.9 - .72), 2.2) * .72, 0.), .7) * ss(0., .12, t) * ss(1., .86, t); m = x - ed; al = mix(al, al * 1.9, max(rib, ss(.16, .02, abs(fract((t - x * .32) * 6.) - .5)) * .45) * near * .6); gl = .16; }
+    else { let len = .98 * sin(3.1416 * clamp(t * .80 + .16, 0., 1.)); m = min(pinnae(t, s, 6., .24, .90, len), x - .02); let id = ha(vec3f(floor((t - x * .24) * 6. + select(0., .5, s > 0.)), floor(s + 1.), floor(r * 90.))); al *= .72 + .56 * id; gl = .10; }
+    if (m > .10 * ss(12., 40., i.u.w) + .22 * ss(40., 110., i.u.w)) { discard; }
+  }
+  let bent = kd == 9; if (!bent && dot(n, g.cam.xyz - i.wp) < 0.) { n = -n; } al *= 1. - .15 * g.wg.x; gl += .12 * g.wg.x;
+  return fin(haze(litL(al, n, i.wp, i.s.z * lsh(i.wp + vec3f(0., .05, 0.)), i.s.y, i.s.x, gl), i.wp));
+}
+fn vsLB(vi: u32, a: vec4f, b: vec4f) -> BO {
   var o: BO; let kd = i32(b.w); let k = kd != 0 && kd != 3; let bu = kd == 2; let r = fract(b.w); let d = distance(a.xyz, g.cam.xyz); let up = max(a.y - lh0(a.xz), 0.); let fl = sin(g.cam.w * (3. + r * 2.) + r * 40.) * (.05 + .16 * g.wv.x); let q = blade(vi, a.xyz + sway(a.xyz, select(up, 0., k)), a.w, b.x + fl, b.y + fl * .6, max(b.z, d * .0011), select(.55, .15, k), select(.5, select(.1, .25, bu), k));
   o.wp = q[0]; o.n = q[1]; o.c = select(mix(vec3f(.075, .145, .026), vec3f(.20, .24, .055), r), mix(vec3f(.055, .098, .030), vec3f(.15, .17, .055), r), k); let tp = f32(vi >> 1u) / 4.; if (bu) { o.c = mix(vec3f(.032, .072, .018), vec3f(.105, .145, .034), r * r) * (.8 + .4 * mac(a.xz / 19.)); } else if (kd == 3) { o.c = mix(vec3f(.165, .115, .062), vec3f(.330, .255, .150), r); } else if (kd == 4) { o.c = mix(vec3f(.215, .165, .090), vec3f(.450, .370, .225), r); } else if (kd == 5) { o.c = mix(vec3f(.028, .024, .012), vec3f(.105, .070, .026), r * r); } else if (k) { o.c *= .55 + .75 * tp; } else { o.c = mix(o.c, vec3f(.29, .26, .07), ss(.86, 1., r) * ss(.3, 1., tp)); }
   if (bu) { let sp = fract(mac(a.xz / 71.) * 3.7); if (sp < .33) { o.c = o.c * vec3f(1.25, 1.02, 1.3) + vec3f(.018, .020, .016); } else if (sp > .7) { o.c *= vec3f(.75, .92, .8); } o.c = mix(o.c, vec3f(.24, .17, .06), ss(.95, 1., r) * .8); } o.s = vec3f(select(.75, .5, k), select(1., select(.55 + .45 * r, .28 + .72 * ss(.05, .9, up), bu), k), lmt(a.xyz + vec3f(0., .2, 0.))); o.cp = g.vp * vec4f(o.wp, 1.); return o;
 }
-@vertex fn vsLBs(@builtin(vertex_index) vi: u32, @location(0) a: vec4f, @location(1) b: vec4f) -> @builtin(position) vec4f { let k = b.w >= 1. && i32(b.w) != 3; let up = max(a.y - lh0(a.xz), 0.); let q = blade(vi * 2u + (vi & 1u), a.xyz + sway(a.xyz, select(up, 0., k)), a.w, b.x, b.y, b.z * 1.5, select(.55, .15, k), .5); return l.m * vec4f(q[0], 1.); }
+fn vsLBs(vi: u32, a: vec4f, b: vec4f) -> vec4f { let k = b.w >= 1. && i32(b.w) != 3; let up = max(a.y - lh0(a.xz), 0.); let q = blade((vi >> 1u) * 4u + (vi & 1u), a.xyz + sway(a.xyz, select(up, 0., k)), a.w, b.x, b.y, b.z * 1.5, select(.55, .15, k), .5); return l.m * vec4f(q[0], 1.); }
 // two rings, both pushed ahead of the eye: fine blades underfoot, broader tufts beyond, thinned with the detail setting
 const GNA = ${LV > 1 ? 96 : LV ? 132 : 176}u; const GSA = ${LV > 1 ? '.235' : LV ? '.185' : '.15'};
 const GNB = ${LV > 1 ? 100 : LV ? 140 : 196}u; const GSB = ${LV > 1 ? '.60' : LV ? '.50' : '.42'};
@@ -397,7 +468,7 @@ const GNB = ${LV > 1 ? 100 : LV ? 140 : 196}u; const GSB = ${LV > 1 ? '.60' : LV
   let c = floor((g.cam.xz + fw * R * .72) / S) + vec2f(f32(ii % GN), f32(ii / GN)) - f32(GN / 2u); let r = vec4f(ha(vec3f(c, 1.)), ha(vec3f(c, 2.)), ha(vec3f(c, 3.)), ha(vec3f(c, 4.))); let bf = f32(bl); let xz = (c + r.xy + .5 * vec2f(sin(bf * 2.1 + r.x * 9.), cos(bf * 2.1 + r.x * 9.))) * S; let to = xz - g.cam.xz; let d = length(to); let E = R * 1.33; let Ea = f32(GNA) * GSA * .5 * 1.33;
   o.cp = vec4f(0., 0., 2., 1.); if (d > E || dot(to, fw) < -1.5 || !lin(xz) || (far && d < Ea * .5)) { return o; }
   let h = lhB(xz); if (h < 1.8) { return o; } let H = lN(xz); let ny = 1. / length(vec3f(H.x, 1., H.y)); let p = vec3f(xz.x, h, xz.y); let k = grassK(p, ny, H.z); if (k < .12 + .55 * r.z || distance(xz, l.b.xz) < 5.3) { return o; }
-  let pu = puddle(p, ny, .5); if (pu > .5 && r.w > .22) { return o; } let tall = mac(xz / 13. + .1); let fade = ss(E, E * .72, d) * select(1., ss(Ea * .5, Ea * .85, d), far); let len = (.12 + .36 * tall * tall + .12 * r.w) * select(1., 1.25, far) * (.65 + .55 * fract(bf * .618 + r.z)) * fade * (.6 + .4 * k); let gu = mac(xz / 26. - vec2f(.8, .4) * g.cam.w * .045); let wi = (.5 + 1.2 * g.wv.x) * (gu * gu * 1.1 + .16 * sin(g.cam.w * 3.7 + r.x * 9. + xz.x)); 
+  let pu = puddle(p, ny, .5); if (pu > .5 && r.w > .22) { return o; } let tall = mac(xz / 13. + .1); let fade = ss(E, E * .72, d) * select(1., ss(Ea * .5, Ea * .85, d), far); let len = (.15 + .46 * tall * tall + .15 * r.w) * select(1., 1.25, far) * (.65 + .55 * fract(bf * .618 + r.z)) * fade * (.6 + .4 * k); let gu = mac(xz / 26. - vec2f(.8, .4) * g.cam.w * .045); let wi = (.5 + 1.2 * g.wv.x) * (gu * gu * 1.1 + .16 * sin(g.cam.w * 3.7 + r.x * 9. + xz.x)); 
   let bro = f32(fract(mac(xz / 37.) * 5. + r.w * .5) > .72); // some patches are a broader, shorter herb
   let ti = f32(vi >> 1u) * .5; let q = bladeT(ti, f32(vi & 1u) * 2. - 1., p - vec3f(0., .03, 0.), len * (1. - .35 * bro), r.z * 6.283 + bf * 2.3, 1.36 - .62 * fract(r.w + bf * .37) - .35 * bro, max((select(.0065, .013, far) + .005 * r.x) * (1. + 1.5 * bro), d * .0010), .38, .8); let t = ti; let dry = ss(.80, 1., fract(r.y * 7. + bf * .21));
   o.wp = q[0] + vec3f(.8, 0., .4) * wi * len * t * t; o.n = normalize(mix(q[1], vec3f(-H.x, 1., -H.y), .72)); o.c = mix(grassC(xz) * mix(.55, 2.3, t) * (.8 + .4 * r.w), vec3f(.26, .21, .095) * (.5 + .7 * t), dry * .6); o.s = vec3f(.6, mix(.38, 1., t) * min(H.w, 1.), lmt(p + vec3f(0., .25, 0.))); o.cp = g.vp * vec4f(o.wp, 1.); return o;
@@ -464,9 +535,10 @@ function landGpu() {
   const u = device.createBuffer({ size: 144, usage: BU.UNIFORM | BU.COPY_DST }), T = tex(2048, 2048, DEPTH, TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING), D = tex(1, 1, DEPTH, TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING), bg = (t) => device.createBindGroup({ layout: b, entries: [{ binding: 0, resource: LAND.tex.createView() }, { binding: 1, resource: t.createView() }, { binding: 2, resource: { buffer: u } }, { binding: 3, resource: LAND.tex2.createView() }, { binding: 4, resource: tm.createView() }, { binding: 5, resource: sA }] });
   const m = mod(W_AIR + W_LAND), L = device.createPipelineLayout({ bindGroupLayouts: [bgl0, b] }), P = (v, f, bufs, o = {}) => device.createRenderPipeline({ layout: L, vertex: { module: m, entryPoint: v, buffers: bufs }, fragment: f ? { module: m, entryPoint: f, targets: [{ format: HDR, blend: o.blend }] } : undefined, primitive: { topology: o.strip ? 'triangle-strip' : 'triangle-list' }, depthStencil: f ? { format: DEPTH, depthWriteEnabled: !o.blend, depthCompare: 'greater' } : { format: DEPTH, depthWriteEnabled: true, depthCompare: 'less', depthBias: 2, depthBiasSlopeScale: 2 }, multisample: { count: f ? AA : 1 } });
   const add = { color: { srcFactor: 'one', dstFactor: 'one' }, alpha: { srcFactor: 'one', dstFactor: 'one' } }, over = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'zero', dstFactor: 'one' } }, hard = { arrayStride: 28, attributes: [A(0, 0, 'float32x3'), A(1, 12, 'snorm8x4'), A(2, 16, 'float32x2'), A(3, 24, 'uint8x4')] };
+  const lfb = { arrayStride: 36, stepMode: 'instance', attributes: [A(0, 0, 'float32x4'), A(1, 16, 'float32x4'), A(2, 32, 'snorm8x4')] };
   ldr = { u, bg: bg(T), bg0: bg(D), pass: { colorAttachments: [], depthStencilAttachment: { view: T.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } },
-    ix: buf(new Uint32Array(ix), BU.INDEX), at, ground: P('vsLT', 'fsLT', []), air: P('vs', 'fs', [], { strip: true }), hard: P('vsLM', 'fsLM', [hard]), hardS: P('vsLMs', null, [hard]), rock: P('vsLR', 'fsLR', [vbSolid, ibSolid]), rockS: P('vsLRs', null, [vbSolid, ibSolid]), leaf: P('vsLB', 'fsLB', [ibBub], { strip: true }), leafS: P('vsLBs', null, [ibBub], { strip: true }), grass: P('vsLG', 'fsLB', [], { strip: true }), crab: P('vsLC', 'fsLC', [vbSolid, ibSwim]), crabS: P('vsLCs', null, [vbSolid, ibSwim]), glow: P('vsLL', 'fsLL', [], { strip: true, blend: add }), rain: P('vsRN', 'fsRN', [], { strip: true, blend: over }), splash: P('vsRS', 'fsRN', [], { strip: true, blend: over }), mark: P('vsLK', 'fsLL', [ibBub], { strip: true, blend: add }),
-    vb: buf(G.vb, BU.VERTEX), ib: buf(G.ib, BU.INDEX), n: G.ib.length, lb: buf(G.leaves, BU.VERTEX), ln: G.leaves.length / 8, rb: buf(G.rocks, BU.VERTEX), rn: LAND.rocks.length, ga: (LV > 1 ? 96 : LV ? 132 : 176) ** 2, gb: (LV > 1 ? 100 : LV ? 140 : 196) ** 2 };
+    ix: buf(new Uint32Array(ix), BU.INDEX), at, ground: P('vsLT', 'fsLT', []), air: P('vs', 'fs', [], { strip: true }), hard: P('vsLM', 'fsLM', [hard]), hardS: P('vsLMs', null, [hard]), rock: P('vsLR', 'fsLR', [vbSolid, ibSolid]), rockS: P('vsLRs', null, [vbSolid, ibSolid]), leaf: P('vsLF', 'fsLF', [lfb], { strip: true }), leafS: P('vsLFs', null, [lfb], { strip: true }), grass: P('vsLG', 'fsLB', [], { strip: true }), crab: P('vsLC', 'fsLC', [vbSolid, ibSwim]), crabS: P('vsLCs', null, [vbSolid, ibSwim]), glow: P('vsLL', 'fsLL', [], { strip: true, blend: add }), rain: P('vsRN', 'fsRN', [], { strip: true, blend: over }), splash: P('vsRS', 'fsRN', [], { strip: true, blend: over }), mark: P('vsLK', 'fsLL', [ibBub], { strip: true, blend: add }),
+    vb: buf(G.vb, BU.VERTEX), ib: buf(G.ib, BU.INDEX), n: G.ib.length, lb: buf(G.leaves, BU.VERTEX), ln: G.nl, rb: buf(G.rocks, BU.VERTEX), rn: LAND.rocks.length, ga: (LV > 1 ? 96 : LV ? 132 : 176) ** 2, gb: (LV > 1 ? 100 : LV ? 140 : 196) ** 2 };
 }
 // once a frame with the eye above the water: the light's uniforms, the shadow of what stands on the island
 function landFrame(e, cx, cy, cz) {
@@ -477,7 +549,7 @@ function landFrame(e, cx, cy, cz) {
   const dk = clamp(1.15 * (1 - SKY.day) + 0.35 * SKY.s, 0, 1); U[16] = LT.k; U[17] = F[TIME] * 0.42; U[18] = LT.t; U[19] = near ? 1 : 0; U[20] = T[0]; U[21] = T[1] + TWH + 1.65; U[22] = T[2]; U[23] = dk;
   { const t = F[TIME], dt = clamp(t - RNF[3], 0, 0.1), g = (0.7 + 3 * SKY.w) * (1 + 0.38 * sin(t * 0.37) + 0.2 * sin(t * 1.13 + 2)), v = [g * 0.88, -8.8, g * 0.47]; RNF[3] = t; for (let i = 0; i < 3; i++) { RNF[i] = (RNF[i] + v[i] * dt) % 108; U[24 + i] = RNF[i]; U[28 + i] = v[i] - clamp(F[VX + i], -14, 14); } const H = LAND.hut; U[32] = H.x; U[33] = H.y; U[34] = H.z; U[35] = H.a; }
   Q.writeBuffer(ldr.u, 0, U);
-  if (LAND.near < 2) return; const r = e.beginRenderPass(ldr.pass); r.setBindGroup(0, bg0s2); r.setBindGroup(1, ldr.bg0); r.setPipeline(ldr.hardS); r.setVertexBuffer(0, ldr.vb); r.setIndexBuffer(ldr.ib, 'uint32'); r.drawIndexed(ldr.n); r.setPipeline(ldr.rockS); landRocks(r); r.setPipeline(ldr.leafS); r.setVertexBuffer(0, ldr.lb); r.draw(4, ldr.ln); r.setPipeline(ldr.crabS); shoreDraw(r); r.end();
+  if (LAND.near < 2) return; const r = e.beginRenderPass(ldr.pass); r.setBindGroup(0, bg0s2); r.setBindGroup(1, ldr.bg0); r.setPipeline(ldr.hardS); r.setVertexBuffer(0, ldr.vb); r.setIndexBuffer(ldr.ib, 'uint32'); r.drawIndexed(ldr.n); r.setPipeline(ldr.rockS); landRocks(r); r.setPipeline(ldr.leafS); landLeaves(r, 6, x, z); r.setPipeline(ldr.crabS); shoreDraw(r); r.end();
 }
 function landRocks(r) { const m = meshes[1]; r.setVertexBuffer(0, vbMesh); r.setVertexBuffer(1, ldr.rb); r.setIndexBuffer(ibMesh, 'uint32'); r.drawIndexed(m.ib.length, ldr.rn, m.i0, m.v0); }
 // the blocks in view, nearest first, so that hidden ground is not shaded
@@ -486,11 +558,16 @@ function landGround(r) {
   for (let k = 0; k < LAND.blk.length; k++) { const b = LAND.blk[k], x = b[0] - cx, y = b[1] - cy, z = b[2] - cz; if (!inView(x, y, z, b[3])) continue; const d = sqrt(x * x + y * y + z * z); let j = n++; while (j > 0 && D[j - 1] > d) { D[j] = D[j - 1]; O[j] = O[j - 1]; j--; } D[j] = d; O[j] = k; }
   r.setPipeline(ldr.ground); r.setIndexBuffer(ldr.ix, 'uint32'); for (let j = 0; j < n; j++) { const l = D[j] < 62 && LV < 2 ? 0 : D[j] < 260 ? 1 : 2; r.drawIndexed(ldr.at[l + 1] - ldr.at[l], 1, ldr.at[l], l << 16, LAND.blk[O[j]][4]); }
 }
+// the cells of leaves in view (or within the shadow's reach of x, z)
+function landLeaves(r, nv, x, z) {
+  r.setVertexBuffer(0, ldr.lb); const cx = F[CX], cy = F[CY], cz = F[CZ], D0 = LV > 1 ? 18 : LV ? 34 : 50;
+  for (const c of LAND.lc) { if (nv === 6) { if (hypot(c[0] - x, c[2] - z) > 74 + c[3]) continue; } else if (!inView(c[0] - cx, c[1] - cy, c[2] - cz, c[3])) continue; const d = max(hypot(c[0] - cx, c[1] - cy, c[2] - cz) - c[3], 1), n = Math.ceil(c[5] * clamp(D0 / d, 0.2, 1)); r.draw(nv, n, 0, c[4]); }
+}
 function landDraw(r) {
   r.setBindGroup(1, ldr.bg); if (!LAND.near) { r.setPipeline(ldr.air); r.draw(4); rainDraw(r); return; }
   r.setPipeline(ldr.hard); r.setVertexBuffer(0, ldr.vb); r.setIndexBuffer(ldr.ib, 'uint32'); r.drawIndexed(ldr.n);
   r.setPipeline(ldr.rock); landRocks(r); if (LAND.near > 1 && !(RELGOT[28] && RELGOT[29])) { const R = ldr.rel; r.setPipeline(ldr.hard); r.setVertexBuffer(0, R.vb); r.setIndexBuffer(R.ib, 'uint32'); for (let i = 0; i < 2; i++) if (!RELGOT[28 + i]) r.drawIndexed(R.at[i][1], 1, R.at[i][0]); }
-  r.setPipeline(ldr.leaf); r.setVertexBuffer(0, ldr.lb); r.draw(10, ldr.ln); if (LAND.zone) { r.setPipeline(ldr.grass); const k = min(1, det * det); r.draw(48, ldr.ga * k | 0); r.draw(40, ldr.gb * k | 0, 0, 1048576); }
+  r.setPipeline(ldr.leaf); landLeaves(r, 10, F[CX], F[CZ]); if (LAND.zone) { r.setPipeline(ldr.grass); const k = min(1, det * det); r.draw(48, ldr.ga * k | 0); r.draw(40, ldr.gb * k | 0, 0, 1048576); }
   if (LAND.near > 1) { r.setPipeline(ldr.crab); shoreDraw(r); }
   landGround(r); r.setPipeline(ldr.air); r.draw(4);
   if (LT.k > 0) { r.setPipeline(ldr.glow); r.draw(4, LT.t >= 0 ? 31 : 3); } if (LAND.near > 1) { r.setPipeline(ldr.mark); r.setVertexBuffer(0, bMark); r.draw(4, 2, 0, 28); }
