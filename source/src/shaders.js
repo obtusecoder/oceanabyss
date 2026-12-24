@@ -235,8 +235,8 @@ const WK = array<vec3f, 10>(vec3f(1., 2., 1.), vec3f(-2., 1., .9), vec3f(3., 1.,
 
 // ---------------------------------------------------------------- shared scene code
 const S_G = /*wgsl*/`
-struct G { vp: mat4x4f, sm: mat4x4f, cam: vec4f, right: vec4f, up: vec4f, fwd: vec4f, sun: vec4f, res: vec4f, mis: vec4f, sm2: mat4x4f, dv: vec4f, cv: vec4f, lp: array<vec4f, 8>, pr: vec4f, md: vec4f, av: vec4f, dn: vec4f, sn: vec4f, sa: vec4f, wx: vec4f };
-// sky.js: dn skylight colour (1 by day), sn sun or moon colour + storm, sa its direction in the air + lightning, wx evening glow, rain, daylight, bearing of the bolt
+struct G { vp: mat4x4f, sm: mat4x4f, cam: vec4f, right: vec4f, up: vec4f, fwd: vec4f, sun: vec4f, res: vec4f, mis: vec4f, sm2: mat4x4f, dv: vec4f, cv: vec4f, lp: array<vec4f, 8>, pr: vec4f, md: vec4f, av: vec4f, dn: vec4f, sn: vec4f, sa: vec4f, wx: vec4f, wv: vec4f, wg: vec4f };
+// sky.js: dn skylight colour (1 by day), sn sun or moon colour + storm, sa its direction in the air + lightning, wx evening glow, rain, daylight, bearing of the bolt, wv wind, swell, cloud (below 0: clear), rainbow, wg ground wet, puddles
 // the water: SIG what a metre along the view takes away, KD how fast daylight fades going down, WCOL the colour it glows.
 // Red goes first, then green, so distance turns darker and bluer. KL is that same daylight as a colour-corrected dive
 // camera shows it falling on things: near ones keep most of their own colour
@@ -1294,7 +1294,7 @@ fn swell(p0: vec2f) -> vec3f {
     let d = vec2f(cos(th), sin(th)); let x = dot(d, p) * k + g.cam.w * sqrt(9.8 * k) * .9 + f32(i) * 1.9; let e = exp(sin(x) - 1.); let c = e * cos(x);
     p -= d * (c * a * .34 / k); s += a * vec3f(e, c * k * d); w += a; a *= .825; k *= 1.2; th += 2.17;
   }
-  let H = 1.9 + 2.3 * g.sn.w; return vec3f((s.x / w - 1.) * H, s.yz / w * H);
+  let H = 1.9 + 2.3 * g.wv.y; return vec3f((s.x / w - 1.) * H, s.yz / w * H);
 }
 @fragment fn fs(i: VO) -> @location(0) vec4f {
   let v0 = i.wp - g.cam.xyz; let V = normalize(v0);
@@ -1303,7 +1303,7 @@ fn swell(p0: vec2f) -> vec3f {
   if (far > 0.) { for (var n = 0; n < 3; n++) { w = swell(q); let t = max((w.x - g.cam.y) / up, .05); q = mix(q, g.cam.xz + V.xz * t, .85); } }
   let wp = vec3f(q.x, min(w.x * far, 0.), q.y); let d = length(wp - g.cam.xyz); let fl = ss(170., 25., d);
   // wind chop on the swell, and rings of rain
-  let s = w.yz * far * 1.25 + ((textureSample(tW, sR, q / 13.).ba + textureSample(tW, sR, q.yx / 4.7 + .2).ba * .6) * .62 * fl + textureSample(tW, sR, q / 41. + .6).ba * .45 * far) * (1. + .7 * g.sn.w)
+  let s = w.yz * far * 1.25 + ((textureSample(tW, sR, q / 13.).ba + textureSample(tW, sR, q.yx / 4.7 + .2).ba * .6) * .62 * fl + textureSample(tW, sR, q / 41. + .6).ba * .45 * far) * (1. + .7 * g.wv.y)
     + (textureSample(tW, sR, q / 1.1 + g.cam.w * vec2f(.9, .7)).ba - .5) * g.wx.y * .5 * ss(30., 4., d);
   let n = normalize(vec3f(s.x, -1., s.y));
   let ci = sat(dot(V, -n)); let k = 1. - 1.769 * (1. - ci * ci); // > 0 inside the bright window (Snell), below it a mirror

@@ -235,7 +235,7 @@ fn hh(uv: vec2f) -> vec2f { switch LAY { case 0u: { return grass(uv); } case 1u:
 @fragment fn fs(@builtin(position) fc: vec4f) -> @location(0) vec4f { let e = 1. / ${LMS}.; let uv = fc.xy * e; let h = hh(uv); let k = array<f32, 4>(.020, .040, .050, .030)[LAY]; let s = vec2f(hh(uv + vec2f(e, 0.)).x - hh(uv - vec2f(e, 0.)).x, hh(uv + vec2f(0., e)).x - hh(uv - vec2f(0., e)).x) * .5 / e * k; return vec4f(clamp(s, vec2f(-1.), vec2f(1.)) * .5 + .5, h); }
 `;
 const W_LAND = /*wgsl*/`
-struct LU { m: mat4x4f, a: vec4f, b: vec4f }; // shadow view; a: lamp 0..1, beam bearing, seconds since it was lit, the island is near; b: lamp position, how dark it is
+struct LU { m: mat4x4f, a: vec4f, b: vec4f, c: vec4f, d: vec4f, e: vec4f }; // shadow view; a: lamp 0..1, beam bearing, seconds since it was lit, the island is near; b: lamp position, how dark it is
 @group(1) @binding(0) var tL: texture_2d<f32>;
 @group(1) @binding(1) var tLS: texture_depth_2d;
 @group(1) @binding(2) var<uniform> l: LU;
@@ -267,9 +267,16 @@ fn litL(al: vec3f, n: vec3f, p: vec3f, sh: f32, ao: f32, tr: f32, gl: f32) -> ve
   let b = l.b.xyz - p; let bd = length(b); c += al * vec3f(1., .62, .26) * l.a.x * l.b.w * 5. * (max(dot(n, b / bd), 0.) * .8 + .2) / (1. + bd * bd * .06);
   return c;
 }
-fn haze(c: vec3f, p: vec3f) -> vec3f { let q = p - g.cam.xyz; let d = length(q); return mix(c, dome(normalize(vec3f(q.x, .02 * d, q.z))) * vec3f(.86, .93, 1.), 1. - exp(-d * (1. + 2.2 * g.sn.w) / 7800.)); }
+fn haze(c: vec3f, p: vec3f) -> vec3f { let q = p - g.cam.xyz; let d = length(q); return mix(c, dome(normalize(vec3f(q.x, .02 * d, q.z))) * vec3f(.86, .93, 1.), 1. - exp(-d * (1. + 2.2 * g.sn.w) / 7800. - d * g.wx.y / 5200.)); }
 fn grassK(p: vec3f, ny: f32, path: f32) -> f32 { return ss(2.3, 4.4, p.y + (mac(p.xz / 47.) - .5) * 2.2) * ss(.70, .86, ny + (mac(p.xz / 29. + .3) - .5) * .16) * (1. - ss(.1, .7, path)); }
 fn grassC(p: vec2f) -> vec3f { let v = mac(p / 97.); let w = mac(p.yx / 31. + .4); let u = mac(p / 7.3); return mix(mix(vec3f(.036, .068, .016), vec3f(.088, .108, .030), v), vec3f(.158, .138, .062), ss(.5, 1., w) * .34) * (.72 + .56 * u); }
+// rain standing in the hollows of flat ground, 0 to 1: higher ground dries out, sand drains
+fn puddle(p: vec3f, ny: f32, micro: f32) -> f32 {
+  if (g.wg.y < .01 || ny < .975 || p.y < 1.7) { return 0.; }
+  let c = (lh0(p.xz + vec2f(1.6, 0.)) + lh0(p.xz - vec2f(1.6, 0.)) + lh0(p.xz + vec2f(0., 1.6)) + lh0(p.xz - vec2f(0., 1.6))) * .25 - lh0(p.xz);
+  let hi = mac(p.xz / 9.7 + .17) * .62 + mac(p.zx / 3.1 + .53) * .28 + micro * .22 - clamp(c * 5., -.3, .3) + ss(.995, .975, ny) * .35 + ss(5.4, 2.2, p.y) * .24; let lv = .14 + .40 * g.wg.y;
+  return ss(-.012, .030, lv - hi) * ss(0., .08, g.wg.y);
+}
 struct RK { al: vec3f, gr: vec3f, h: f32 };
 // layered, cracked rock seen along whichever axes it faces
 fn rockM(p: vec3f, n: vec3f, dx: vec3f, dy: vec3f, t: f32) -> RK {
@@ -310,11 +317,17 @@ struct LTO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) 
       let an = h2 * 6.283; let q0 = fract(g0) - .3 - .4 * vec2f(h2, fract(h2 * 9.3)); let v = vec2f(q0.x * cos(an) + q0.y * sin(an), q0.y * cos(an) - q0.x * sin(an)) / (.09 + .10 * fract(h2 * 5.1)); let fa = abs(atan2(v.y, v.x + 1.)); let ex = select(length(v + vec2f(1., 0.)) / 1.75 + ss(.62, .78, fa), length(vec2f(v.x, v.y * 2.2)), fract(h2 * 13.) > .6); let m = ss(1., .84, ex) * ss(13., 6., t); al = mix(al * (1. - .4 * ss(1.4, 1., ex) * (1. - m) * ss(13., 6., t)), mix(vec3f(.62, .57, .49), vec3f(.50, .32, .25), step(.55, fract(h2 * 7.))) * (.65 + .4 * (.5 + .5 * cos(fa * 26.))), m * w.y); } } }
   if (w.w > 0.) { al += w.w * mix(mix(vec3f(.125, .088, .055), vec3f(.205, .152, .098), m2), mix(vec3f(.125, .110, .092), vec3f(.235, .212, .178), ss(.55, 1., D.w)), ss(.44, .54, D.w)) * (.45 + 1.1 * D.z); gr += w.w * vec3f(D.x, 0., D.y) * .8; cv += w.w * (.5 + .75 * D.z); }
   if (w.z > 0.) { al += w.z * R.al; gr += w.z * R.gr * 1.05; cv += w.z * (.42 + .95 * R.h); gl += w.z * .05; }
-  let n = normalize(n0 - gr * mix(.8, 1.05, near)); return fin(haze(litL(al, n, p, i.sm * lsh(p + n0 * .08), H.w * min(cv, 1.1), tr, gl), p));
+  al *= 1. - .34 * g.wg.x * (1. - w.z * .4); gl += .12 * g.wg.x; var n = normalize(n0 - gr * mix(.8, 1.05, near)); let sh = i.sm * lsh(p + n0 * .08); let pu = puddle(p, ny, dot(w, hs)); if (pu < .01) { return fin(haze(litL(al, n, p, sh, H.w * min(cv, 1.1), tr, gl), p)); }
+  // still water a finger deep: mud beneath it, the sky in it, rings where drops land
+  var rp = vec2f(0.); if (g.wx.y > .02 && t < 22.) { for (var q = 0; q < ${LV > 1 ? 1 : 3}; q++) { let z = p.xz * (3.1 + f32(q) * 1.3) + f32(q) * 5.3; let id = floor(z); let T = g.cam.w * 1.7 + ha(vec3f(id, 9.)) * 7.; let a = fract(T); let e = floor(T) % 512.; let v = fract(z) - .3 - .4 * vec2f(ha(vec3f(id, e)), ha(vec3f(id.yx, e + 3.))); let r = length(v); if (ha(vec3f(id, e + 7.)) < g.wx.y * 1.1) { rp += v / max(r, .01) * sin((r - a * .30) * 70.) * ss(.07, .0, abs(r - a * .30)) * (1. - a) * .26; } } rp *= ss(22., 8., t); }
+  rp += (vec2f(vn2(p.xz * 6. + g.cam.w * vec2f(.9, .5)), vn2(p.zx * 6. - g.cam.w * .7)) - .5) * .05 * g.wv.x; let wn = normalize(vec3f(rp.x, 1., rp.y)); let V = normalize(p - g.cam.xyz); var Rf = reflect(V, wn); Rf.y = max(Rf.y, .02); Rf = normalize(Rf); let F = .02 + .98 * pow(1. - sat(-dot(V, wn)), 5.);
+  var rf = dome(Rf); rf = mix(rf, vec3f(1.15, 1.05, .95) * g.dn.rgb, (1. - g.sn.w) * ss(.44, .68, fb2(Rf.xz * (2000. / (Rf.y + .06)) / 2900. + 3.7 + g.cam.w * vec2f(.0014, .0007), 3)) * .5 * ss(0., .2, Rf.y)); rf += vec3f(1., .82, .55) * g.sn.rgb * pow(max(dot(Rf, g.sa.xyz), 0.), 500.) * 22. * sh;
+  var hid = 0.; for (var q = 0; q < 5; q++) { let u = p + Rf * array<f32, 5>(4., 10., 24., 55., 120.)[q]; hid = max(hid, ss(-.4, .6, lh0(u.xz) - u.y)); } rf = mix(rf, vec3f(.075, .085, .050) * (g.dn.rgb + g.sn.rgb), hid * .85); // the hill stands in it too
+  n = normalize(mix(n, n0, pu)); let b = litL(al * mix(1., .52, pu), n, p, sh, H.w * mix(min(cv, 1.1), .9, pu), tr * (1. - pu), gl * (1. - pu)); return fin(haze(mix(b, b * (1. - F) + rf * F, pu), p));
 }
 fn ss4(x: vec4f) -> vec4f { let t = clamp(x * 5., vec4f(0.), vec4f(1.)); return t; }
 // ---- things in the mesh
-fn sway(p: vec3f, up: f32) -> vec3f { let t = g.cam.w; let w = .35 + 1.5 * g.sn.w; let k = up * up * .0022 * w; return vec3f(.8, 0., .4) * k * (1. + .8 * sin(t * 1.1 + p.x * .05 + p.z * .07)) + vec3f(.3, .0, -.5) * k * sin(t * 1.9 + p.x * .21); }
+fn sway(p: vec3f, up: f32) -> vec3f { let t = g.cam.w; let w = .35 + 1.5 * g.wv.x; let k = up * up * .0022 * w; return vec3f(.8, 0., .4) * k * (1. + .8 * sin(t * 1.1 + p.x * .05 + p.z * .07)) + vec3f(.3, .0, -.5) * k * sin(t * 1.9 + p.x * .21); }
 struct LO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n: vec3f, @location(2) uv: vec2f, @location(3) @interpolate(flat) m: vec2f, @location(4) sm: f32 };
 @vertex fn vsLM(@location(0) p0: vec3f, @location(1) n: vec4f, @location(2) uv: vec2f, @location(3) m: vec4u) -> LO { var o: LO; var p = p0; if (m.x == 5u || m.x == 6u) { p += sway(p, max(p.y - lh0(p.xz), 0.)); } o.wp = p; o.n = n.xyz; o.uv = uv; o.m = vec2f(f32(m.x), f32(m.y) / 255.); o.sm = lmt(p + vec3f(0., .1, 0.)); o.cp = g.vp * vec4f(p, 1.); return o; }
 @vertex fn vsLMs(@location(0) p0: vec3f, @location(1) n: vec4f, @location(2) uv: vec2f, @location(3) m: vec4u) -> @builtin(position) vec4f { var p = p0; if (m.x == 5u || m.x == 6u) { p += sway(p, max(p.y - lh0(p.xz), 0.)); } return l.m * vec4f(p, 1.); }
@@ -371,7 +384,7 @@ fn bladeT(t: f32, s: f32, p0: vec3f, len: f32, yaw: f32, tilt: f32, wd: f32, dro
   let p = p0 + d * len * t - vec3f(0., droop * len * t * t, 0.); let tg = d - vec3f(0., 2. * droop * t, 0.); return array<vec3f, 2>(p + sd * s * w, normalize(cross(sd, tg) + sd * s * .35));
 }
 @vertex fn vsLB(@builtin(vertex_index) vi: u32, @location(0) a: vec4f, @location(1) b: vec4f) -> BO {
-  var o: BO; let kd = i32(b.w); let k = kd != 0 && kd != 3; let bu = kd == 2; let r = fract(b.w); let d = distance(a.xyz, g.cam.xyz); let up = max(a.y - lh0(a.xz), 0.); let fl = sin(g.cam.w * (3. + r * 2.) + r * 40.) * (.05 + .16 * g.sn.w); let q = blade(vi, a.xyz + sway(a.xyz, select(up, 0., k)), a.w, b.x + fl, b.y + fl * .6, max(b.z, d * .0011), select(.55, .15, k), select(.5, select(.1, .25, bu), k));
+  var o: BO; let kd = i32(b.w); let k = kd != 0 && kd != 3; let bu = kd == 2; let r = fract(b.w); let d = distance(a.xyz, g.cam.xyz); let up = max(a.y - lh0(a.xz), 0.); let fl = sin(g.cam.w * (3. + r * 2.) + r * 40.) * (.05 + .16 * g.wv.x); let q = blade(vi, a.xyz + sway(a.xyz, select(up, 0., k)), a.w, b.x + fl, b.y + fl * .6, max(b.z, d * .0011), select(.55, .15, k), select(.5, select(.1, .25, bu), k));
   o.wp = q[0]; o.n = q[1]; o.c = select(mix(vec3f(.075, .145, .026), vec3f(.20, .24, .055), r), mix(vec3f(.055, .098, .030), vec3f(.15, .17, .055), r), k); let tp = f32(vi >> 1u) / 4.; if (bu) { o.c = mix(vec3f(.032, .072, .018), vec3f(.105, .145, .034), r * r) * (.8 + .4 * mac(a.xz / 19.)); } else if (kd == 3) { o.c = mix(vec3f(.165, .115, .062), vec3f(.330, .255, .150), r); } else if (kd == 4) { o.c = mix(vec3f(.215, .165, .090), vec3f(.450, .370, .225), r); } else if (kd == 5) { o.c = mix(vec3f(.028, .024, .012), vec3f(.105, .070, .026), r * r); } else if (k) { o.c *= .55 + .75 * tp; } else { o.c = mix(o.c, vec3f(.29, .26, .07), ss(.86, 1., r) * ss(.3, 1., tp)); }
   if (bu) { let sp = fract(mac(a.xz / 71.) * 3.7); if (sp < .33) { o.c = o.c * vec3f(1.25, 1.02, 1.3) + vec3f(.018, .020, .016); } else if (sp > .7) { o.c *= vec3f(.75, .92, .8); } o.c = mix(o.c, vec3f(.24, .17, .06), ss(.95, 1., r) * .8); } o.s = vec3f(select(.75, .5, k), select(1., select(.55 + .45 * r, .28 + .72 * ss(.05, .9, up), bu), k), lmt(a.xyz + vec3f(0., .2, 0.))); o.cp = g.vp * vec4f(o.wp, 1.); return o;
 }
@@ -384,7 +397,7 @@ const GNB = ${LV > 1 ? 100 : LV ? 140 : 196}u; const GSB = ${LV > 1 ? '.60' : LV
   let c = floor((g.cam.xz + fw * R * .72) / S) + vec2f(f32(ii % GN), f32(ii / GN)) - f32(GN / 2u); let r = vec4f(ha(vec3f(c, 1.)), ha(vec3f(c, 2.)), ha(vec3f(c, 3.)), ha(vec3f(c, 4.))); let bf = f32(bl); let xz = (c + r.xy + .5 * vec2f(sin(bf * 2.1 + r.x * 9.), cos(bf * 2.1 + r.x * 9.))) * S; let to = xz - g.cam.xz; let d = length(to); let E = R * 1.33; let Ea = f32(GNA) * GSA * .5 * 1.33;
   o.cp = vec4f(0., 0., 2., 1.); if (d > E || dot(to, fw) < -1.5 || !lin(xz) || (far && d < Ea * .5)) { return o; }
   let h = lhB(xz); if (h < 1.8) { return o; } let H = lN(xz); let ny = 1. / length(vec3f(H.x, 1., H.y)); let p = vec3f(xz.x, h, xz.y); let k = grassK(p, ny, H.z); if (k < .12 + .55 * r.z || distance(xz, l.b.xz) < 5.3) { return o; }
-  let tall = mac(xz / 13. + .1); let fade = ss(E, E * .72, d) * select(1., ss(Ea * .5, Ea * .85, d), far); let len = (.12 + .36 * tall * tall + .12 * r.w) * select(1., 1.25, far) * (.65 + .55 * fract(bf * .618 + r.z)) * fade * (.6 + .4 * k); let gu = mac(xz / 26. - vec2f(.8, .4) * g.cam.w * .045); let wi = (.5 + 1.2 * g.sn.w) * (gu * gu * 1.1 + .16 * sin(g.cam.w * 3.7 + r.x * 9. + xz.x)); 
+  let pu = puddle(p, ny, .5); if (pu > .5 && r.w > .22) { return o; } let tall = mac(xz / 13. + .1); let fade = ss(E, E * .72, d) * select(1., ss(Ea * .5, Ea * .85, d), far); let len = (.12 + .36 * tall * tall + .12 * r.w) * select(1., 1.25, far) * (.65 + .55 * fract(bf * .618 + r.z)) * fade * (.6 + .4 * k); let gu = mac(xz / 26. - vec2f(.8, .4) * g.cam.w * .045); let wi = (.5 + 1.2 * g.wv.x) * (gu * gu * 1.1 + .16 * sin(g.cam.w * 3.7 + r.x * 9. + xz.x)); 
   let bro = f32(fract(mac(xz / 37.) * 5. + r.w * .5) > .72); // some patches are a broader, shorter herb
   let ti = f32(vi >> 1u) * .5; let q = bladeT(ti, f32(vi & 1u) * 2. - 1., p - vec3f(0., .03, 0.), len * (1. - .35 * bro), r.z * 6.283 + bf * 2.3, 1.36 - .62 * fract(r.w + bf * .37) - .35 * bro, max((select(.0065, .013, far) + .005 * r.x) * (1. + 1.5 * bro), d * .0010), .38, .8); let t = ti; let dry = ss(.80, 1., fract(r.y * 7. + bf * .21));
   o.wp = q[0] + vec3f(.8, 0., .4) * wi * len * t * t; o.n = normalize(mix(q[1], vec3f(-H.x, 1., -H.y), .72)); o.c = mix(grassC(xz) * mix(.55, 2.3, t) * (.8 + .4 * r.w), vec3f(.26, .21, .095) * (.5 + .7 * t), dry * .6); o.s = vec3f(.6, mix(.38, 1., t) * min(H.w, 1.), lmt(p + vec3f(0., .25, 0.))); o.cp = g.vp * vec4f(o.wp, 1.); return o;
@@ -403,9 +416,43 @@ struct GO2 { @builtin(position) cp: vec4f, @location(0) uv: vec2f, @location(1) 
 @fragment fn fsLL(i: GO2) -> @location(0) vec4f { let r = dot(i.uv, i.uv);
   if (i.c.w > 1.5) { let s = max(0., 1. - abs(i.uv.x) * 18.) * (1. - abs(i.uv.y)) + max(0., 1. - abs(i.uv.y) * 18.) * (1. - abs(i.uv.x)); return vec4f(i.c.rgb * (s * .9 + exp(-r * 30.) * 1.6) * ss(1., .6, r), 0.); }
   if (i.c.w > .5) { let x = i.uv.x / (.35 + i.uv.y * 24.); return vec4f(i.c.rgb * pow(max(1. - x * x, 0.), 2.) * pow(1. - i.uv.y, 1.6), 0.); } return vec4f(i.c.rgb * (exp(-r * 26.) * 5. + exp(-r * 5.) * .35) * ss(1., .6, r), 0.); }
+// ---- rain: every streak is a drop with a place in the world, wrapped round the eye in three boxes (12, 36 and 108 m), so that
+// hills, trees and walls hide what is behind them. l.c: how far the rain has fallen, l.d: its speed past the eye, l.e: the hut
+fn roofed(p: vec3f) -> bool {
+  let a = p - l.b.xyz; if (dot(a.xz, a.xz) < 6.6 && a.y < 1.6) { return true; }
+  let q = p - l.e.xyz; let c = cos(l.e.w); let s = sin(l.e.w); let u = q.x * c + q.z * s; let v = q.z * c - q.x * s;
+  return u > -2.95 && u < select(-.3, 1.5, v < 0.) && abs(v) < 2.6 && q.y < 3.78 - .6 * abs(v);
+}
+fn h3(n: f32, k: f32) -> vec3f { let q = vec3f(fract(n * .1371) * 91.7, floor(n / 97.) * .37, k); return vec3f(ha(q + 1.3), ha(q + 5.9), ha(q + 11.7)); }
+struct RNO { @builtin(position) cp: vec4f, @location(0) uv: vec2f, @location(1) @interpolate(flat) c: vec4f, @location(2) @interpolate(flat) k: f32 };
+@vertex fn vsRN(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> RNO {
+  var o: RNO; o.cp = vec4f(0., 0., 2., 1.); let u = vec2f(f32(vi & 1u), f32(vi >> 1u)) * 2. - 1.; let y = array<i32, 5>(0, 1, 1, 2, 2)[ii % 5u]; let W = array<f32, 3>(12., 36., 108.)[y]; let h = h3(f32(ii), 2.);
+  let p = (fract((h * W + l.c.xyz - g.cam.xyz) / W) - .5) * W; let d = length(p); let P = g.cam.xyz + p; let fz = dot(p, g.fwd.xyz); if (fz < .25 || d > W * .5) { return o; }
+  if (l.a.w > .5 && roofed(P)) { return o; }
+  let e = l.d.xyz * (.017 + .010 * fract(h.y * 31.7)) * (1. + .5 * f32(y)); let sd = normalize(cross(e, p)); let px = fz * g.up.w * 2. / g.res.y; let w0 = array<f32, 3>(.0012, .0026, .0060)[y]; let w = max(w0, px * .75);
+  o.uv = u; o.cp = g.vp * vec4f(P + e * (u.y * .5) + sd * (u.x * w), 1.); let rd = p / d;
+  let tc = ss(.86, .975, dot(rd, g.fwd.xyz)) * g.mis.w * .5 / (1. + d * d * .05); // the torch picks them out at night
+  o.c = vec4f(dome(normalize(vec3f(rd.x, .45, rd.z))) * 1.35 + vec3f(1., .93, .8) * tc + vec3f(1.6, 1.35, 1.) * g.sn.rgb * (.12 + 1.6 * pow(max(dot(rd, g.sa.xyz), 0.), 8.)), array<f32, 3>(.46, .46, .42)[y] * min(w0 / w * 2.2, 1.) * ss(W * .5, W * .36, d) * ss(.25, 1.1, fz)); o.k = 0.; return o;
+}
+// where drops land: a small crown of spray on the ground, a widening ring on the sea
+@vertex fn vsRS(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> RNO {
+  var o: RNO; o.cp = vec4f(0., 0., 2., 1.); let u = vec2f(f32(vi & 1u), f32(vi >> 1u)) * 2. - 1.; let n = f32(ii); let T = g.cam.w * 2.6 + ha(vec3f(n * .37, 3., 1.)) * 9.; let a = fract(T); let h = h3(n, floor(T) % 4096.); let W = 22.;
+  let q = (fract((h.xy * W - g.cam.xz) / W) - .5) * W; let d = length(q); if (d > W * .5) { return o; } let xz = g.cam.xz + q; var y = 0.; var wet = true; shoal = l.a.w > .5;
+  if (shoal && lin(xz)) { y = lhB(xz); wet = false; } if (wet || y < 1.4) { let s = sea(xz, 12); if (wet || s > y) { y = s; wet = true; } } if (!wet) { let H = lN(xz); if (puddle(vec3f(xz.x, y, xz.y), 1. / length(vec3f(H.x, 1., H.y)), .5) > .5) { wet = true; y += .004; } } let P = vec3f(xz.x, y, xz.y); if (dot(P - g.cam.xyz, g.fwd.xyz) < .2 || (l.a.w > .5 && roofed(P + vec3f(0., .2, 0.)))) { return o; }
+  o.uv = u; let f = ss(W * .5, W * .3, d); let li = dome(vec3f(0., 1., 0.)) * 1.5 + vec3f(1., .93, .8) * g.mis.w * .3 / (1. + d * d * .05);
+  if (wet) { let r = .03 + .11 * a; o.cp = g.vp * vec4f(P + vec3f(u.x * r, .015, u.y * r), 1.); o.c = vec4f(li, (1. - a) * .50 * f); o.k = 1.; return o; }
+  let b = min(a * 3.2, 1.); let r = (.014 + .030 * b) * (.7 + .6 * h.z); o.cp = g.vp * vec4f(P + g.right.xyz * (u.x * r) + vec3f(0., (u.y * .5 + .5) * r * 1.5 + .004, 0.), 1.); o.c = vec4f(li, (1. - b) * .55 * f); o.k = 2. + b; return o;
+}
+@fragment fn fsRN(i: RNO) -> @location(0) vec4f {
+  var a = i.c.a; let u = i.uv;
+  if (i.k < .5) { a *= (1. - u.x * u.x) * ss(1., .35, abs(u.y)); } else if (i.k < 1.5) { let r = length(u); a *= ss(.30, .06, abs(r - .72)); }
+  else { let b = i.k - 2.; let y = u.y * .5 + .5; let x = abs(u.x); a *= ss(.20, .05, abs(x - (.25 + .6 * y * (.4 + b)))) * ss(1., .5, y) + ss(.16, .03, length(vec2f(x - .55, (y - .75) * .8))) * .8; }
+  let c = fin(i.c.rgb); return vec4f(c.rgb * a, a);
+}
 `;
 const log2i = (x) => round(Math.log2(x));
-const LUB = new Float32Array(24), LT = { on: 0, t: -1, k: 0, told: 0 }; let ldr = null;
+const RAIN = [LV > 1 ? 6000 : LV ? 18000 : 36000, LV > 1 ? 350 : LV ? 900 : 2200], RNF = [0, 0, 0, 0]; // drops, splashes; how far the rain has fallen, and when that was
+const LUB = new Float32Array(36), LT = { on: 0, t: -1, k: 0, told: 0 }; let ldr = null;
 function landGpu() {
   const LM = log2i(LMS) + 1, tm = device.createTexture({ size: [LMS, LMS, 4], format: 'rgba8unorm', mipLevelCount: LM, usage: TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING }), sA = device.createSampler({ addressModeU: 'repeat', addressModeV: 'repeat', magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', maxAnisotropy: LV > 1 ? 4 : 12 });
   { const m = mod(W_LMAT), e = device.createCommandEncoder(); for (let k = 0; k < 4; k++) { const V = (i) => tm.createView({ dimension: '2d', baseArrayLayer: k, arrayLayerCount: 1, baseMipLevel: i, mipLevelCount: 1 }), p = device.createRenderPipeline({ layout: 'auto', vertex: { module: m, entryPoint: 'vs' }, fragment: { module: m, entryPoint: 'fs', constants: { LAY: k }, targets: [{ format: 'rgba8unorm' }] } }); for (let i = 0; i < LM; i++) { const r = e.beginRenderPass({ colorAttachments: [colorAtt(V(i), true)] }); r.setPipeline(i ? pMip8 : p); if (i) r.setBindGroup(0, blitBG(V(i - 1))); r.draw(3); r.end(); } } Q.submit([e.finish()]); }
@@ -414,11 +461,11 @@ function landGpu() {
   for (let j = 0; j < 20; j++) for (let i = 0; i < 20; i++) { let lo = 1e9, hi = -1e9; for (let v = 0; v <= 16; v++) for (let u = 0; u <= 16; u++) { const x = LX - LHF + i * 32 + u * 2, z = LZ - LHF + j * 32 + v * 2; if (!inLand(x, z)) continue; const h = landAt(x, z); lo = min(lo, h); hi = max(hi, h); } if (hi > -2.5) LAND.blk.push([LX - LHF + i * 32 + 16, (lo + hi) / 2, LZ - LHF + j * 32 + 16, hypot(23, (hi - lo) / 2 + 2), i + j * 20]); }
   LAND.ord = new Int32Array(LAND.blk.length); LAND.dst = new Float32Array(LAND.blk.length);
   const G = landMesh(), b = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: SS.VERTEX | SS.FRAGMENT, texture: {} }, { binding: 1, visibility: SS.FRAGMENT, texture: { sampleType: 'depth' } }, { binding: 2, visibility: SS.VERTEX | SS.FRAGMENT, buffer: {} }, { binding: 3, visibility: SS.VERTEX | SS.FRAGMENT, texture: {} }, { binding: 4, visibility: SS.FRAGMENT, texture: { viewDimension: '2d-array' } }, { binding: 5, visibility: SS.FRAGMENT, sampler: {} }] });
-  const u = device.createBuffer({ size: 96, usage: BU.UNIFORM | BU.COPY_DST }), T = tex(2048, 2048, DEPTH, TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING), D = tex(1, 1, DEPTH, TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING), bg = (t) => device.createBindGroup({ layout: b, entries: [{ binding: 0, resource: LAND.tex.createView() }, { binding: 1, resource: t.createView() }, { binding: 2, resource: { buffer: u } }, { binding: 3, resource: LAND.tex2.createView() }, { binding: 4, resource: tm.createView() }, { binding: 5, resource: sA }] });
+  const u = device.createBuffer({ size: 144, usage: BU.UNIFORM | BU.COPY_DST }), T = tex(2048, 2048, DEPTH, TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING), D = tex(1, 1, DEPTH, TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING), bg = (t) => device.createBindGroup({ layout: b, entries: [{ binding: 0, resource: LAND.tex.createView() }, { binding: 1, resource: t.createView() }, { binding: 2, resource: { buffer: u } }, { binding: 3, resource: LAND.tex2.createView() }, { binding: 4, resource: tm.createView() }, { binding: 5, resource: sA }] });
   const m = mod(W_AIR + W_LAND), L = device.createPipelineLayout({ bindGroupLayouts: [bgl0, b] }), P = (v, f, bufs, o = {}) => device.createRenderPipeline({ layout: L, vertex: { module: m, entryPoint: v, buffers: bufs }, fragment: f ? { module: m, entryPoint: f, targets: [{ format: HDR, blend: o.blend }] } : undefined, primitive: { topology: o.strip ? 'triangle-strip' : 'triangle-list' }, depthStencil: f ? { format: DEPTH, depthWriteEnabled: !o.blend, depthCompare: 'greater' } : { format: DEPTH, depthWriteEnabled: true, depthCompare: 'less', depthBias: 2, depthBiasSlopeScale: 2 }, multisample: { count: f ? AA : 1 } });
-  const add = { color: { srcFactor: 'one', dstFactor: 'one' }, alpha: { srcFactor: 'one', dstFactor: 'one' } }, hard = { arrayStride: 28, attributes: [A(0, 0, 'float32x3'), A(1, 12, 'snorm8x4'), A(2, 16, 'float32x2'), A(3, 24, 'uint8x4')] };
+  const add = { color: { srcFactor: 'one', dstFactor: 'one' }, alpha: { srcFactor: 'one', dstFactor: 'one' } }, over = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'zero', dstFactor: 'one' } }, hard = { arrayStride: 28, attributes: [A(0, 0, 'float32x3'), A(1, 12, 'snorm8x4'), A(2, 16, 'float32x2'), A(3, 24, 'uint8x4')] };
   ldr = { u, bg: bg(T), bg0: bg(D), pass: { colorAttachments: [], depthStencilAttachment: { view: T.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } },
-    ix: buf(new Uint32Array(ix), BU.INDEX), at, ground: P('vsLT', 'fsLT', []), air: P('vs', 'fs', [], { strip: true }), hard: P('vsLM', 'fsLM', [hard]), hardS: P('vsLMs', null, [hard]), rock: P('vsLR', 'fsLR', [vbSolid, ibSolid]), rockS: P('vsLRs', null, [vbSolid, ibSolid]), leaf: P('vsLB', 'fsLB', [ibBub], { strip: true }), leafS: P('vsLBs', null, [ibBub], { strip: true }), grass: P('vsLG', 'fsLB', [], { strip: true }), crab: P('vsLC', 'fsLC', [vbSolid, ibSwim]), crabS: P('vsLCs', null, [vbSolid, ibSwim]), glow: P('vsLL', 'fsLL', [], { strip: true, blend: add }), mark: P('vsLK', 'fsLL', [ibBub], { strip: true, blend: add }),
+    ix: buf(new Uint32Array(ix), BU.INDEX), at, ground: P('vsLT', 'fsLT', []), air: P('vs', 'fs', [], { strip: true }), hard: P('vsLM', 'fsLM', [hard]), hardS: P('vsLMs', null, [hard]), rock: P('vsLR', 'fsLR', [vbSolid, ibSolid]), rockS: P('vsLRs', null, [vbSolid, ibSolid]), leaf: P('vsLB', 'fsLB', [ibBub], { strip: true }), leafS: P('vsLBs', null, [ibBub], { strip: true }), grass: P('vsLG', 'fsLB', [], { strip: true }), crab: P('vsLC', 'fsLC', [vbSolid, ibSwim]), crabS: P('vsLCs', null, [vbSolid, ibSwim]), glow: P('vsLL', 'fsLL', [], { strip: true, blend: add }), rain: P('vsRN', 'fsRN', [], { strip: true, blend: over }), splash: P('vsRS', 'fsRN', [], { strip: true, blend: over }), mark: P('vsLK', 'fsLL', [ibBub], { strip: true, blend: add }),
     vb: buf(G.vb, BU.VERTEX), ib: buf(G.ib, BU.INDEX), n: G.ib.length, lb: buf(G.leaves, BU.VERTEX), ln: G.leaves.length / 8, rb: buf(G.rocks, BU.VERTEX), rn: LAND.rocks.length, ga: (LV > 1 ? 96 : LV ? 132 : 176) ** 2, gb: (LV > 1 ? 100 : LV ? 140 : 196) ** 2 };
 }
 // once a frame with the eye above the water: the light's uniforms, the shadow of what stands on the island
@@ -427,7 +474,9 @@ function landFrame(e, cx, cy, cz) {
   // view along the sun: right (horizontal), up, depth
   const h = sqrt(sx * sx + sz * sz) || 1, rx = sz / h, rz = -sx / h, ux = -rz * sy, uy = rz * sx - rx * sz, uz = rx * sy, R = 62, x = cx + F[FX] * 34, z = cz + F[FZ] * 34, y = inLand(x, z) ? landAt(x, z) : 0, k = R / 1024;
   U[0] = rx / R; U[4] = 0; U[8] = rz / R; U[12] = -floor((rx * x + rz * z) / k) * k / R; U[1] = ux / R; U[5] = uy / R; U[9] = uz / R; U[13] = -floor((ux * x + uy * y + uz * z) / k) * k / R; const D = 260; U[2] = -sx / D; U[6] = -sy / D; U[10] = -sz / D; U[14] = 0.5 + (sx * x + sy * y + sz * z) / D; U[3] = U[7] = U[11] = 0; U[15] = 1;
-  const dk = clamp(1.15 * (1 - SKY.day) + 0.35 * SKY.s, 0, 1); U[16] = LT.k; U[17] = F[TIME] * 0.42; U[18] = LT.t; U[19] = near ? 1 : 0; U[20] = T[0]; U[21] = T[1] + TWH + 1.65; U[22] = T[2]; U[23] = dk; Q.writeBuffer(ldr.u, 0, U);
+  const dk = clamp(1.15 * (1 - SKY.day) + 0.35 * SKY.s, 0, 1); U[16] = LT.k; U[17] = F[TIME] * 0.42; U[18] = LT.t; U[19] = near ? 1 : 0; U[20] = T[0]; U[21] = T[1] + TWH + 1.65; U[22] = T[2]; U[23] = dk;
+  { const t = F[TIME], dt = clamp(t - RNF[3], 0, 0.1), g = (0.7 + 3 * SKY.w) * (1 + 0.38 * sin(t * 0.37) + 0.2 * sin(t * 1.13 + 2)), v = [g * 0.88, -8.8, g * 0.47]; RNF[3] = t; for (let i = 0; i < 3; i++) { RNF[i] = (RNF[i] + v[i] * dt) % 108; U[24 + i] = RNF[i]; U[28 + i] = v[i] - clamp(F[VX + i], -14, 14); } const H = LAND.hut; U[32] = H.x; U[33] = H.y; U[34] = H.z; U[35] = H.a; }
+  Q.writeBuffer(ldr.u, 0, U);
   if (LAND.near < 2) return; const r = e.beginRenderPass(ldr.pass); r.setBindGroup(0, bg0s2); r.setBindGroup(1, ldr.bg0); r.setPipeline(ldr.hardS); r.setVertexBuffer(0, ldr.vb); r.setIndexBuffer(ldr.ib, 'uint32'); r.drawIndexed(ldr.n); r.setPipeline(ldr.rockS); landRocks(r); r.setPipeline(ldr.leafS); r.setVertexBuffer(0, ldr.lb); r.draw(4, ldr.ln); r.setPipeline(ldr.crabS); shoreDraw(r); r.end();
 }
 function landRocks(r) { const m = meshes[1]; r.setVertexBuffer(0, vbMesh); r.setVertexBuffer(1, ldr.rb); r.setIndexBuffer(ibMesh, 'uint32'); r.drawIndexed(m.ib.length, ldr.rn, m.i0, m.v0); }
@@ -438,18 +487,20 @@ function landGround(r) {
   r.setPipeline(ldr.ground); r.setIndexBuffer(ldr.ix, 'uint32'); for (let j = 0; j < n; j++) { const l = D[j] < 62 && LV < 2 ? 0 : D[j] < 260 ? 1 : 2; r.drawIndexed(ldr.at[l + 1] - ldr.at[l], 1, ldr.at[l], l << 16, LAND.blk[O[j]][4]); }
 }
 function landDraw(r) {
-  r.setBindGroup(1, ldr.bg); if (!LAND.near) { r.setPipeline(ldr.air); r.draw(4); return; }
+  r.setBindGroup(1, ldr.bg); if (!LAND.near) { r.setPipeline(ldr.air); r.draw(4); rainDraw(r); return; }
   r.setPipeline(ldr.hard); r.setVertexBuffer(0, ldr.vb); r.setIndexBuffer(ldr.ib, 'uint32'); r.drawIndexed(ldr.n);
   r.setPipeline(ldr.rock); landRocks(r); if (LAND.near > 1 && !(RELGOT[28] && RELGOT[29])) { const R = ldr.rel; r.setPipeline(ldr.hard); r.setVertexBuffer(0, R.vb); r.setIndexBuffer(R.ib, 'uint32'); for (let i = 0; i < 2; i++) if (!RELGOT[28 + i]) r.drawIndexed(R.at[i][1], 1, R.at[i][0]); }
   r.setPipeline(ldr.leaf); r.setVertexBuffer(0, ldr.lb); r.draw(10, ldr.ln); if (LAND.zone) { r.setPipeline(ldr.grass); const k = min(1, det * det); r.draw(48, ldr.ga * k | 0); r.draw(40, ldr.gb * k | 0, 0, 1048576); }
   if (LAND.near > 1) { r.setPipeline(ldr.crab); shoreDraw(r); }
   landGround(r); r.setPipeline(ldr.air); r.draw(4);
   if (LT.k > 0) { r.setPipeline(ldr.glow); r.draw(4, LT.t >= 0 ? 31 : 3); } if (LAND.near > 1) { r.setPipeline(ldr.mark); r.setVertexBuffer(0, bMark); r.draw(4, 2, 0, 28); }
+  rainDraw(r);
 }
+function rainDraw(r) { const k = UB[141]; if (k < 0.01) return; r.setPipeline(ldr.splash); r.draw(4, RAIN[1] * k | 0); r.setPipeline(ldr.rain); r.draw(4, RAIN[0] * k | 0); }
 // ---- on foot, and the story up there
 const R_LAMP = { reel: 1, label: 'Light the lamp', use() {
   if (LT.on || LT.t >= 0) return; if (!RELGOT[28]) { card('', '', 'The lamp is dry. There may be oil in the keeper\'s hut, down by the beach.', 7); return; }
-  LT.on = 1; LT.t = 0; sfx |= 16 | 2; SKY.left = 0; SKY.hold = 21.6; reelPrompt(null); gameSave(); } };
+  LT.on = 1; LT.t = 0; sfx |= 16 | 2; fairSky(); SKY.hold = 21.6; reelPrompt(null); gameSave(); } };
 const landUse = () => { if (LT.on || !LAND.zone) return null; const T = LAND.tw, x = T[0] - F[CX], z = T[2] - F[CZ], y = T[1] + TWH + 1.6 - F[CY]; return x * x + y * y + z * z < 5.5 && x * sin(F[YAW]) - z * cos(F[YAW]) > 0 ? R_LAMP : null; };
 function landTick(dt) {
   LT.k += ((LT.on ? 1 : 0) - LT.k) * (1 - exp(-dt * 1.2)); const E = LAND.edge;

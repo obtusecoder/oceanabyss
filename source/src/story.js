@@ -44,7 +44,7 @@ const CLUES = {
   'Bell chamber': 'The first keeper sits in air, under the rock, and wants to hear a tune.', 'Mirror chamber': 'The second keeper wants light, sent the right way round.', 'Column chamber': 'The third keeper weighs what you give it.', 'Animal chamber': 'The fourth keeper knows the animals by their order.' };
 const BELL = [0, 0, 0], FIN = { t: -1, done: 0, st: 0, told: 0, y0: 0 }; let logCh = 0, logSel = -1, logWant = 0, cardT = 0, clueT = 0;
 const cardEl = $g('en'), logEl = $g('lg');
-function storyInit() { const p = bodyW(BODIES[0], 14.35, 4.4, 0); BELL[0] = p[0]; BELL[1] = p[1]; BELL[2] = p[2]; bGW = buf(PGD, BU.VERTEX); bEnc = buf(DPD, BU.VERTEX); skySet(SKY.h, 0, 0); }
+function storyInit() { const p = bodyW(BODIES[0], 14.35, 4.4, 0); BELL[0] = p[0]; BELL[1] = p[1]; BELL[2] = p[2]; bGW = buf(PGD, BU.VERTEX); bEnc = buf(DPD, BU.VERTEX); skySet(SKY.h, SKY.s, 0); }
 // the next page to look for: by chapter, the nearest one in it; -1 when all are in
 function nextPage() { for (const [, L] of CHAPS) { let b = -1, m = 1e9; for (const i of L) if (!RELGOT[i]) { const d = hypot(RELP[i * 3] - F[CX], RELP[i * 3 + 2] - F[CZ]); if (d < m) { m = d; b = i; } } if (b >= 0) return b; } return -1; }
 const COMP = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
@@ -91,7 +91,7 @@ function whaleCourse() {
 }
 const finAt = (q) => FIN.a < q && FIN.t >= q; // passed second q in this step
 function finTick(dt) {
-  const S = FIN, at = finAt; S.a = S.t; const t = S.t += dt; if (!LAMPQ) LAMPQ = LOG.map((_, i) => bodyW(BODIES[0], -22 + 40 * i / 27, 5.2 + 2.5 * abs(i / 27 - 0.5), (i & 1 ? 1 : -1) * 2.6)); if (at(0.05)) { whaleCourse(); SKY.left = 0; SKY.hold = 22; } if (at(6.5) || at(13)) { sfx |= 4096; F[SHK] = max(F[SHK], 0.1); } if (at(20) || at(29) || at(38) || at(47)) sfx |= 8192; if (at(22)) sfx |= 16384;
+  const S = FIN, at = finAt; S.a = S.t; const t = S.t += dt; if (!LAMPQ) LAMPQ = LOG.map((_, i) => bodyW(BODIES[0], -22 + 40 * i / 27, 5.2 + 2.5 * abs(i / 27 - 0.5), (i & 1 ? 1 : -1) * 2.6)); if (at(0.05)) { whaleCourse(); fairSky(); SKY.hold = 22; } if (at(6.5) || at(13)) { sfx |= 4096; F[SHK] = max(F[SHK], 0.1); } if (at(20) || at(29) || at(38) || at(47)) sfx |= 8192; if (at(22)) sfx |= 16384;
   for (const [q, x] of FLINES) if (at(q)) card('', '', x, q > 30 ? 7 : 5);
   // lamps: lit along the deck one by one, then climbing in a widening turn to the surface
   for (let i = 0; i < 28; i++) {

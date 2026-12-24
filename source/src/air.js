@@ -39,7 +39,7 @@ fn stars(rd: vec3f) -> vec3f {
 fn cloudD(p: vec3f, fine: bool) -> f32 {
   let h = (p.y - 1300.) / 1500.; if (h < 0. || h > 1.) { return 0.; }
   let q = p.xz + vec2f(4., 2.) * g.cam.w; let cv = fb2(q / 2900. + 3.7, 3);
-  var d = ss(.47 - .40 * g.sn.w, .72 - .42 * g.sn.w, cv) * ss(0., .07, h) - h * .92; if (d <= 0.) { return 0.; }
+  var d = ss(.47 - .40 * g.wv.z, .72 - .42 * g.wv.z, cv) * ss(0., .07, h) - h * .92; if (d <= 0.) { return 0.; }
   let r = vec3f(q.x, p.y, q.y); d -= (1. - vn3(r / 330.)) * .24 + (1. - vn3(r / 128.)) * .12; if (fine) { d -= (1. - vn3(r / 47.)) * .07; if (${HIQ} && d > 0.) { d -= (1. - vn3(r / 19.)) * .045; } }
   return sat(d * 2.6);
 }
@@ -70,7 +70,7 @@ fn sky(rd: vec3f, j: f32) -> vec3f {
   return c;
 }
 // the swell: sharp-crested trains from all quarters, each pushed along by the ones before; 0 at the highest crest
-fn wh() -> f32 { return 1.9 + 2.3 * g.sn.w; }
+fn wh() -> f32 { return 1.9 + 2.3 * g.wv.y; }
 var<private> shoal: bool = false; // near enough to the island for its shallows to matter
 fn sea(p0: vec2f, n: i32) -> f32 {
   var p = p0; var a = 1.; var k = .155; var th = .6; var s = 0.; var w = 0.;
@@ -138,6 +138,7 @@ fn ocean(ro: vec3f, rd: vec3f, t0: f32, j: f32) -> vec3f {
   let h0 = sea(p.xz, oc); let hx = sea(p.xz + vec2f(e, 0.), oc); let hz = sea(p.xz + vec2f(0., e), oc);
   let fl = ss(20., 2600., t); var n = normalize(vec3f((h0 - hx) / e, .62 + .5 * fl, (h0 - hz) / e));
   if (${HIQ} && t < 45.) { let q = p.xz * 5.2 + vec2f(1.3, .7) * g.cam.w; let q2 = p.zx * 11. - vec2f(.9, 1.6) * g.cam.w; n = normalize(n + vec3f(vn2(q) - .5 + .5 * (vn2(q2) - .5), 0., vn2(q + 31.) - .5 + .5 * (vn2(q2 + 17.) - .5)) * .13 * ss(45., 6., t)); } // cat's-paws
+  if (g.wx.y > .01 && t < 34.) { let q = p.xz * 17.; let w = floor(g.cam.w * 9.); n = normalize(n + vec3f(vn2(q + w * 7.3) - .5, 0., vn2(q.yx + w * 3.1 + 40.) - .5) * .22 * g.wx.y * ss(34., 5., t)); } // pitted by rain
   // a slope facing away from the eye is hidden behind the one in front
   let fa = dot(n, rd); if (fa > -.02) { n = normalize(n - rd * (fa + .02)); }
   var R = reflect(rd, n); R.y = abs(R.y) + .012; R = normalize(R); let F = .02 + .98 * pow(1. - sat(dot(n, -rd)), 5.) * (1. - .35 * fl);
@@ -154,7 +155,7 @@ fn ocean(ro: vec3f, rd: vec3f, t0: f32, j: f32) -> vec3f {
   c = c * (1. - F * ss(.0, .25, dp)) + rf * F * ss(.0, .25, dp) + sp;
   // whitecaps, and the ring of foam left by the jump
   let fq = p.xz + vec2f(1.1, .5) * g.cam.w * .3; let fn1 = fb2(fq * 2.6 + .5 * vn2(fq * 1.1), 6);
-  var fm = ss(.60 - .22 * g.sn.w, .80 - .16 * g.sn.w, up) * ss(.42, .66, fn1) * ss(.50, .72, vn2(fq / 21.)) * .8 * ss(600., 60., t);
+  var fm = ss(.60 - .22 * g.wv.y, .80 - .16 * g.wv.y, up) * ss(.42, .66, fn1) * ss(.50, .72, vn2(fq / 21.)) * .8 * ss(600., 60., t);
   let dq = p.xz - g.av.xy; let r = length(dq); let s = g.av.z; let R1 = 1.2 + 3.4 * sqrt(s); fm = max(fm, (ss(1.6, 0., abs(r - R1)) * .9 + ss(R1, 0., r) * .6) * ss(.36, .60, fn1 + .22 * exp(-s)) * exp(-s * .22));
   if (dp < 6.) { let w = vn2(p.xz * .13) * 5.; let s1 = sin(dp * 2.1 + g.cam.w * .75 + w); fm = max(fm, ss(.80, .99, s1) * ss(3.2, .5, dp) * ss(.30, .56, fn1) * .85); fm = max(fm, ss(.26 + .16 * sin(g.cam.w * .75 + w), .02, dp) * ss(.24, .5, fn1) * .95); }
   c = mix(c, vec3f(1.0, .96, .90) * (.55 * g.dn.rgb + .6 * g.sn.rgb * max(dot(n, g.sa.xyz), 0.)), sat(fm));
@@ -167,10 +168,15 @@ struct FO { @location(0) c: vec4f, @builtin(frag_depth) z: f32 };
   if (shoal && rd.y < 0.) { let q = ro.xz + rd.xz * ts; if (lin(q) && lh0(q) > 2.) { var o: FO; o.c = vec4f(.1, .1, .08, 1.); o.z = 1e-7; return o; } } // the sea there lies under the island, whose ground covers this pixel
   let L = islands(ro, rd, min(ts, 1.2e4)); if (L.w > 0.) { c = L.rgb; } else if (rd.y < -.0004) { c = ocean(ro, rd, ts, j); } else { c = sky(rd, j); }
   if (rd.y > -.05) { c = gulls(ro, rd, c, tOut); }
-  let rn = g.wx.y; if (rn > .01) { // rain: a grey veil towards the horizon, streaks close by
-    c = mix(c, dome(normalize(vec3f(rd.x, .03, rd.z))), rn * .5 * exp(-abs(rd.y) * 9.)); let u = i.uv / g.up.w;
-    for (var k = 0; k < 3; k++) { let f = f32(k); let sc = 16. + 15. * f; let x = (u.x + u.y * (.10 + .03 * f)) * sc + f * 5.3; let id = floor(x); let y = u.y * (1.1 + .5 * f) + g.cam.w * (3.1 - .5 * f) + ha(vec3f(id, f, 1.)) * 9.;
-      let on = step(.45, ha(vec3f(id, floor(y), f + 3.))); c += (g.dn.rgb * .30 + .012) * on * ss(.10, .0, abs(fract(x) - .5)) * ss(.0, .5, fract(y)) * ss(1., .8, fract(y)) * rn * (.42 - .1 * f) * ss(.9, .5, abs(rd.y)); }
+  let rn = g.wx.y; if (rn > .01) { // rain far off: distance greys over, and showers hang slanting under the clouds (the drops themselves: vsRN in land.js)
+    let hz = dome(normalize(vec3f(rd.x, .03, rd.z))); c = mix(c, hz, rn * (1. - exp(-min(select(tOut, L.w, L.w > 0.), 9e3) / 5200.)) * exp(-abs(rd.y) * 7.));
+    if (rd.y > 0. && rd.y < .5) { let a = atan2(rd.x, -rd.z) + rd.y * .22; let f = vec2f(cos(a), sin(a)); let v = ss(.30, .90, vn2(f * 5.5 + g.cam.w * .006 + 40.)) * (.62 + .38 * vn2(vec2f(a * 46., rd.y * 2.2 + g.cam.w * .25))); c = mix(c, hz * .74, rn * v * .45 * ss(.5, .12, rd.y)); }
+  }
+  if (g.wv.w > .01) { // the bow: 42 degrees round the point opposite the sun, red outside; a fainter one, the other way about, at 52
+    let a = degrees(acos(clamp(-dot(rd, g.sa.xyz), -1., 1.))); let q = vec2f((a - 40.3) / 2.2, (53.6 - a) / 3.2); let e = vec3f(.86, .50, .17);
+    let b1 = exp(-pow((q.x - e) / vec3f(.21, .20, .19), vec3f(2.))); let b2 = exp(-pow((q.y - e) / vec3f(.23, .22, .21), vec3f(2.)));
+    let k = g.wv.w * ss(150., 900., select(tOut, L.w, L.w > 0.)) * (.72 + .28 * vn2(rd.xz * 9. + g.cam.w * .02)) * ss(-.10, .02, rd.y);
+    c = c * (1. - .10 * k * ss(42., 43.5, a) * ss(50.5, 49., a)) + g.sn.rgb * k * (vec3f(1., .86, .90) * (b1 * .60 + b2 * .19) + .055 * ss(41., 36., a) * ss(8., 34., a));
   }
   var o: FO; o.c = fin(c); o.z = select(1e-7, g.fwd.w / max(tOut * dot(rd, g.fwd.xyz), 1e-3), tOut < 9e5); return o;
 }

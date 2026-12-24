@@ -68,7 +68,7 @@ function gameLoad() {
     (s.z || []).forEach((o, c) => { if (o && c < 4) { puzzleRestore(c); relicFree(24 + c); } });
   }
   if (s && s.v === 1) { if (Number.isFinite(s.h)) SKY.h = clamp(s.h, 0, 23.99); if (Array.isArray(s.s)) for (let i = 0; i < 5; i++) if (s.s[i]) { DP.seen[i] = 1; seenN++; } FIN.done = s.e ? 1 : 0; SKY.told = s.k ? 1 : 0; LT.on = LT.k = s.l ? 1 : 0; if (CHAPS.some((_, c) => qSteps(c).includes(s.q)) && !qDone(s.q)) qFollow(s.q, true); } else if (!CAP) SKY.h = 9.5;
-  if (CAP) SKY.next = 1e9;
+  if (CAP) SKY.left = 1e9; else { do nextSky(); while (SKY.kind === 'storm'); skyAll(SKY.kind); }
   // a dive saved before the caves were dug anew may be inside the rock: up to the open water above it
   if (solidAt(F[CX], F[CY], F[CZ]) > 0.1) F[CY] = dryAt(F[CX], F[CZ]) ? landUp(F[CX], F[CY], F[CZ]) : min(hAt(F[CX], F[CZ]) + 4, -2);
   if (s && s.v === 1) { wildLoad(s); diveT = +s.pt || 0; } statLoad(); reelLoad(); F[LGX] = F[CX]; F[LGY] = F[CY]; F[LGZ] = F[CZ]; progress(); saveOff = false;

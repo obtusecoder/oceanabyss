@@ -56,8 +56,8 @@ const tMap = tex(512, 512, 'rgba8unorm', TU.TEXTURE_BINDING | TU.COPY_DST);
 await say('Shaping the ocean floor…', 0.12, 900);
 await genHeight(); // the 5 km open-ocean seabed (outer.js)
 
-const UB = new Float32Array(144), UBS = new Float32Array(144), UBS2 = new Float32Array(144);
-const ubo = device.createBuffer({ size: 576, usage: BU.UNIFORM | BU.COPY_DST }), uboS = device.createBuffer({ size: 576, usage: BU.UNIFORM | BU.COPY_DST }), uboS2 = device.createBuffer({ size: 576, usage: BU.UNIFORM | BU.COPY_DST });
+const UB = new Float32Array(152), UBS = new Float32Array(152), UBS2 = new Float32Array(152);
+const ubo = device.createBuffer({ size: 608, usage: BU.UNIFORM | BU.COPY_DST }), uboS = device.createBuffer({ size: 608, usage: BU.UNIFORM | BU.COPY_DST }), uboS2 = device.createBuffer({ size: 608, usage: BU.UNIFORM | BU.COPY_DST });
 const WT = new Float32Array(4), uboW = device.createBuffer({ size: 16, usage: BU.UNIFORM | BU.COPY_DST });
 
 const VF = SS.VERTEX | SS.FRAGMENT;
@@ -787,7 +787,7 @@ function swim(dt, turn, mf, mr, mu, bst) {
   const kick = 1 + 0.22 * (1 - b) * sin(F[STP]);
   const T = (13.5 * (1 - (inWreck ? 0.6 : 0.3 * tight)) * kick * (1 - b) + 68 * (1 - 0.45 * tight) * b), k1 = 0.9, k2 = 0.15 * (1 - b) + 0.021 * b;
   // water velocity: a slow wandering drift, plus the swell's orbital motion fading over the top 15 m; still in the wreck
-  const sw = inWreck ? 0 : (0.55 + 1.15 * SKY.s) * exp(F[CY] / (7 + 5 * SKY.s)), dr = inWreck ? 0 : 0.16;
+  const sw = inWreck ? 0 : (0.55 + 1.15 * SKY.sw) * exp(F[CY] / (7 + 5 * SKY.sw)), dr = inWreck ? 0 : 0.16;
   const wx = dr * sin(t * 0.05 + F[CZ] * 0.004) + sw * sin(t * 0.9 + F[CX] * 0.09), wz = dr * cos(t * 0.041 + F[CX] * 0.003) + sw * 0.4 * cos(t * 0.9 + F[CX] * 0.09);
   const wy = sw * 0.6 * cos(t * 0.9 + F[CX] * 0.09) + 0.05 * sin(F[BRE] * TAU); // lungs: rise a little breathing in
   if (!F[AIR] && sub > 0.99 && F[CY] > 1.6) { F[AIR] = 1; AR.auto = 1; AR.dive = F[CY]; } // off a cliff or a ledge
@@ -800,7 +800,7 @@ function swim(dt, turn, mf, mr, mu, bst) {
   // at the surface: fast enough and the diver leaps clear of it; holding Space lifts the head out for a look around
   if (y > -0.9) {
     if (vy > 5.5 && b > 0.25) { leapOff(vx, vy, vz); return camera(dt, turn, mr, on, b, sw); }
-    vy = 0; y = F[CY] + ((mu > 0 ? 0.75 + (0.18 + 0.3 * SKY.s) * sin(t * 0.9) : -1) - F[CY]) * (1 - exp(-dt * 5));
+    vy = 0; y = F[CY] + ((mu > 0 ? 0.75 + (0.18 + 0.3 * SKY.sw) * sin(t * 0.9) : -1) - F[CY]) * (1 - exp(-dt * 5));
   } else if (y < -262) y = -262;
   F[VX] = vx; F[VY] = vy; F[VZ] = vz; F[MX] = x - F[CX]; F[MY] = y - F[CY]; F[MZ] = z - F[CZ];
   hitV = 0; hardNear(F[CX], F[CY], F[CZ]); collide(); F[NEARD] = CS[0]; F[GRD] = 0;
@@ -1049,7 +1049,7 @@ if (CAP) {
   window.__levels = async (on) => { sound(); for (const k in VOLS) setLevel(k, k === 'all' || on.includes(k) ? 1 : 0); menu = false; F[SPD] = 1; const an = new AnalyserNode(AC, { fftSize: 2048 }); OUT.connect(an); await new Promise((r) => setTimeout(r, 900)); let e = 0, n = 0; const d = new Float32Array(2048); for (let i = 0; i < 30; i++) { if (i === 3) for (const k in VOLS) if (k !== 'all') preview(k); F[BST] = 1; await new Promise((r) => setTimeout(r, 60)); an.getFloatTimeDomainData(d); for (const v of d) { e += v * v; n++; } } OUT.disconnect(an); return sqrt(e / n); };
   window.__audio = async () => { sound(); for (let i = 0; i < 40; i++) { step(50); sfx |= i === 20 ? 30 : 0; await new Promise((r) => setTimeout(r, 50)); } return AC.state; };
   window.__bench = async (n) => { menu = false; window.__nodraw = 1; dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB' })); for (let i = 0; i < n; i++) { F[LAST] += 200; step(200); } return info.textContent; };
-  window.__sky = (h, s = 0, fl = 0) => { SKY.h = h; SKY.s = s; skySet(h, s, fl); }; window.__S = SKY; window.__D = DP; window.__come = deepCome; window.__fin = FIN; window.__take = (i) => takeRelic(i); window.__bell = BELL; window.__use = puzzleUse; window.__clue = clue; window.__land = LAND; window.__lt = LT; window.__at = (x, z) => landAt(x, z); window.__home1 = () => { toFront(); return [HOME[0], HOME[1], HOME[2]]; }; window.__ls = LS; window.__pos = () => [F[CX], F[CY], F[CZ]]; window.__rel = (i) => !!RELGOT[i]; window.__use2 = () => { const u = landUse(); return u && u.label; }; window.__air1 = () => [F[AIR], F[GRD], F[SUB], AR.dive]; window.__wc = WCO; window.__wp = (t) => { whalePos(t); return WP3.slice(); }; window.__log = LOG; window.__PG = PGD; window.__sfx = () => sfx;
+  window.__sky = (h, s = 0, fl = 0) => { SKY.h = h; skyAll(s > 0.5 ? 'storm' : 'sunny', s); skySet(h, s, fl); }; window.__wx = (k) => { skyAll(k); SKY.left = 1e9; skySet(SKY.h, SKY.s, 0); }; window.__wk = WX; window.__pud = (w, p) => { SKY.wet = w; SKY.pud = p; }; window.__S = SKY; window.__D = DP; window.__come = deepCome; window.__fin = FIN; window.__take = (i) => takeRelic(i); window.__bell = BELL; window.__use = puzzleUse; window.__clue = clue; window.__land = LAND; window.__lt = LT; window.__at = (x, z) => landAt(x, z); window.__home1 = () => { toFront(); return [HOME[0], HOME[1], HOME[2]]; }; window.__ls = LS; window.__pos = () => [F[CX], F[CY], F[CZ]]; window.__rel = (i) => !!RELGOT[i]; window.__use2 = () => { const u = landUse(); return u && u.label; }; window.__air1 = () => [F[AIR], F[GRD], F[SUB], AR.dive]; window.__wc = WCO; window.__wp = (t) => { whalePos(t); return WP3.slice(); }; window.__log = LOG; window.__PG = PGD; window.__sfx = () => sfx;
   window.__poses = () => POSES.map((p) => p.slice());
   window.__h = (x, z) => hAt(x, z);
   window.__jel = () => Array.from(JEL);

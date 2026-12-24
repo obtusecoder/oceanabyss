@@ -48,7 +48,7 @@ function photoMove(dt) {
 const PHP = new Float64Array(6);
 function photoTick(dt) {
   if ((PH.seeT -= dt) <= 0) { PH.seeT = 0.4; photoSee(); }
-  skySet(PH.h >= 24 ? 0 : PH.h, PH.s, 0); if (!PH.move) return; const D = PH.F; for (let i = 0; i < 3; i++) { PHP[i] = F[CX + i]; PHP[i + 3] = F[VX + i]; F[CX + i] = D[CX + i]; F[VX + i] = 0; }
+  skySet(PH.h >= 24 ? 0 : PH.h, PH.s, 0, abs(PH.s - SKY.s) > 0.03); if (!PH.move) return; const D = PH.F; for (let i = 0; i < 3; i++) { PHP[i] = F[CX + i]; PHP[i + 3] = F[VX + i]; F[CX + i] = D[CX + i]; F[VX + i] = 0; }
   fauna(dt); critters(dt); more(dt); for (let i = 0; i < 3; i++) { F[CX + i] = PHP[i]; F[VX + i] = PHP[i + 3]; }
 }
 // ---- focus and colour, a pass of their own after the finished picture. The middle of the frame is sharp

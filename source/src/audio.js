@@ -84,13 +84,13 @@ function mkSound(ac) {
     if (q & 2) [0, 7, 12, 16].forEach((n, i) => play(fx, t + i * 0.16, 293.7 * pow(2, n / 12), 293.7 * pow(2, n / 12), 3.2, 0.085, 0.05));
     if (q & 4) [12, 19, 24].forEach((n, i) => play(fx, t + i * 0.09, 293.7 * pow(2, n / 12), 293.7 * pow(2, n / 12), 1.8, 0.07, 0.01));
     if (q & 4096) toll(); if (q & 16384) choir(); if (q & 8192) { const f = rr(150, 230); play(whale, t, f, f * 1.7, 2.6, 0.2, 1, rr(-0.5, 0.5)); play(whale, t + 2.3, f * 1.5, f * 0.8, 3, 0.16, 1, rr(-0.5, 0.5)); }
-    const st = SKY.s * (F[CVK] > 0.5 || front ? 0 : 1), up_ = F[CY] > 0, dp = exp(min(F[CY], 0) / 14); rain.gain.setTargetAtTime(st > 0.25 ? (st - 0.25) * (up_ ? 1.5 : 0.7 * dp) : 0, t, 0.4); rainF.frequency.setTargetAtTime(up_ ? 3200 : 1300, t, 0.1);
+    const st = SKY.s * (F[CVK] > 0.5 || front ? 0 : 1), rq = SKY.r * (F[CVK] > 0.5 || front ? 0 : 1), up_ = F[CY] > 0, dp = exp(min(F[CY], 0) / 14); rain.gain.setTargetAtTime(rq * (up_ ? 1.12 : 0.52 * dp), t, 0.4); rainF.frequency.setTargetAtTime(up_ ? 3200 : 1300, t, 0.1);
     if (q & 2048 && st > 0) { const g = roll.gain, v = up_ ? 1.5 : 0.35 + 0.75 * dp; rollF.frequency.setTargetAtTime(up_ ? 320 : 130, t, 0.05); g.cancelScheduledValues(t); g.setTargetAtTime(v, t, 0.06); g.setTargetAtTime(v * 0.35, t + 0.5, 0.25); g.setTargetAtTime(v * 0.6, t + 1.3, 0.3); g.setTargetAtTime(0, t + 2.2, 1.1); }
     if (q & 8) play(knock, t, 95, 42, 0.35, 0.3, 0.006);
     if (q & 16) play(fx, t, 1900, 1500, 0.05, 0.04, 0.003);
     // caves: the sea falls silent, drips echo; footsteps, splashes, a jump
     const cv = F[CVK], dry = UB[81]; if (cv > 0.5) { wash.gain.setTargetAtTime(0, t, 0.5); rum.gain.setTargetAtTime(dry ? 0.03 : 0.16, t, 0.6); }
-    const open = F[CY] > 0; wind.gain.setTargetAtTime(open ? 0.22 + 0.45 * SKY.s + 0.4 * min(v / 20, 1) : 0, t, open ? 0.12 : 0.05); if (open) rum.gain.setTargetAtTime(0.02, t, 0.1);
+    const open = F[CY] > 0; wind.gain.setTargetAtTime(open ? 0.2 + 0.5 * SKY.w + 0.4 * min(v / 20, 1) : 0, t, open ? 0.12 : 0.05); if (open) rum.gain.setTargetAtTime(0.02, t, 0.1);
     if (cv > 0.9 && t > tK) { const f = rr(700, 1900); play(amb, t, f, f * rr(1.3, 1.9), 0.09, rr(0.02, 0.07), 0.003); tK = t + rr(0.4, dry ? 1.6 : 5); }
     if (q & 64) play(step_, t, rr(120, 160), 60, 0.12, 0.16, 0.004); if (q & 128) play(splash, t, rr(300, 420), rr(700, 900), 0.18, 0.05, 0.03); if (q & 256) for (let i = 0; i < 5; i++) play(splash, t + i * 0.05, rr(250, 600), rr(700, 1200), 0.2, 0.09, 0.01);
     if (q & 512) play(splash, t, 130, 70, 0.22, 0.28, 0.008); // brushed against an animal
