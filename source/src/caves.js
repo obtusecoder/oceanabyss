@@ -268,8 +268,8 @@ function dressCaves(meshIds) { // meshIds: [plain, close by] of every shape of d
     else if (g.t === 5 && r < 0.6) { if (rnd() < 0.12) put(1 + (rnd() * 2 | 0), x, y - dn + 0.1, z, rr(0.3, 0.8), qRand(), 11); }
     else if (rnd() < 0.4) put(0, x, y - dn - 0.4, z, rr(0.6, g.t === 4 ? 4 : 2.2), qAxis(0, 1, 0, rnd() * 6), 11); else if (rnd() < 0.5) put(1 + (rnd() * 2 | 0), x, y - dn + 0.15, z, rr(0.5, g.t === 3 ? 3 : 1.6), qRand(), 11); }
   // at the mouths: dripstone hanging in the opening, blocks fallen from the cliff
-  for (const e of CAVE.ents) if (e.k < 4) for (let k = 0; k < 70; k++) {
-    const hang = k < 34 && e.k !== 3, a = rr(-1.35, 1.35), r = rr(0.5, 1) * (e.r + 6), u = hang ? rr(-12, 1) : e.k === 3 ? cos(a * 2.3) * (e.r + rr(4, 13)) : 4 + cos(a) * r, v = hang ? rr(-7, 7) : e.k === 3 ? sin(a * 2.3) * (e.r + rr(4, 13)) : sin(a) * r * 1.25, x = e.x + e.f[0] * u - e.f[1] * v, z = e.z + e.f[1] * u + e.f[0] * v;
+  for (const e of CAVE.ents) if (e.k < 4) for (let k = 0; k < (LV ? 34 : 70); k++) {
+    const hang = k < (LV ? 14 : 34) && e.k !== 3, a = rr(-1.35, 1.35), r = rr(0.5, 1) * (e.r + 6), u = hang ? rr(-12, 1) : e.k === 3 ? cos(a * 2.3) * (e.r + rr(4, 13)) : 4 + cos(a) * r, v = hang ? rr(-7, 7) : e.k === 3 ? sin(a * 2.3) * (e.r + rr(4, 13)) : sin(a) * r * 1.25, x = e.x + e.f[0] * u - e.f[1] * v, z = e.z + e.f[1] * u + e.f[0] * v;
     if (hang) { const y = e.h + 1.5; if (caveD(x, y, z) > -0.6) continue; const t = wall(x, y, z, 0, 1, 0); if (t < 2.5 || y + t > hAt(x, z) - 1.6 || [0.8, 1.5, 2.2].some((q) => caveD(x, y + t + q, z) <= 0.2)) continue; put(0, x, y + t + 0.3, z, min(rr(0.6, 2.6), t * 0.42), qMul(qAxis(1, 0, 0, PI), qAxis(0, 1, 0, rnd() * 6)), 11); continue; }
     if (e.k !== 3 && abs(v) < 4.4) continue; const s = rnd() < 0.22 ? rr(1.1, 2.3) : rr(0.25, 0.9), y = hAt(x, z); if (y > e.h + 3) continue; I[1 + (rnd() * 2 | 0)].push(x, y + s * 0.1, z, s, ...qRand(), 1, rnd(), 1, 0); }
   // crystals: clusters growing out of the walls

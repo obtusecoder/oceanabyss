@@ -337,8 +337,8 @@ fn caus2(p: vec3f, d: f32) -> f32 {
 var<private> openSea: bool = false; // set for the seabed itself: its far, coarser patches may dip below the exact height
 fn day(p: vec3f) -> f32 {
   if (g.cv.x <= 0. || openSea) { return 1.; } var h = hS(p.xz).x - p.y; // just inside a mouth in a cliff the light still comes in from the side
-  if (h > 2. && h < 24.) { let q = min(min(hS(p.xz + vec2f(5., 0.)).x, hS(p.xz - vec2f(5., 0.)).x), min(hS(p.xz + vec2f(0., 5.)).x, hS(p.xz - vec2f(0., 5.)).x)) - p.y; h = mix(max(q, 0.), h, .22 + .78 * ss(12., 24., h)); }
-  return exp(-max(h - 2., 0.) / 7.5);
+  if (${LV < 1} && h > 2. && h < 24.) { let q = min(min(hS(p.xz + vec2f(5., 0.)).x, hS(p.xz - vec2f(5., 0.)).x), min(hS(p.xz + vec2f(0., 5.)).x, hS(p.xz - vec2f(0., 5.)).x)) - p.y; h = mix(max(q, 0.), h, .22 + .78 * ss(12., 24., h)); }
+  return exp(-max(h - ${LV < 1 ? '2.' : '6.'}, 0.) / 7.5);
 }
 // length of the line of sight that runs through water
 fn wet(p: vec3f, d: f32) -> f32 {
