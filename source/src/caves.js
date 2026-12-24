@@ -99,6 +99,10 @@ struct C { o: vec4f, s: vec4u };            // chunk: corner; first capsule, cou
 @group(0) @binding(2) var<storage, read_write> O: array<f32>;
 @group(0) @binding(3) var<uniform> CHM: array<vec4f, 8>; // chambers: x, water level, z, 0; direction inland x, z
 @group(0) @binding(4) var<uniform> GR: array<vec4f, ${GREAT.length * 26}>; // caverns: middle + kind; half size + turn; 24 pieces
+/*ISLE*/
+@group(0) @binding(5) var HT: texture_2d<f32>; // the seabed as it stands, island included
+fn hT(p: vec2f) -> f32 { let q = (p - ${W0}.) / ${WC}. - .5; let i = vec2i(floor(q)); let f = fract(q); return mix(mix(textureLoad(HT, i, 0).x, textureLoad(HT, i + vec2i(1, 0), 0).x, f.x), mix(textureLoad(HT, i + vec2i(0, 1), 0).x, textureLoad(HT, i + vec2i(1, 1), 0).x, f.x), f.y); }
+fn Hc(p: vec2f) -> vec2f { if (max(abs(p.x - ISLE.x), abs(p.y - ISLE.y)) < ISLE.z) { return vec2f(hT(p)); } return Hw(p); }
 // a great cavern: x distance to its rock, y how far inside its shell, z height over its floor
 fn great(k: u32, p: vec3f, nz: f32) -> vec3f {
   let O = GR[k * 26u]; let E = GR[k * 26u + 1u]; let t = i32(O.w); let w = p - O.xyz; let ca = cos(E.w); let sa = sin(E.w);
@@ -133,7 +137,7 @@ fn smn(a: f32, b: f32, k: f32) -> f32 { let h = max(k - abs(a - b), 0.) / k; ret
   }
   // rock: broad bulges, knobbly walls, bedding ledges; calmer just under the seabed, or it breaks through beside a sinkhole's rim
   var nz = (fbm(p * .10 + 5., 3) - .5) * 4. + (fbm(p * .42, 2) - .5) * 1.5 + abs(fract(p.y * .27 + vn(p * .06) * 2.) - .5) * .9 - .22;
-  if (c.s.z > 0u) { nz *= mix(.25, 1., ss(1., 9., Hw(p.xz).x - p.y)); }
+  if (c.s.z > 0u) { nz *= mix(.25, 1., ss(1., 9., Hc(p.xz).x - p.y)); }
   if (c.s.w > 4u) { // in a cavern the passages only open its shell
     let e = great(c.s.w - 5u, p, nz); d = min(d + nz + 60. * ss(-3., -9., e.y) * ss(-3., 1.5, e.z), e.x);
   } else if (c.s.w > 0u) {
@@ -144,7 +148,7 @@ fn smn(a: f32, b: f32, k: f32) -> f32 { let h = max(k - abs(a - b), 0.) / k; ret
     let tn = d + nz * ss(17., 24., length(q.xz)) + 60. * ss(-6., -3., u);
     d = min(tn, vc);
   } else { d += nz; }
-  if (c.s.z > 0u) { d = min(d, Hw(p.xz).x - p.y); }
+  if (c.s.z > 0u) { d = min(d, Hc(p.xz).x - p.y); }
   O[ci * n * n * n + l.x + n * (l.y + n * l.z)] = clamp(d, -4., 4.);
 }
 `;
@@ -162,11 +166,12 @@ async function buildCaves() {
   const CHM = new Float32Array(32); CAVE.ch.forEach((c, i) => { CHM.set([c.x, c.W, c.z, 0, c.dx, c.dz, 0, 0], i * 8); });
   const GRU = new Float32Array(GREAT.length * 104); GREAT.forEach((g, i) => { GRU.set([g.x, g.y, g.z, g.t, ...g.e, g.a], i * 104); g.cols.forEach((c, k) => GRU.set(c, i * 104 + 8 + k * 4)); });
   let hs = 7; for (const v of GRU) hs = Math.imul(hs ^ round(v * 100), 16777619); for (const v of LS) hs = Math.imul(hs ^ round(v * 100), 16777619); for (const v of CHM) hs = Math.imul(hs ^ round(v * 100), 16777619);
+  for (const e of CAVE.ents) for (let k = -16; k <= 16; k += 4) hs = Math.imul(hs ^ round((hAt(e.x + k, e.z) + hAt(e.x, e.z + k)) * 100), 16777619);
   const pack = await memo('caves', W_CAVE + hs + nC, async () => {
-    const N3 = CNS ** 3, B = 48, p = device.createComputePipeline({ layout: 'auto', compute: { module: mod(W_CAVE), entryPoint: 'main' } }), bs = buf(new Float32Array(LS), BU.STORAGE), bu = buf(CHM, BU.UNIFORM), bg = buf(GRU, BU.UNIFORM), size = B * N3 * 4;
+    const N3 = CNS ** 3, B = 48, p = device.createComputePipeline({ layout: 'auto', compute: { module: mod(W_CAVE.replace('/*ISLE*/', `const ISLE = vec3f(${IMX}., ${IMZ}., ${LIN - 6}.);`)), entryPoint: 'main' } }), bs = buf(new Float32Array(LS), BU.STORAGE), bu = buf(CHM, BU.UNIFORM), bg = buf(GRU, BU.UNIFORM), size = B * N3 * 4;
     const bo = device.createBuffer({ size, usage: BU.STORAGE | BU.COPY_SRC }), rd = [0, 1].map(() => device.createBuffer({ size, usage: BU.MAP_READ | BU.COPY_DST })), grid = new Int8Array(nC * 4913), info = new Uint32Array(nC * 4);
     let VB = new ArrayBuffer(1 << 24), vf = new Float32Array(VB), vs = new Int8Array(VB), nv = 0, IB = new Uint16Array(1 << 22), ni = 0;
-    const run = (o) => { const n = min(B, nC - o), bc = buf(new Uint8Array(CK, o * 32, n * 32), BU.STORAGE), e = device.createCommandEncoder(), c = e.beginComputePass(); c.setPipeline(p); c.setBindGroup(0, device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: [bs, bc, bo, bu, bg].map((buffer, binding) => ({ binding, resource: { buffer } })) })); c.dispatchWorkgroups(CNS / 4, CNS / 4, n * CNS / 4); c.end(); const r = rd[(o / B) & 1]; e.copyBufferToBuffer(bo, 0, r, 0, size); Q.submit([e.finish()]); return r.mapAsync(GPUMapMode.READ).then(() => [r, n, bc]); };
+    const run = (o) => { const n = min(B, nC - o), bc = buf(new Uint8Array(CK, o * 32, n * 32), BU.STORAGE), e = device.createCommandEncoder(), c = e.beginComputePass(); c.setPipeline(p); c.setBindGroup(0, device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: [...[bs, bc, bo, bu, bg].map((buffer, binding) => ({ binding, resource: { buffer } })), { binding: 5, resource: tH.createView() }] })); c.dispatchWorkgroups(CNS / 4, CNS / 4, n * CNS / 4); c.end(); const r = rd[(o / B) & 1]; e.copyBufferToBuffer(bo, 0, r, 0, size); Q.submit([e.finish()]); return r.mapAsync(GPUMapMode.READ).then(() => [r, n, bc]); };
     let next = run(0);
     for (let o = 0; o < nC; o += B) {
       const [r, n, bc] = await next; if (o + B < nC) next = run(o + B); const all = new Float32Array(r.getMappedRange());

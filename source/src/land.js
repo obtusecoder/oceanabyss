@@ -91,7 +91,7 @@ function landStuff(D) {
   rseed(4417); const e = LAND.edge; for (const [x, y, z, a, b, c] of [...HUT, HTAB]) { const p = hutW(x, y, z); lBox(...p, a, b, c, LAND.hut.a); }
   lBox(e[0] + 0.6, e[1] + 0.12, e[2], 3.4, 0.1, 0.8); // the plank over the cliff
   const S = LAND.start; LAND.boat = [S[0] + 9, 0, S[1] - 11, 0.5]; LAND.boat[1] = landAt(LAND.boat[0], LAND.boat[2]); lBox(LAND.boat[0], LAND.boat[1] + 0.3, LAND.boat[2], 0.7, 0.45, 2, LAND.boat[3]);
-  const sl = (x, z) => hypot(landAt(x + 1, z) - landAt(x - 1, z), landAt(x, z + 1) - landAt(x, z - 1)) / 2, off = (x, z) => D[floor(x - LX + LHF) + floor(z - LZ + LHF) * LN], clear = (x, z, r) => off(x, z) > r && hypot(x - LAND.hut.x, z - LAND.hut.z) > r + 3.6 && hypot(x - LAND.tw[0], z - LAND.tw[2]) > r + 7 && hypot(x - LAND.boat[0], z - LAND.boat[2]) > r + 2;
+  const sl = (x, z) => hypot(landAt(x + 1, z) - landAt(x - 1, z), landAt(x, z + 1) - landAt(x, z - 1)) / 2, off = (x, z) => D[floor(x - IMX + LHF) + floor(z - IMZ + LHF) * LN], clear = (x, z, r) => off(x, z) > r && hypot(x - LAND.hut.x, z - LAND.hut.z) > r + 3.6 && hypot(x - LAND.tw[0], z - LAND.tw[2]) > r + 7 && hypot(x - LAND.boat[0], z - LAND.boat[2]) > r + 2;
   for (let t = 0; t < 6000 && LAND.palms.length < 44; t++) { const a = PI + rr(-1.5, 1.5), r = rr(60, 150), x = LX + cos(a) * r, z = LZ + sin(a) * r, h = landAt(x, z); if (h < 1.7 || h > 24 || sl(x, z) > 0.55 || !clear(x, z, 2.4) || LAND.palms.some((p) => hypot(p[0] - x, p[2] - z) < 4.2)) continue; LAND.palms.push([x, h - 0.15, z, rr(6, 10.5), rr(0.8, 3), a + rr(-0.9, 0.9)]); }
   for (let t = 0; t < 9000 && LAND.rocks.length < 90; t++) { const a = rnd() * TAU, r = sqrt(rnd()) * 150, x = LX + cos(a) * r, z = LZ + sin(a) * r, h = landAt(x, z), s = t < 3000 ? rr(0.9, 2.3) : rr(0.25, 0.8); if (h < -0.4 || !clear(x, z, s + 1.4) || sl(x, z) < (h > 3 ? 0.35 : 0) || sl(x, z) > 1.5 || LAND.rocks.length > 26 && s > 0.85) continue; LAND.rocks.push([x, h - s * 0.12, z, s]); }
   // boulders all over the new land; everything solid is filed by place, so that finding what is near stays quick
@@ -176,17 +176,17 @@ function landAO(x, z, rad, k) {
 const LMAT = { stone: 0, wood: 1, brass: 2, thatch: 3, glass: 4, trunk: 5, rib: 6, plaster: 7, silver: 8, rubble: 9, mortar: 10, bark: 11 };
 // trees, banana plants, ferns and ground cover, thickest in the shade of the groves
 function jungle(H, leaf, sl) {
-  rseed(7177); const E = LAND.edge, any = () => { do { const x = IMX + rr(-430, 430), z = IMZ + rr(-430, 430); if (landAt(x, z) > 2.5) return [x, z]; } while (true); }, [tx, , tz] = LAND.tw, Dk = (x, z) => LAND.D[floor(x - IMX + LHF) + floor(z - IMZ + LHF) * LN], q3 = LV > 1 ? 0.3 : LV ? 0.65 : 1, solid = (x, z) => { const L = LAND.gr.get(gKey(x, z)); if (L) for (const q of L) if (hypot(q[0] - x, q[2] - z) < (q.length === 4 ? q[3] : 0.3)) return true; return false; };
+  rseed(7177); const E = LAND.edge, any = () => { do { const x = IMX + rr(-430, 430), z = IMZ + rr(-430, 430); if (landAt(x, z) > 2.5) return [x, z]; } while (true); }, [tx, , tz] = LAND.tw, Dk = (x, z) => LAND.D[floor(x - IMX + LHF) + floor(z - IMZ + LHF) * LN], q3 = LV > 1 ? 0.3 : LV ? 0.4 : 1, solid = (x, z) => { const L = LAND.gr.get(gKey(x, z)); if (L) for (const q of L) if (hypot(q[0] - x, q[2] - z) < (q.length === 4 ? q[3] : 0.3)) return true; return false; };
   const free = (x, z, d) => Dk(x, z) > d && hypot(x - LAND.hut.x, z - LAND.hut.z) > d + 3.4 && hypot(x - tx, z - tz) > d + 6.5 && hypot(x - E[0], z - E[2]) > d + 4;
   for (const [x, y, z, h, R] of LAND.trees) {
     landAO(x, z, R * 1.25, 0.5); const a = rnd() * TAU, ln = h * rr(0.02, 0.12), bz = h * rr(0.42, 0.55), at = (t) => [x + cos(a) * ln * t * t, y + h * t, z + sin(a) * ln * t * t], T = []; for (let k = 0; k <= 7; k++) T.push(at(k / 7 * 0.8)); const r0 = 0.024 * h;
     H.set(LMAT.bark, rnd()); H.tube(T, (t) => r0 * (1 - 0.72 * t + 0.9 * pow(1 - t, 9)), LV > 1 ? 6 : 9);
     const nl = 5 + rnd() * 4 | 0, lobes = [[at(0.9), R * 0.72]]; for (let q = 0; q < nl; q++) { const b = q * 2.4 + rnd(), u = rr(0.5, 0.86), r = R * rr(0.42, 0.62), d = R * rr(0.55, 0.85) * (1.25 - u * 0.6), c = at(u), p = [c[0] + cos(b) * d, c[1] + rr(-0.2, 0.5), c[2] + sin(b) * d], s = at(max(u - 0.24, 0.28)); lobes.push([p, r]); H.tube([s, [mix(s[0], p[0], 0.5), mix(s[1], p[1], 0.62), mix(s[2], p[2], 0.5)], p], (t) => r0 * 0.36 * (1 - 0.75 * t), 5); }
-    const top = y + h * 0.95, area = lobes.reduce((s, l) => s + l[1] * l[1], 0), n = (LV > 1 ? 150 : LV ? 300 : 560) * h / 8, C = at(0.72);
+    const top = y + h * 0.95, area = lobes.reduce((s, l) => s + l[1] * l[1], 0), n = (LV ? 150 : 560) * h / 8, C = at(0.72);
     for (const [c, r] of lobes) for (let k = n * r * r / area | 0; k--;) {
       const b = rnd() * TAU, cy = rr(-0.55, 1), sy = sqrt(1 - cy * cy), f = pow(rnd(), 0.35), nx = cos(b) * sy, nz = sin(b) * sy, p = [c[0] + nx * r * f, c[1] + cy * r * 0.78 * f, c[2] + nz * r * f];
       let ox = p[0] - C[0], oy = (p[1] - C[1]) * 1.3, oz = p[2] - C[2]; const l = hypot(ox, oy, oz) || 1; ox = nx * 0.6 + ox / l * 0.5; oy = cy * 0.6 + oy / l * 0.5 + 0.2; oz = nz * 0.6 + oz / l * 0.5; const m = hypot(ox, oy, oz);
-      const s = rr(0.55, 0.95) * (LV > 1 ? 1.55 : LV ? 1.25 : 1); leaf(p, s, b + rr(-1.1, 1.1), rr(-0.55, 0.7), 0.40 * s, 9, ox / m, oy / m, oz / m, clamp(0.22 + 0.5 * f * f + 0.42 * (p[1] - y - bz) / (top - y - bz), 0.16, 1));
+      const s = rr(0.55, 0.95) * (LV ? 1.55 : 1); leaf(p, s, b + rr(-1.1, 1.1), rr(-0.55, 0.7), 0.40 * s, 9, ox / m, oy / m, oz / m, clamp(0.22 + 0.5 * f * f + 0.42 * (p[1] - y - bz) / (top - y - bz), 0.16, 1));
     }
   }
   const spot = (n, tries, d, hs, slope, f, put) => { for (let t = 0, k = 0; t < tries && k < n; t++) { const a = rnd() * TAU, g = rnd(), P = g < 0.34 ? LAND.path[rnd() < 0.55 ? 3 : rnd() * 3 | 0] : rnd() < 0.75 ? LAND.trees : LAND.palms, T = P[rnd() * P.length | 0], w = g < 0.34, r = w ? 2 + rnd() * 5 : 0.5 + rnd() * 5.5, o = g < 0.76 ? null : any(), x = o ? o[0] : (w ? LX + T[0] : T[0]) + cos(a) * r, z = o ? o[1] : (w ? LZ + T[1] : T[2]) + sin(a) * r, h = landAt(x, z); if (h < hs || h > 46 || sl(x, z) > slope || !free(x, z, d) || solid(x, z) || rnd() > f(x, z) + (w ? 0.22 : 0)) continue; k++; put(x, h, z); } };
@@ -451,13 +451,14 @@ fn bladeT(t: f32, s: f32, p0: vec3f, len: f32, yaw: f32, tilt: f32, wd: f32, dro
   let p = p0 + d * len * t - vec3f(0., droop * len * t * t, 0.); let tg = d - vec3f(0., 2. * droop * t, 0.); return array<vec3f, 2>(p + sd * s * w, normalize(cross(sd, tg) + sd * s * .35));
 }
 // far cells are drawn with fewer leaves (landLeaves): the rest grow to fill in
-fn leafW(d: f32) -> f32 { return clamp(sqrt(d / ${LV > 1 ? 18 : LV ? 34 : 50}.), 1., 3.6); }
+fn leafW(d: f32) -> f32 { return clamp(sqrt(d / ${LV > 1 ? 18 : LV ? 22 : 50}.), 1., 3.6); }
 // plants with leaves of their own outline: a strip the width of the leaf, cut to shape in fsLF
 fn frond(vi: u32, p0: vec3f, len: f32, yaw: f32, tilt: f32, wd: f32, droop: f32, fold: f32) -> array<vec3f, 2> {
   let t = f32(vi >> 1u) / 4.; let s = f32(vi & 1u) * 2. - 1.; let d = vec3f(cos(yaw) * cos(tilt), sin(tilt), sin(yaw) * cos(tilt)); let sd = vec3f(-sin(yaw), 0., cos(yaw)); let p = p0 + d * len * t - vec3f(0., droop * len * t * t, 0.); let tg = normalize(d - vec3f(0., 2. * droop * t, 0.)); let n = cross(sd, tg);
   return array<vec3f, 2>(p + (sd * s + n * fold) * wd, normalize(n + sd * s * .3));
 }
-@vertex fn vsLF(@builtin(vertex_index) vi: u32, @location(0) a: vec4f, @location(1) b: vec4f, @location(2) c: vec4f) -> BO {
+@vertex fn vsLF(@builtin(vertex_index) v0: u32, @location(0) a: vec4f, @location(1) b: vec4f, @location(2) c: vec4f) -> BO {
+  let vi = select(v0, ((v0 - 16u) >> 1u) * 4u + (v0 & 1u), v0 >= 16u); // from 16: three rows instead of five, for leaves far off
   var o: BO; let kd = i32(b.w); if (kd < 6) { return vsLB(vi, a, b); } let r = fract(b.w); let d = distance(a.xyz, g.cam.xyz); let tree = kd == 9; var up = 0.; if (tree) { up = max(a.y - lh0(a.xz), 0.); } let w = leafW(d);
   let fl = sin(g.cam.w * (2.2 + r * 2.) + r * 40.) * (.03 + .13 * g.wv.x); let q = frond(vi, a.xyz + sway(a.xyz, up), a.w * mix(1., w, .6), b.x + fl, b.y + fl * .7, b.z * w, array<f32, 4>(.62, .60, .25, .22)[kd - 6], select(0., .22, kd == 6));
   let t = f32(vi >> 1u) / 4.; o.wp = q[0]; o.n = select(q[1], normalize(c.xyz + q[1] * select(-.35, .35, dot(q[1], c.xyz) > 0.)), dot(c.xyz, c.xyz) > .1); o.u = vec4f(t, f32(vi & 1u) * 2. - 1., b.w, d);
@@ -488,8 +489,8 @@ fn vsLB(vi: u32, a: vec4f, b: vec4f) -> BO {
 }
 fn vsLBs(vi: u32, a: vec4f, b: vec4f) -> vec4f { let k = b.w >= 1. && i32(b.w) != 3; let up = max(a.y - lh0(a.xz), 0.); let q = blade((vi >> 1u) * 4u + (vi & 1u), a.xyz + sway(a.xyz, select(up, 0., k)), a.w, b.x, b.y, b.z * 1.5, select(.55, .15, k), .5); return l.m * vec4f(q[0], 1.); }
 // two rings, both pushed ahead of the eye: fine blades underfoot, broader tufts beyond, thinned with the detail setting
-const GNA = ${LV > 1 ? 96 : LV ? 132 : 176}u; const GSA = ${LV > 1 ? '.235' : LV ? '.185' : '.15'};
-const GNB = ${LV > 1 ? 100 : LV ? 140 : 196}u; const GSB = ${LV > 1 ? '.60' : LV ? '.50' : '.42'};
+const GNA = ${LV > 1 ? 96 : LV ? 104 : 176}u; const GSA = ${LV > 1 ? '.235' : LV ? '.23' : '.15'};
+const GNB = ${LV > 1 ? 100 : LV ? 112 : 196}u; const GSB = ${LV > 1 ? '.60' : LV ? '.58' : '.42'};
 @vertex fn vsLG(@builtin(vertex_index) v0: u32, @builtin(instance_index) i0: u32) -> BO {
   var o: BO; let far = i0 >= 1048576u; let GN = select(GNA, GNB, far); let S = select(GSA, GSB, far); let ii = ((i0 & 1048575u) * 7919u) % (GN * GN); let bl = v0 / 8u; let vi = clamp(v0 % 8u, 1u, 6u) - 1u; let R = f32(GN) * S * .5; let fw = normalize(g.fwd.xz + vec2f(1e-4, 0.));
   let c = floor((g.cam.xz + fw * R * .72) / S) + vec2f(f32(ii % GN), f32(ii / GN)) - f32(GN / 2u); let r = vec4f(ha(vec3f(c, 1.)), ha(vec3f(c, 2.)), ha(vec3f(c, 3.)), ha(vec3f(c, 4.))); let bf = f32(bl); let xz = (c + r.xy + .5 * vec2f(sin(bf * 2.1 + r.x * 9.), cos(bf * 2.1 + r.x * 9.))) * S; let to = xz - g.cam.xz; let d = length(to); let E = R * 1.33; let Ea = f32(GNA) * GSA * .5 * 1.33;
@@ -565,7 +566,7 @@ function landGpu() {
   const lfb = { arrayStride: 36, stepMode: 'instance', attributes: [A(0, 0, 'float32x4'), A(1, 16, 'float32x4'), A(2, 32, 'snorm8x4')] };
   ldr = { u, bg: bg(T), bg0: bg(D), pass: { colorAttachments: [], depthStencilAttachment: { view: T.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } },
     ix: buf(new Uint32Array(ix), BU.INDEX), at, ground: P('vsLT', 'fsLT', []), air: P('vs', 'fs', [], { strip: true }), hard: P('vsLM', 'fsLM', [hard]), hardS: P('vsLMs', null, [hard]), rock: P('vsLR', 'fsLR', [vbSolid, ibSolid]), rockS: P('vsLRs', null, [vbSolid, ibSolid]), leaf: P('vsLF', 'fsLF', [lfb], { strip: true }), leafS: P('vsLFs', null, [lfb], { strip: true }), grass: P('vsLG', 'fsLB', [], { strip: true }), crab: P('vsLC', 'fsLC', [vbSolid, ibSwim]), crabS: P('vsLCs', null, [vbSolid, ibSwim]), glow: P('vsLL', 'fsLL', [], { strip: true, blend: add }), rain: P('vsRN', 'fsRN', [], { strip: true, blend: over }), splash: P('vsRS', 'fsRN', [], { strip: true, blend: over }), mark: P('vsLK', 'fsLL', [ibBub], { strip: true, blend: add }),
-    vb: buf(G.vb, BU.VERTEX), ib: buf(G.ib, BU.INDEX), n: G.ib.length, lb: buf(G.leaves, BU.VERTEX), ln: G.nl, rb: buf(G.rocks, BU.VERTEX), rn: LAND.rocks.length, ga: (LV > 1 ? 96 : LV ? 132 : 176) ** 2, gb: (LV > 1 ? 100 : LV ? 140 : 196) ** 2 };
+    vb: buf(G.vb, BU.VERTEX), ib: buf(G.ib, BU.INDEX), n: G.ib.length, lb: buf(G.leaves, BU.VERTEX), ln: G.nl, rb: buf(G.rocks, BU.VERTEX), rn: LAND.rocks.length, ga: (LV > 1 ? 96 : LV ? 104 : 176) ** 2, gb: (LV > 1 ? 100 : LV ? 112 : 196) ** 2 };
 }
 // once a frame with the eye above the water: the light's uniforms, the shadow of what stands on the island
 function landFrame(e, cx, cy, cz) {
@@ -590,10 +591,13 @@ function landWood(r, x, z) {
   r.setVertexBuffer(0, ldr.vb); r.setIndexBuffer(ldr.ib, 'uint32'); const cx = F[CX], cy = F[CY], cz = F[CZ];
   for (const c of LAND.wc) if (x !== undefined ? hypot(c[0] - x, c[2] - z) < 74 + c[3] : inView(c[0] - cx, c[1] - cy, c[2] - cz, c[3])) r.drawIndexed(c[5], 1, c[4]);
 }
-// the cells of leaves in view (or within the shadow's reach of x, z)
+// the cells of leaves in view, nearest first so that they hide what is behind them; or, for the shadow, all within its reach of x, z
+let LO = null, LQ = null; // order of the cells, kept from frame to frame, and their distances
 function landLeaves(r, nv, x, z) {
-  r.setVertexBuffer(0, ldr.lb); const cx = F[CX], cy = F[CY], cz = F[CZ], D0 = LV > 1 ? 18 : LV ? 34 : 50;
-  for (const c of LAND.lc) { if (nv === 6) { if (hypot(c[0] - x, c[2] - z) > 74 + c[3]) continue; } else if (!inView(c[0] - cx, c[1] - cy, c[2] - cz, c[3])) continue; const d = max(hypot(c[0] - cx, c[1] - cy, c[2] - cz) - c[3], 1), n = Math.ceil(c[5] * clamp(D0 / d, 0.07, 1)); r.draw(nv, n, 0, c[4]); }
+  r.setVertexBuffer(0, ldr.lb); const L = LAND.lc, m = L.length, cx = F[CX], cy = F[CY], cz = F[CZ], sh = nv === 6, D0 = LV > 1 ? 18 : LV ? (sh ? 9 : 14) : 50, lo = LV ? 0.04 : 0.07;
+  if (!LO) { LO = new Uint16Array(m); LQ = new Float32Array(m); for (let i = 0; i < m; i++) LO[i] = i; }
+  if (!sh) { for (let i = 0; i < m; i++) { const c = L[i]; LQ[i] = max(hypot(c[0] - cx, c[1] - cy, c[2] - cz) - c[3], 1); } for (let i = 1; i < m; i++) { const o = LO[i], d = LQ[o]; let j = i - 1; while (j >= 0 && LQ[LO[j]] > d) { LO[j + 1] = LO[j]; j--; } LO[j + 1] = o; } }
+  for (let i = 0; i < m; i++) { const c = L[LO[i]]; if (sh ? hypot(c[0] - x, c[2] - z) > 74 + c[3] : !inView(c[0] - cx, c[1] - cy, c[2] - cz, c[3])) continue; const d = sh ? max(hypot(c[0] - cx, c[1] - cy, c[2] - cz) - c[3], 1) : LQ[LO[i]]; const far = !sh && d > (LV ? 9 : 45); r.draw(far ? 6 : nv, Math.ceil(c[5] * clamp(D0 / d, lo, 1)), far ? 16 : 0, c[4]); }
 }
 function landDraw(r) {
   r.setBindGroup(1, ldr.bg); if (!LAND.near) { r.setPipeline(ldr.air); r.draw(4); rainDraw(r); return; }
