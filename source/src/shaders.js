@@ -979,32 +979,19 @@ struct VI { @location(0) p: vec3f, @location(1) n: vec4f, @location(2) a: vec4f,
 struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n: vec3f, @location(2) op: vec3f, @location(3) @interpolate(flat) sd: f32, @location(4) lt: f32, @location(5) st: f32 };
 // ---- small fish (fish.js): n.w = species and whether it is fin
 struct FO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n: vec3f, @location(2) op: vec3f, @location(3) @interpolate(flat) sd: f32, @location(4) lt: f32, @location(5) @interpolate(flat) ax: f32 };
-@vertex fn vsFish(i: VI) -> FO {
+@vertex fn vsFish(i: VA) -> FO {
   var o: FO; /*ROW*/
-  let s = i.b.x; let h = vec3f(hs(s), hs(s + .37), hs(s + .71));
-  let R = i.a.w; let t = g.cam.w;
-  let ta = t * i.b.y + i.b.w * 6.3 + (h.x - .5) * (26. / R);
-  let ph = i.b.w * 17.;
-  var P = i.a.xyz + vec3f(R * cos(ta), 2.2 * sin(3. * ta + ph), R * .6 * sin(ta));
+  // school.js: where it was at time a.w, its velocity, its beat; from there it swims on
+  let s = i.c.x; let dt = clamp(g.cam.w - i.a.w, 0., .3); let P = i.a.xyz + i.b.xyz * dt;
   if (distance(P.xz, g.cam.xz) > 160.) { o.cp = vec4f(0., 0., 2., 1.); return o; }
-  P.y = swimY(P, 3.);
-  var T = normalize(vec3f(-R * sin(ta), 6.6 * cos(3. * ta + ph), R * .6 * cos(ta))) * sign(i.b.y);
-  // startled by the diver: each fish veers off radially and the school closes again behind
-  let fl0 = P + T * ((h.x - .5) * 2.) - g.dv.xyz; let fd = length(fl0);
-  // (they come closer to someone who holds still); the same before a hunting shark or dolphin
-  let calm = g.md.x; let fk = ss(mix(7. + 5. * g.dv.w, 2.4, calm), .6, fd); let fa = fl0 / max(fd, .1);
-  let hl = P + T * ((h.x - .5) * 2.) - g.pr.xyz; let hd = length(hl); let hk = ss(6.5, 1., hd) * g.pr.w; let ha = hl / max(hd, .1);
-  T = normalize(T + fa * fk * 1.6 + ha * hk * 1.4);
-  var S = normalize(cross(vec3f(0., 1., 0.), T)); var Up = cross(T, S);
-  let off = S * ((h.y - .5) * 5. + sin(t * .6 + s * 40.) * .5) + Up * ((h.z - .5) * 3.2 + cos(t * .5 + s * 31.) * .4);
-  var l = i.p * i.b.z * (.75 + .5 * h.z);
-  l.z += sin(t * 9. + s * 50. + l.x * 5.) * .22 * (.25 * i.b.z - l.x);
-  var ct = P + off + fa * (fk * mix(3. + 2. * h.y, 1. + h.y, calm)) + ha * (hk * (2.5 + 2. * h.y));
-  let me = ct - g.dv.xyz; let ml = length(me); ct += me / max(ml, .05) * max(.95 + .5 * h.x - ml, 0.); // never through the diver
-  // they roll a little as they go, and more in a turn that runs through the school: the flanks catch the light one after another
-  let rl = .22 * sin(t * .9 + s * 60.) + .75 * pow(sat(sin(ta * 3. - t * .9 + h.y)), 12.) + fk * .5 * (h.y - .5); let S0 = S; S = S0 * cos(rl) + Up * sin(rl); Up = Up * cos(rl) - S0 * sin(rl);
-  let w = ct + T * l.x + Up * l.y + S * l.z;
-  o.cp = g.vp * vec4f(w, 1.); o.wp = w; o.n = T * i.n.x + Up * i.n.y + S * i.n.z; o.op = i.p; o.sd = s; o.ax = i.n.w;
+  let T = normalize(i.b.xyz + vec3f(1e-5, 0., 0.)); var S = normalize(cross(vec3f(0., 1., 0.), T)); var Up = cross(T, S);
+  // the wave runs down the body and grows towards the tail; in a glide it nearly stops; the body curves into a turn
+  let u = .5 - i.p.x; let am = i.b.w * (.3 + .7 * sat(i.c.z / 24.)); let ph = i.c.y + i.c.z * dt - u * 5.6; let A = .022 - .09 * u + .19 * u * u; let bn = i.c.w * .055 * i.b.w; let v = u - .38;
+  let sl = (cos(ph) * 5.6 * A - sin(ph) * (.38 * u - .09)) * am / i.b.w + 2. * bn * v / i.b.w;
+  var l = i.p * i.b.w; l.z += sin(ph) * A * am - bn * v * v; let ln = normalize(vec3f(i.n.x - sl * i.n.z, i.n.y, i.n.z));
+  let rl = i.c.w * .1 + .14 * sin(g.cam.w * .9 + s * 60.); let S0 = S; S = S0 * cos(rl) + Up * sin(rl); Up = Up * cos(rl) - S0 * sin(rl);
+  let w = P + T * l.x + Up * l.y + S * l.z;
+  o.cp = g.vp * vec4f(w, 1.); o.wp = w; o.n = T * ln.x + Up * ln.y + S * ln.z; o.op = i.p; o.sd = s; o.ax = i.n.w;
   o.lt = shadow1(w);
   return o;
 }
@@ -1111,6 +1098,7 @@ fn animF(r: vec3f) -> mat3x3f {
   let au = sat(i.p.z + .5); let ax = abs(i.p.x);
   var l = i.p; var nn = i.n.xyz;
   let ph = i.a.w; let tail = pow(1. - au, 1.7) * i.c.z;
+  if (k < 2.5 || (k > 4.5 && k < 5.5) || (k > 14.5 && k < 17.5)) { let v = au - .55; l.x -= i.c.w * .2 * v * v; } // the spine curves into a turn
   if (k < .5) { l.x += sin(ph - au * 5.) * (tail * .15 + .012); }                            // sharks sweep the tail side to side
   else if (k < 2.5) {                                                                       // dolphins and whales beat it up and down
     l.y += sin(ph - au * 4.) * (tail * .13 + .008);

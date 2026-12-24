@@ -44,10 +44,7 @@ function wildAt(x, y, z, r, far) {
 function wildPut(id, x, y, z, len) { const w = UB[3] * x + UB[7] * y + UB[11] * z + UB[15], s = len / (2 * w * F[FOV]); if (w > 0 && s >= 0.05 && s > (WSEE.get(id)?.s ?? 0) && wildAt(x, y, z, len * 0.45 + 0.3, 45)) WSEE.set(id, { id, x: WP2[0], y: WP2[1], s }); }
 // a school of small fish: each is scattered by the shader, so what counts is how many of one spread like it are in view
 function wildSchool(s) {
-  const f = Wd.fish, t = F[TIME]; let n = 0, X = 0, Y = 0; for (let k = 0; k < s[6]; k++) {
-    const o = (s[5] + k) * 8, R = f[o + 3], j = (q) => ihash(k, q, 5) - 0.5, a = t * f[o + 5] + f[o + 7] * 6.3 + j(1) * 26 / R, x = f[o] + R * cos(a) + j(2) * 4, z = f[o + 2] + R * 0.6 * sin(a) + j(3) * 4; if (hypot(x - F[CX], z - F[CZ]) > 14) continue;
-    let y = f[o + 1] + 2.2 * sin(3 * a + f[o + 7] * 17) + j(4) * 3; if (max(abs(x), abs(z)) > 187) y = min(max(y, max(hAt(x, z), hAt(x + 7, z) - 1, hAt(x - 7, z) - 1, hAt(x, z + 7) - 1, hAt(x, z - 7) - 1) + 3), -1.6); if (wildAt(x, y, z, 0.3, 14)) { n++; X += WP2[0]; Y += WP2[1]; }
-  }
+  let n = 0, X = 0, Y = 0; for (let k = s[5]; k < s[5] + s[6]; k++) { const o = k * 12, x = SFD[o], y = SFD[o + 1], z = SFD[o + 2]; if (!SFD[o + 3] || hypot(x - F[CX], z - F[CZ]) > 14) continue; if (wildAt(x, y, z, 0.3, 14)) { n++; X += WP2[0]; Y += WP2[1]; if (n > 40) break; } }
   if (n > 5) WSEE.set('fish', { id: 'fish', x: X / n, y: Y / n, s: 0.6 });
 }
 const WANI = ['shark', 'dolphin', 'whale', 'turtle', 'manta', 'seal', 'squid'], WEXI = ['sting', 'grouper', 'eel', 'clown', '', 'shore'], WCRI = ['octo', 'moray', 'crab', 'blind']; WANI[15] = 'orca'; WANI[16] = 'wshark'; WANI[17] = 'hammer';

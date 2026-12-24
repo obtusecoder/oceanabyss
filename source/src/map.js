@@ -97,12 +97,13 @@ function mapDraw() {
     const x = P(p[1]), y = Pz(p[2]); if (x < -20 || y < -20 || x > N + 20 || y > N + 20) return;
     const id = PLACES.indexOf(p);
     if (id === trackI || (trackI === QT && p[0] === QPT[0])) { c.strokeStyle = '#ffd36b'; c.lineWidth = 2.5 * s; c.beginPath(); c.arc(x, y, 18 * s, 0, TAU); c.stroke(); }
+    if (inRock(p)) { c.strokeStyle = '#c9a6ff'; c.lineWidth = 1.5 * s; c.setLineDash([3 * s, 3 * s]); c.beginPath(); c.arc(x, y, 14 * s, 0, TAU); c.stroke(); c.setLineDash([]); } // dashed: under the rock
     c.globalAlpha = FOUND[id] ? 1 : 0.72; icon(c, kindOf(p[0]), x, y, s); c.globalAlpha = 1;
-    const tw = c.measureText(p[0]).width + 12 * s, th = 20 * s;
+    const nm = inRock(p) ? `${p[0]} · ${round(-p[4])} m down` : p[0], tw = c.measureText(nm).width + 12 * s, th = 20 * s;
     for (const [ox, oy] of [[14, -10], [-14 - tw / s, -10], [-tw / 2 / s, -36], [-tw / 2 / s, 15]]) {
       const r = [x + ox * s, y + oy * s, tw, th]; if (hit(r)) continue;
       rects.push(r); c.fillStyle = '#071c28cc'; c.beginPath(); c.roundRect(r[0], r[1], tw, th, 5 * s); c.fill();
-      c.fillStyle = '#eaf8ff'; c.textAlign = 'left'; c.fillText(p[0], r[0] + 6 * s, r[1] + 14.5 * s); break;
+      c.fillStyle = '#eaf8ff'; c.textAlign = 'left'; c.fillText(nm, r[0] + 6 * s, r[1] + 14.5 * s); break;
     }
   });
   // you: a view cone and an arrow
@@ -134,13 +135,13 @@ function mapDraw() {
   if (trackI === QT) { const dx = QPT[1] - cx, dz = QPT[2] - cz, d = QPT[3]; h += `<div class="mr on" data-i=${QT}><i style="transform:rotate(${atan2(dx, -dz) - yaw - PI / 2}rad)">➤</i><span>Quest: ${QP}${qVia ? `<u>${qVia === 'out of the caves' ? 'first ' + qVia : 'in by the ' + qVia}</u>` : ''}</span><em>${d >= 1000 ? (d / 1000).toFixed(1) + ' km' : d.toFixed(0) + ' m'}</em></div>`; }
   for (const i of mapOrd) {
     const p = PLACES[i], dx = p[1] - cx, dz = p[2] - cz, d = hypot(dx, dz); let rt = 0, rg = 0; for (let k = 0; k < NREL; k++) if (RELICS[k].place === p[0]) { rt++; rg += RELGOT[k]; }
-    h += `<div class="mr${i === trackI ? ' on' : ''}" data-i=${i}><i style="transform:rotate(${atan2(dx, -dz) - yaw - PI / 2}rad)">➤</i><span>${p[0]}${FOUND[i] ? ' <s>✓</s>' : ''}${rt ? `<u>${rg}/${rt} relics</u>` : ''}</span><em>${d < 15 ? 'here' : d >= 1000 ? (d / 1000).toFixed(1) + ' km' : d.toFixed(0) + ' m'}</em></div>`;
+    h += `<div class="mr${i === trackI ? ' on' : ''}" data-i=${i}><i style="transform:rotate(${atan2(dx, -dz) - yaw - PI / 2}rad)">➤</i><span>${p[0]}${FOUND[i] ? ' <s>✓</s>' : ''}${inRock(p) ? `<u>In the caves, ${round(-p[4])} m down${i === trackI && pVia ? pVia === 'out of the caves' ? '' : ` · in by the ${pVia}` : ''}</u>` : ''}${rt ? `<u>${rg}/${rt} relics</u>` : ''}</span><em>${d < 15 ? 'here' : d >= 1000 ? (d / 1000).toFixed(1) + ' km' : d.toFixed(0) + ' m'}</em></div>`;
   }
   mapLg.innerHTML = h + `<div class=mf>${say2('Right-click: waypoint · Click: track a place<br>Scroll to zoom · Drag to move · {map} or Esc to close', '{X}: waypoint · {A}: track a place<br>{LT} {RT}: zoom · Right stick: move<br>D-pad: pick from the list · {B}: close', 'Tap: waypoint, or track a place<br>Pinch to zoom · Drag to move')}</div>`;
 }
 let mapOrd = [];
 // moves the tracked destination up or down the list; 0 clears it. The compass and the map point to it
-function mapPick(d) { const n = mapOrd.length, k = mapOrd.indexOf(trackI); trackI = d ? mapOrd[k < 0 ? (d > 0 ? 0 : n - 1) : (k + d + n) % n] : -1; cmpYaw = 1e9; mapDraw(); gameSave(); }
+function mapPick(d) { const n = mapOrd.length, k = mapOrd.indexOf(trackI); trackI = d ? mapOrd[k < 0 ? (d > 0 ? 0 : n - 1) : (k + d + n) % n] : -1; cmpYaw = 1e9; if (trackI >= 0 && trackI < QT) { const q = pSay(trackI); if (q) toast(PLACES[trackI][0], q); } mapDraw(); gameSave(); }
 function mapKey() { mapOn = !mapOn; touchDrop(); mapEl.hidden = !mapOn; if (mapOn) { mapOrd = PLACES.map((p, i) => i).sort((a, b) => hypot(PLACES[a][1] - F[CX], PLACES[a][2] - F[CZ]) - hypot(PLACES[b][1] - F[CX], PLACES[b][2] - F[CZ])); mapT = 0; mapFol = true; MC.x = MC.y = 0.5; MC.down = 0; mapDraw(); mapCursor(); } canvas.style.cursor = mapOn ? 'none' : ''; }
 addEventListener('wheel', (e) => { if (!mapOn || menu) return; e.preventDefault(); if (!MC.in) { mapLg.scrollTop += e.deltaY; return; } mapHold(); mapZT = clamp(mapZT * (e.deltaY < 0 ? 1.25 : 0.8), 1, 12); mapT = 0.05; }, { passive: false });
 // ---- the mouse belongs to the map while it is open. With the mouse captured the pointer is moved here, inside the panel;
@@ -156,9 +157,9 @@ function mapMove(e, locked) {
 // what is under the pointer: the place, or position and depth
 const placeAt = (bd = 0.02) => { let b = -1; PLACES.forEach((p, i) => { const d = hypot((p[1] - MV.x) / MV.w - MC.x, (p[2] - MV.z) / MV.w - MC.y); if (d < bd) { bd = d; b = i; } }); return b; };
 function mapLabel() {
-  let t = ''; if (MC.in) { const i = placeAt(), x = clamp(MV.x + MC.x * MV.w, -2500, 2500), z = clamp(MV.z + MC.y * MV.w, -2500, 2500); t = i >= 0 ? PLACES[i][0] : `${hAt(x, z) > 0 ? `${round(hAt(x, z))} m high` : `${round(-hAt(x, z))} m deep`} · ${round(hypot(x - F[CX], z - F[CZ]))} m away`; } if (labEl.textContent !== t) labEl.textContent = t;
+  let t = ''; if (MC.in) { const i = placeAt(), x = clamp(MV.x + MC.x * MV.w, -2500, 2500), z = clamp(MV.z + MC.y * MV.w, -2500, 2500); t = i >= 0 ? PLACES[i][0] + (inRock(PLACES[i]) ? ` · in the caves, ${round(-PLACES[i][4])} m down` : '') : `${hAt(x, z) > 0 ? `${round(hAt(x, z))} m high` : `${round(-hAt(x, z))} m deep`} · ${round(hypot(x - F[CX], z - F[CZ]))} m away`; } if (labEl.textContent !== t) labEl.textContent = t;
 }
-const track = (i) => { trackI = i; cmpYaw = 1e9; sfx |= 16; mapDraw(); gameSave(); };
+const track = (i) => { trackI = i; cmpYaw = 1e9; sfx |= 16; if (i >= 0 && i < QT) { const s = pSay(i); if (s) toast(PLACES[i][0], s); } mapDraw(); gameSave(); };
 // set the waypoint under the pointer, or take it away by a click on its pin
 function mapPin(near = 0.017) {
   const x = clamp(MV.x + MC.x * MV.w, -2500, 2500), z = clamp(MV.z + MC.y * MV.w, -2500, 2500), px = (WPT[1] - MV.x) / MV.w - MC.x, pz = (WPT[2] - MV.z) / MV.w - MC.y;

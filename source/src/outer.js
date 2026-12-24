@@ -86,7 +86,7 @@ function tLeaf(x, y, z, len, yaw, tilt, wid, hA, type, bend) {
 }
 const TKEEP = [], tKeep = []; // [x, z, radius]: homes of animals (more.js) that no loose rock or coral may cover; those near the tile in the making
 function tRock(slot, k, x, y, z, sc, ts) {
-  if (k > 2 && k < 7) k = RP + spPick(k > 4, x, z); const sp = k < RP ? 0 : k < RT ? k - RP : k - RT;
+  if (k >= 100) k += RP - 100; else if (k > 2 && k < 7) k = RP + spPick(k > 4, x, z); const sp = k < RP ? 0 : k < RT ? k - RP : k - RT;
   const n = slotNR[slot * RK + k]; if (n >= RCAP) return;
   const o = (k * RCAP + n) * 12; let a = trr(-1, 1), b = trr(-1, 1), c = trr(-1, 1), d = trr(-1, 1); const l = sqrt(a * a + b * b + c * c + d * d) || 1;
   RTMP[o] = x; RTMP[o + 1] = y; RTMP[o + 2] = z; RTMP[o + 3] = sc; RTMP[o + 4] = a / l; RTMP[o + 5] = b / l; RTMP[o + 6] = c / l; RTMP[o + 7] = d / l;
@@ -111,6 +111,17 @@ function tKelp(x, y, z, H, full) {
     const t = pow(trnd(), 0.9), h = t * H, a = ph + ((trnd() * st) | 0) * TAU / st + h * tw, r = sr * (1 - 0.6 * h / H);
     const L = ((0.55 + 0.75 * trnd() * trnd()) * (1 - 0.5 * t * t) * sc + 0.25) * 1.15;
     tLeaf(x + cos(a) * r, y + h, z + sin(a) * r, L, trnd() * TAU, mix(trr(0.4, 1), trr(0.15, 0.45), t), L * trr(0.15, 0.21) + 0.03, h, 0, trr(0.38, 0.95));
+  }
+}
+// the heart of the two wide places, so that there is something to see where the map points: heads of rock grown over with coral on
+// the plateau, a sponge garden among boulders in the deep basin. By tile: kind, x, y, z, size
+let SPOTS_ = null;
+function spots() {
+  SPOTS_ = new Map(); let n = 0; const R = (a, b) => a + (b - a) * ihash(n++, 77, 5), put = (k, x, y, z, s) => { const q = floor(x / TS) * 4096 + floor(z / TS); let L = SPOTS_.get(q); if (!L) SPOTS_.set(q, L = []); L.push([k, x, y, z, s]); };
+  for (const [X, Z, heads, far, big, grow, reef] of [[-1450, 1300, 16, 30, 4.2, 72, true], [1500, -1350, 10, 24, 2.6, 34, false]]) for (let h = 0; h < heads; h++) {
+    const a = h * 2.39996 + 0.6, r = far * sqrt(h / heads), kin = reef ? [SP.stag, SP.table, SP.table, SP.brain, SP.pillar, SP.leaf, SP.bush, SP.fan, SP.tubes, SP.leather] : [SP.vase, SP.barrel, SP.tubes, SP.rope, SP.fan, SP.tree, SP.vase], cx = X + cos(a) * r + R(-2, 2), cz = Z + sin(a) * r + R(-2, 2), B = []; if (!tFree(cx, cz)) continue;
+    for (let i = 0; i < 6; i++) { const s = big * (i ? R(0.3, 0.62) : R(0.65, 1)), e = i ? R(0.55, 1.05) * big : 0, b = R(0, TAU), x = cx + cos(b) * e, z = cz + sin(b) * e, y = hAt(x, z) + s * 0.12 - 0.2; B.push([x, y, z, s]); put(2, x, y, z, s); }
+    for (let i = 0; i < (LV ? grow * 0.6 : grow); i++) { const b = R(0, TAU), e = sqrt(R(0, 1)) * big * 1.6, x = cx + cos(b) * e, z = cz + sin(b) * e; let y = hAt(x, z); for (const q of B) { const d = hypot(x - q[0], z - q[2]) / (q[3] * 1.05); if (d < 1) y = max(y, q[1] + q[3] * 0.93 * sqrt(1 - d * d)); } const m = R(0, 1); put(100 + kin[(R(0, 0.999) * 3 + h * 2.3 | 0) % kin.length], x, y - 0.14, z, (reef ? 0.55 : 0.7) + (reef ? 1.3 : 1.7) * m * m); }
   }
 }
 function makeTile(slot, tx, tz) {
@@ -144,6 +155,7 @@ function makeTile(slot, tx, tz) {
     const x = x0 + trnd() * TS, z = z0 + trnd() * TS, u = trnd(), rk = rockAt(x, z); if (!tFree(x, z)) continue; const kd = rk > 0.3 ? (u < 0.5 ? 0 : u < 0.75 ? 1 : 2) : u < 0.5 ? 1 : u < 0.85 ? 3 : 0;
     for (let j = kd ? 1 : 1 + trnd() * 5 | 0; j > 0; j--) { const px = x + trr(-0.7, 0.7), pz = z + trr(-0.7, 0.7); tRock(slot, RT + kd, px, hAt(px, pz) - 0.01, pz, [trr(0.13, 0.26), trr(0.1, 0.22), trr(0.2, 0.42), trr(0.24, 0.42)][kd], 1); }
   }
+  if (!SPOTS_) spots(); for (const q of SPOTS_.get(tx * 4096 + tz) || []) if (tFree(q[1], q[3])) tRock(slot, q[0], q[1], q[2], q[3], q[4], q[0] === 2 ? 0 : 1);
   hardTile(slot); slotKey[slot] = tx * 4096 + tz; slotNL[slot] = tLn; slotLo[slot] = tLo; slotHi[slot] = tHi;
   Q.writeBuffer(bOutL, slot * LCAP * 36, LTMP, 0, tLn * 36);
   for (let k = 0; k < RK; k++) if (slotNR[slot * RK + k]) Q.writeBuffer(bOutR, (slot * RK + k) * RCAP * 48, RTMP.buffer, k * RCAP * 48, slotNR[slot * RK + k] * 48);

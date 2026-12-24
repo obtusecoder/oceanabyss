@@ -25,7 +25,7 @@ const ORC = []; // the orcas: seals and dolphins keep clear of them
 function faunaInit(life, mantas) {
   const add = (k, d, i, seed, ph, flat, bob, bf) => ANIM.push({
     k, b: KIND[k].b ?? k, K: KIND[k], hx: d[i], hy: d[i + 1], hz: d[i + 2], R: d[i + 3], w: d[i + 5], len: d[i + 6], seed, ph, flat, bob, bf, cruise: abs(d[i + 5]) * d[i + 3] * 0.9,
-    x: 0, y: 0, z: 0, yaw: 0, pit: 0, rol: 0, yr: 0, sp: 0, tb: seed * 60, kx: 0, ky: 0, kz: 0, near: false, d: 1e9, flee: 0, look: 0, cd: 0, side: seed > 0.5 ? 1 : -1, br: 8 + seed * 30, fr: null, tx: 0, ty: 0, tz: 0, bump: 0, ox: 0, oy: 0, oz: 0, lx: 0, ly: 0, lz: 0, blk: 0, wx: 0, wz: 0, wt: 0, esc: 0, ex: 0, ey: 0, ez: 0 });
+    x: 0, y: 0, z: 0, yaw: 0, pit: 0, rol: 0, yr: 0, sp: 0, tb: seed * 60, kx: 0, ky: 0, kz: 0, near: false, vs: fract(abs(d[i + 5]) * 977) * TAU, bd: 0, th: 1, d: 1e9, flee: 0, look: 0, cd: 0, side: seed > 0.5 ? 1 : -1, br: 8 + seed * 30, fr: null, tx: 0, ty: 0, tz: 0, bump: 0, ox: 0, oy: 0, oz: 0, lx: 0, ly: 0, lz: 0, blk: 0, wx: 0, wz: 0, wt: 0, esc: 0, ex: 0, ey: 0, ez: 0 });
   life.forEach((L, k) => { for (let i = 0; i < L.length; i += 8) add(k, L, i, L[i + 4], L[i + 4] * TAU, 0.8, k === 1 ? 2.2 : 1.5, k === 1 ? 7 : 2); });
   for (let i = 0; i < mantas.length; i += 8) add(4, mantas, i, mantas[i + 7], mantas[i + 4], 0.75, 2.5, 2);
   // seals over the shallower ground, squid in small hovering schools
@@ -42,7 +42,8 @@ function faunaInit(life, mantas) {
 const wrapA = (a) => a - TAU * round(a / TAU);
 // a point of the home loop, kept off the ground
 function loopAt(a, ph) {
-  a.tx = a.hx + a.R * cos(ph); a.tz = a.hz + a.R * a.flat * sin(ph); a.ty = min(max(a.hy + a.bob * sin(a.bf * ph + a.seed * 9), hAt(a.tx, a.tz) + a.K.clr + a.len * 0.35), -1.8);
+  const r = a.R * (0.83 + 0.17 * sin(ph * 2 + a.vs) * cos(ph * 0.5 + a.vs * 3)); a.tx = a.hx + r * cos(ph); a.tz = a.hz + r * a.flat * sin(ph); // no two rounds the same; a pod shares its way
+  a.ty = min(max(a.hy + a.bob * sin(a.bf * ph + a.seed * 9), hAt(a.tx, a.tz) + a.K.clr + a.len * 0.35), -1.8);
   if (abs(a.tx) < 200 && abs(a.tz) < 200) for (let k = 0; k < 14 && a.ty < -3 && solidAt(a.tx, a.ty, a.tz) > -0.6; k++) a.ty += 1.2; // the garden's arches and pillars: over them
 }
 // the clearest of 36 directions for the next 9 m, sooner the one nearer to where it was going
@@ -136,20 +137,22 @@ function fauna(dt) {
     want *= 1 - 0.35 * min(abs(dy) / 2.5, 1); a.sp += clamp(want - a.sp, -K.acc * dt * 0.7, K.acc * dt);
     a.rol += (clamp(a.yr * K.bank, -0.9, 0.9) + rollTo - a.rol) * (1 - exp(-dt * (a.b === 2 ? 0.5 : 2.5)));
     const c2 = cos(a.pit), wx = sin(a.yaw) * c2, wy = sin(a.pit), wz = -cos(a.yaw) * c2, kd = exp(-dt * 1.6); a.ox = a.x; a.oy = a.y; a.oz = a.z;
-    a.x += (wx * a.sp + a.kx) * dt; a.y += (wy * a.sp + a.ky) * dt; a.z += (wz * a.sp + a.kz) * dt; a.kx *= kd; a.ky *= kd; a.kz *= kd;
+    // strokes and glides: sharks hardly ever stop, the others beat a few times and coast
+    const gl = a.k === 6 ? 1 : a.k === 0 || a.k === 17 || a.k === 16 ? 0.12 : a.k === 2 ? 0.45 : 0.7, cy = sin(F[TIME] * (a.k === 2 || a.k === 16 ? 0.35 : 1.1) * (0.8 + 0.4 * a.seed) + a.seed * 70), on = want > a.sp + 0.6 || a.flee > 0 ? 1 : 1 - gl * clamp(0.4 - cy * 1.8, 0, 1); a.th += (on - a.th) * (1 - exp(-dt * 3)); a.bd += (clamp(a.yr, -2, 2) - a.bd) * (1 - exp(-dt * 4)); const sg_ = a.sp * (1 + 0.16 * (a.th - 0.75));
+    a.x += (wx * sg_ + a.kx) * dt; a.y += (wy * sg_ + a.ky) * dt; a.z += (wz * sg_ + a.kz) * dt; a.kx *= kd; a.ky *= kd; a.kz *= kd;
     if (inLand(a.x, a.z) && landAt(a.x, a.z) > -5 - a.len * 0.3) { const x = landAt(a.x - 6, a.z) - landAt(a.x + 6, a.z), z = landAt(a.x, a.z - 6) - landAt(a.x, a.z + 6), d = hypot(x, z) || 1; a.x += x / d * dt * (a.sp + 3); a.z += z / d * dt * (a.sp + 3); } // off the beach
     if (a.y > hi) a.y = hi; const fl = hAt(a.x, a.z) + a.len * (K.cap ? K.cap[2] : 0.12) + 0.15; if (a.y < fl) a.y = min(a.y + dt * 6, fl);
-    a.tb += dt * (K.t0 + K.t1 * a.sp / a.len); if (a.tb > TAU * 200) a.tb -= TAU * 200;
+    a.tb += dt * (K.t0 + K.t1 * a.sp / a.len) * (0.25 + 0.85 * a.th); if (a.tb > TAU * 200) a.tb -= TAU * 200;
     if (a.b < 2 && d < preyD) { preyD = d; prey = i; }
     if (a.bump > 0) a.bump -= dt; if (here && d < a.len * 0.7 + 1.5) bumpA(a, wx, wy, wz, dt);
     // the last word: never into rock. Back to the last clear spot, slower, and if something keeps blocking the way, up and on to a later point of the loop
     if (solidAt(a.x, a.y, a.z) > -0.08) { if (solidAt(a.lx, a.ly, a.lz) <= -0.08) { a.x = a.lx; a.y = a.ly; a.z = a.lz; } a.sp *= 1 - min(dt * 4, 0.5); if ((a.blk += dt) > 3) { a.blk = 0; a.ph += (a.w > 0 ? 1 : -1) * 0.6; } } else { a.lx = a.x; a.ly = a.y; a.lz = a.z; a.blk = max(a.blk - dt * 0.5, 0); }
-    const o = a.o; AND[o] = a.x; AND[o + 1] = a.y; AND[o + 2] = a.z; AND[o + 3] = a.tb; AND[o + 4] = a.yaw; AND[o + 5] = a.pit; AND[o + 6] = a.rol; AND[o + 7] = a.len; AND[o + 8] = a.seed; AND[o + 9] = a.k; AND[o + 10] = 0.75 + 0.5 * min(a.sp / (a.cruise * 2.5 + 0.1), 1); AND[o + 11] = 0;
+    const o = a.o; AND[o] = a.x; AND[o + 1] = a.y; AND[o + 2] = a.z; AND[o + 3] = a.tb; AND[o + 4] = a.yaw; AND[o + 5] = a.pit; AND[o + 6] = a.rol; AND[o + 7] = a.len; AND[o + 8] = a.seed; AND[o + 9] = a.k; AND[o + 10] = (0.75 + 0.5 * min(a.sp / (a.cruise * 2.5 + 0.1), 1)) * (0.2 + 0.85 * a.th); AND[o + 11] = a.bd;
   }
   nearN = n; if (n) Q.writeBuffer(ibAn, 0, AND);
   // small fish part before the nearest hunter: fades out before it changes over to another
   if (prey !== preyI) { if ((preyK -= dt * 2) <= 0) { preyK = 0; preyI = prey; } } else preyK = preyI < 0 ? 0 : min(1, preyK + dt * 2);
-  if (preyI >= 0) { const a = ANIM[preyI]; UB[116] = a.x; UB[117] = a.y; UB[118] = a.z; } UB[119] = preyK; UB[120] = calmK;
+  if (preyI >= 0) { const a = ANIM[preyI]; UB[116] = a.x; UB[117] = a.y; UB[118] = a.z; } UB[119] = preyK; UB[120] = calmK; schoolTick(dt);
 }
 // the diver against one animal: both give way by their weight
 function bumpA(a, wx, wy, wz, dt) {

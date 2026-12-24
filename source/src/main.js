@@ -120,7 +120,7 @@ const pLeaf9 = HIQ ? scenePipe(mLeaf, 'vs', 'fs', [ibLeaf], { strip: true, const
 const pLeaf5 = scenePipe(mLeaf, 'vs', 'fs', [ibLeaf], { strip: true, constants: { ROWS: 5 } });
 const pLeafS = scenePipe(mLeaf, 'vs', 'fs', [ibLeaf], { strip: true, constants: { ROWS: 3, FAR: 70 } });
 const pLeafF = scenePipe(mLeaf, 'vs', 'fs', [ibLeaf], { strip: true, constants: { ROWS: 3 } });
-const pFish = scenePipe(mAnim, 'vsFish', 'fsFish', [vbSolid, ibAnim]);
+const pFish = scenePipe(mAnim, 'vsFish', 'fsFish', [vbSolid, ibSwim]);
 const pManta = scenePipe(mAnim, 'vsManta', 'fsManta', [vbSolid, ibSwim]), pSwim = scenePipe(mAnim, 'vsSwim', 'fsSwim', [vbSolid, ibSwim]);
 landGpu();
 const pSurf = scenePipe(mSurf, 'vs', 'fs', [], { strip: true }), pBack = scenePipe(mSurf, 'vsB', 'fsB', [], { strip: true });
@@ -364,7 +364,7 @@ const ibSolids = buf(solidData, BU.VERTEX);
 const ibChunk = Wd.chunks.map((c) => buf(c.data, BU.VERTEX)), ibProp = Wd.props.map((c) => buf(c.data, BU.VERTEX)), ibTiny = Wd.tiny.map((c) => buf(c.data, BU.VERTEX));
 const REEF_N = HIQ ? 7 : 3, TINY_D = LV > 1 ? 9 : 22; // how far out (m) the fine reef meshes and the small life are drawn
 const ibBig = buf(new Uint8Array(Wd.big.buf), BU.VERTEX), ibBigF = buf(new Uint8Array(Wd.bigF.buf), BU.VERTEX), ibSmall = buf(new Uint8Array(Wd.small.buf), BU.VERTEX);
-const ibFish = buf(Wd.fish, BU.VERTEX), ibBubbles = buf(Wd.bubbles, BU.VERTEX), ibSnowB = buf(Wd.snow, BU.VERTEX);
+schoolInit(); const ibBubbles = buf(Wd.bubbles, BU.VERTEX), ibSnowB = buf(Wd.snow, BU.VERTEX);
 const ibGl = buf(Wd.glints, BU.VERTEX), nGl = Wd.glints.length / 8;
 const nBub = Wd.bubbles.length / 8, nSnow = Wd.snow.length / 4;
 const MANTA = meshes[12];
@@ -668,9 +668,9 @@ let render = () => {
   }
   if (!BARE && sea) for (let i = 0; i < NTINY; i++) { const c = Wd.tiny[i], [a, b] = PROPM[NPROP + i]; if (!c.n) continue; r.setVertexBuffer(1, ibTiny[i]); if (a !== b) drawCells(r, c.start, c.lo, c.hi, 1, a, 0, 0, 3); drawCells(r, c.start, c.lo, c.hi, 1, b, 0, a !== b ? 3 : 0, TINY_D); }
   if (sea) {
-  r.setPipeline(pFish); r.setVertexBuffer(1, ibFish); for (const [x, y, z, R, k, a, n] of Wd.schools) { // only the schools in view, the fine fish only when the school is around you
-    const dx = x - cx, dy = y - cy, dz = z - cz, d = hypot(dx, dz) - R; if (d > 140 || !inView(dx, dy, dz, R)) continue;
-    const m = FISHM[k][d < 4 ? 0 : 1]; r.drawIndexed(m.ib.length, n, m.i0, m.v0, a);
+  r.setPipeline(pFish); r.setVertexBuffer(1, ibFish); for (const G of SHG) { // only the groups in view, the fine fish only when the group is around you
+    if (!G.on) continue; const dx = G.ox - cx, dy = G.oy - cy, dz = G.oz - cz, d = hypot(dx, dz) - G.hr; if (d > 140 || !inView(dx, dy, dz, G.hr)) continue;
+    const m = FISHM[G.k][d < 4 ? 0 : 1]; r.drawIndexed(m.ib.length, G.n, m.i0, m.v0, G.i0);
   }
   r.setVertexBuffer(1, ibAn); r.setPipeline(pSwim); let sw4 = false;
   for (let i = 0; i < nearN; i++) {
@@ -814,12 +814,13 @@ function walk(dt, ax, ay, az, sub, mu, run) {
   if (!LAND.zone) LS.on = 0; if (LS.on) { landSlide(ax, az, dt); mu = 0; } else { F[VX] += (ax * sp - F[VX]) * k; F[VZ] += (az * sp - F[VZ]) * k; } F[VY] -= 9.8 * air * dt; F[VY] *= 1 / (1 + 2.2 * sub * dt); F[VY] += mu * sub * sub * 16 * dt;
   if (mu > 0 && g && !jumpHeld) { F[VY] = 4.1; F[GRD] = 0; sfx |= 32; } jumpHeld = mu > 0;
   F[MX] = F[VX] * dt; F[MY] = F[VY] * dt; F[MZ] = F[VZ] * dt; if (F[GRD] === 1) F[MY] -= min(hypot(F[MX], F[MZ]) * 0.95, 0.16); // feet follow the ground downhill instead of skipping down it
-  hitV = 0; collide(); if (PZ.act >= 0) puzzleBlock();
+  const vy0 = F[VY], was = g > 0.05; if (!was) airT += dt; hitV = 0; collide(); if (PZ.act >= 0) puzzleBlock();
   F[CY] -= 1.2; let up = 0; for (let k = 0; k < 3; k++) { sd(0); const s = CS[0] + CR; if (s <= 0) break; for (let j = 1; j < 7; j++) sd(j); let gx = CS[1] - CS[2], gy = CS[3] - CS[4], gz = CS[5] - CS[6]; const l = sqrt(gx * gx + gy * gy + gz * gz); if (l < 0.075) break; gx /= l; gy /= l; gz /= l;
     if (gy < -0.62) { up = 1; F[CY] += min(s / -gy, 0.12); if (F[VY] < 0) F[VY] = 0; } else { F[CX] -= gx * s; F[CY] -= gy * s; F[CZ] -= gz * s; const vn = F[VX] * gx + F[VY] * gy + F[VZ] * gz; if (vn > 0) { F[VX] -= gx * vn; F[VY] -= gy * vn; F[VZ] -= gz * vn; } } }
-  F[CY] += 1.2; F[GRD] = up ? 1 : max(0, g - dt * 8) > 0.4 ? g - dt * 8 : 0; const v = hypot(F[VX], F[VZ]); F[NEARD] = CS[0]; if (up && v > 0.6) { F[STP] += v * dt * TAU / 1.45; stepD += v * dt; if (stepD > 1.45) { stepD = 0; sfx |= sub > 0.1 ? 128 : 64; } }
+  F[CY] += 1.2; F[GRD] = up ? 1 : max(0, g - dt * 8) > 0.4 ? g - dt * 8 : 0; const v = hypot(F[VX], F[VZ]); F[NEARD] = CS[0]; if (up) { if (!was && airT > 0.22) { fallV = -vy0; stepD = 0; sfx |= 32768; } airT = 0; }
+  if (up && v > 0.6 && !LS.on) { const st = 1.45 + max(v - 4, 0) * 0.24; F[STP] += v * dt * TAU / st; stepD += v * dt; if (stepD > st) { stepD = 0; sfx |= sub > 0.1 ? 128 : 64; } } // longer strides at a run
 }
-let jumpHeld = false, stepD = 0;
+let jumpHeld = false, stepD = 0, airT = 0, fallV = 0;
 // what the eye does with the motion
 function camera(dt, turn, mr, on, b, sw) {
   const t = F[TIME];
@@ -1053,13 +1054,13 @@ if (CAP) {
   window.__poses = () => POSES.map((p) => p.slice());
   window.__h = (x, z) => hAt(x, z);
   window.__jel = () => Array.from(JEL);
-  window.__sch = (i, t) => { const s = Wd.schools[i], f = Wd.fish, o = s[5] * 8, R = f[o + 3], a = t * f[o + 5] + f[o + 7] * 6.3; return [s[0] + R * cos(a), s[1] + 2.2 * sin(3 * a + f[o + 7] * 17), s[2] + R * 0.6 * sin(a), s[4]]; };
-  window.__row = (x, y, z, st, yaw) => { FISHM.forEach((m, k) => { m[1] = m[0]; Wd.schools[k].splice(0, 7, x, y, z, 20, k, k, 1); Q.writeBuffer(ibFish, k * 32, new Float32Array([x + (k % 3 - 1) * st, y - ((k / 3 | 0) - 1) * st * 0.6, z, -1, 0.2 + k * 0.07, yaw, 0.33, 0])); }); }; // a row of the small fish, side on (with ?row)
+  window.__sch = (i) => { const G = SHG.find((g) => g.si === i); return [G.on ? G.ox : G.hx, G.on ? G.oy : G.hy, G.on ? G.oz : G.hz, G.k]; }; window.__shg = SHG; window.__sfd = () => SFD; window.__shx = () => SHX; window.__stick = schoolTick; window.__mk = mkSound; window.__sfx = (q, v = 0) => { sfx |= q; fallV = v; }; window.__day = (q) => { SKY.day = q; }; window.__land = LAND; window.__setv = (x, y, z) => { F[VX] = x; F[VY] = y; F[VZ] = z; }; window.__pos = () => [F[CX], F[CY], F[CZ]];
+  window.__row = (x, y, z, st, yaw) => { FISHM.forEach((m, k) => { m[1] = m[0]; Object.assign(SHG[k], { on: true, ox: x, oy: y, oz: z, hr: 20, k, i0: k, n: 1 }); Q.writeBuffer(ibFish, k * 48, new Float32Array([x + (k % 3 - 1) * st, y - ((k / 3 | 0) - 1) * st * 0.6, z, -1, 0.2 + k * 0.07, yaw, 0.33, 0, 0, 0, 0, 0])); }); SHG.length = 8; window.__still = 1; }; // a row of the small fish, side on (with ?row)
   // one of every living thing in rows on the open seabed round (x, z): k from .. to, seeds from sd
   window.__studio = (x, z, a, b, sd, sc, w = 1.5) => { const s = slotKey.indexOf(floor(x / TS) * 4096 + floor(z / TS)); if (s < 0) return 'no tile'; for (let k = 0; k < RK; k++) slotNR[s * RK + k] = 0; slotNL[s] = 0; const n = b - a, W = min(n, 6); for (let i = 0; i < n; i++) { const k = RP + a + i, px = x + (i % W - (W - 1) / 2) * w, pz = z - (i / W | 0) * w * 1.1, sp = k < RT ? k - RP : k - RT, q = i * 0.7; Q.writeBuffer(bOutR, (s * RK + k) * RCAP * 48, new Float32Array([px, hAt(px, pz) - 0.04 * (k < RT ? 1 : 0), pz, sc, 0, sin(q), 0, cos(q), k < RT ? isSponge(sp) ? 4 : 5 : 14, (sd + i * 0.377) % 1, 1, sp])); slotNR[s * RK + k] = 1; } return s; };
   window.__mon = () => MON.map((m, i) => [MONS[i][0], m.hard ? [m.hard.nv, m.hard.to.map((v) => v / 3 | 0)] : [m.mesh.nv, m.mesh.ib.length / 3]]);
   window.__ph = { TIME, see: () => [...wildSee().values()].map((q) => [q.id, +q.x.toFixed(2), +q.y.toFixed(2), +q.s.toFixed(2)]), log: photoLog, P: PH, start: photoStart, end: photoEnd, take: photoTake, set: photoSet, shoot: async () => { const b = new Uint8Array(await (await photoShoot()).arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768)); return btoa(s); } };
-  window.__q = { set: (g) => qFollow(g), get: () => { qAim(); return [trackI === QT ? QP : '', qVia, ...QPT]; }, steps: () => CHAPS.map((_, c) => qSteps(c)), done: qDone, way: qWay, net: qNet };
+  window.__pl = { list: () => PLACES.map((p) => p.slice()), aim: (i) => { pAim(i); return [pVia, ...PPT]; }, track, found: () => [...FOUND], hint: pBelow }; window.__q = { set: (g) => qFollow(g), get: () => { qAim(); return [trackI === QT ? QP : '', qVia, ...QPT]; }, steps: () => CHAPS.map((_, c) => qSteps(c)), done: qDone, way: qWay, net: qNet };
   window.__ship = () => [SHIP.c, SHIP.q, GAL.nv, GAL.ib.length / 3, GAL.nExt / 3, GAL.nBig / 3];
   window.__ready = true;
 } else {

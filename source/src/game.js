@@ -110,9 +110,9 @@ const CMPW = mob ? 560 : 900, CMPH = 92, DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW'
 cmpCv.width = CMPW; cmpCv.height = CMPH;
 let cmpYaw = 1e9, cmpD = -1;
 // the tracked destination: a place, or the waypoint set on the map (trackI === WP)
-const WP = 99, WPT = ['Waypoint', 0, 0]; const dest = () => (trackI < 0 ? null : trackI === WP ? WPT : trackI === QT ? QPT : PLACES[trackI]);
+const WP = 99, WPT = ['Waypoint', 0, 0]; const dest = () => (trackI < 0 ? null : trackI === WP ? WPT : trackI === QT ? QPT : (pFor !== trackI && pAim(trackI), PPT));
 function compass() {
-  const yaw = F[YAW] * 180 / PI, T = dest(), d = T ? trackI === QT ? T[3] : hypot(T[1] - F[CX], T[2] - F[CZ]) : -1;
+  const yaw = F[YAW] * 180 / PI, T = dest(), d = T ? T !== WPT ? T[3] : hypot(T[1] - F[CX], T[2] - F[CZ]) : -1;
   if (abs(yaw - cmpYaw) < 0.03 && abs(d - cmpD) < 0.5) return;
   cmpYaw = yaw; cmpD = d; const c = cmpX, k = 6, mid = CMPW / 2, half = mid / k; // 150 degrees across, 93 in larger type on a phone
   c.clearRect(0, 0, CMPW, CMPH); c.textAlign = 'center'; c.shadowColor = '#001018'; c.shadowBlur = 6; c.fillStyle = '#eaf8ff';
@@ -125,7 +125,7 @@ function compass() {
     const out = abs(a) > half - 5, x = mid + clamp(a, 5 - half, half - 5) * k; c.globalAlpha = 1; c.fillStyle = '#ffd36b';
     c.beginPath(); if (out) { const s = a > 0 ? 1 : -1; c.moveTo(x + 12 * s, 54); c.lineTo(x - 6 * s, 44); c.lineTo(x - 6 * s, 64); } else { c.moveTo(x, 44); c.lineTo(x + 9, 54); c.lineTo(x, 64); c.lineTo(x - 9, 54); } c.fill();
     c.font = '700 20px system-ui, sans-serif'; c.textAlign = out ? (a > 0 ? 'right' : 'left') : 'center';
-    const v = trackI === QT && T[4] !== undefined && abs(T[4] - F[CY]) > 2.5 ? T[4] > F[CY] ? ' ↑' : ' ↓' : ''; c.fillText((d < 15 ? 'here' : d >= 1000 ? (d / 1000).toFixed(1) + ' km' : round(d) + ' m') + v, out ? x - 14 * Math.sign(a) : x, out ? 61 : 86);
+    const v = T !== WPT && T[4] !== undefined && abs(T[4] - F[CY]) > 2.5 ? T[4] > F[CY] ? ' ↑' : ' ↓' : ''; c.fillText((d < 15 ? 'here' : d >= 1000 ? (d / 1000).toFixed(1) + ' km' : round(d) + ' m') + v, out ? x - 14 * Math.sign(a) : x, out ? 61 : 86);
   }
   c.globalAlpha = 1; c.fillStyle = '#ffffff'; c.fillRect(mid - 1, 0, 2, 9);
 }

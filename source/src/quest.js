@@ -28,9 +28,11 @@ function qNet() {
   for (const E of CAVE.edges) { const l = E.map(at); for (let k = 1; k < l.length; k++) { const a = l[k - 1], b = l[k], d = hypot(P[a][0] - P[b][0], P[a][1] - P[b][1], P[a][2] - P[b][2]); L[a].push([b, d]); L[b].push([a, d]); } ends.push(l[l.length - 1]); if (E.ent !== undefined) mouth[E.ent] = l[0]; }
   return QN = { P, L, mouth, room: ends.slice(CAVE.nc - 4, CAVE.nc) }; // the last four passages lead to the chambers
 }
-// c: chamber 0 to 3, or 4 for the nearest way out
+// the point of the net nearest to a place
+const qNear = (p) => { let b = 0, m = 1e9; qNet().P.forEach((q, i) => { const d = hypot(q[0] - p[1], q[2] - p[2]) + abs(q[1] - p[4]) * 0.7; if (d < m) { m = d; b = i; } }); return b; };
+// c: chamber 0 to 3, 4 for the nearest way out, 100 + i for place i
 function qWay(c) {
-  let w = QR.get(c); if (w) return w; const N = qNet(), n = N.P.length, D = new Float32Array(n).fill(1e9), X = new Int32Array(n).fill(-1), S = c < 4 ? [N.room[c]] : [...N.mouth]; for (const s of S) D[s] = 0;
+  let w = QR.get(c); if (w) return w; const N = qNet(), n = N.P.length, D = new Float32Array(n).fill(1e9), X = new Int32Array(n).fill(-1), S = c < 4 ? [N.room[c]] : c >= 100 ? [qNear(PLACES[c - 100])] : [...N.mouth]; for (const s of S) D[s] = 0;
   for (let k = 0; k < S.length; k++) { const a = S[k]; for (const [b, d] of N.L[a]) if (D[a] + d < D[b] - 0.01) { D[b] = D[a] + d; X[b] = a; S.push(b); } } QR.set(c, w = { D, X }); return w;
 }
 const QO = [0, 0, 0], QCH = (g) => CAVE.ch.findIndex((c) => c.name === g);
@@ -69,13 +71,32 @@ function qAim() {
   if (!QP) return; const g = QP, x = qx(), z = qz(), y = qy(), c = QCH(qPlace(g)), inC = !front && F[CVK] > 0.5; qPos(g, QO); QPT[0] = qPlace(g); QPT[1] = QO[0]; QPT[2] = QO[2]; QPT[4] = undefined; qVia = '';
   QPT[3] = hypot(QO[0] - x, QO[2] - z); if (QPT[3] < 40) QPT[4] = QO[1]; if (c < 0 && !inC) { if (QPT[0] === 'Lantern Mountain') qClimb(x, z); return; }
   if (c >= 0) { const C = CAVE.ch[c]; if (inC && hypot(C.x - x, C.z - z) < 30 && abs(C.W - y) < 14) { QPT[4] = QO[1]; return; } }
-  const N = qNet(), W = qWay(c < 0 ? 4 : c);
+  qVia = qRoute(QPT, qWay(c < 0 ? 4 : c), c < 0, inC, x, y, z, qEnt); qEnt = qR.e;
+}
+// the next point of the way W into T; returns what it leads to first ('' along the passages). cur: the way in being headed for
+const qR = { e: -1 };
+function qRoute(T, W, out, inC, x, y, z, cur) {
+  const N = qNet(); qR.e = cur;
   if (inC) { // along the passages: the point some 18 m further on
     let b = 0, m = 1e9; for (let i = 0; i < N.P.length; i++) { const p = N.P[i], a = p[0] - x, q = p[1] - y, e = p[2] - z, d = a * a + q * q + e * e; if (d < m) { m = d; b = i; } }
-    const D0 = W.D[b]; let i = b; while (W.X[i] >= 0 && D0 - W.D[i] < 18) i = W.X[i]; const p = N.P[i]; QPT[1] = p[0]; QPT[2] = p[2]; QPT[4] = p[1]; QPT[3] = D0 + sqrt(m); if (c < 0) qVia = 'out of the caves'; return;
+    const D0 = W.D[b]; let i = b; while (W.X[i] >= 0 && D0 - W.D[i] < 18) i = W.X[i]; const p = N.P[i]; T[1] = p[0]; T[2] = p[2]; T[4] = p[1]; T[3] = D0 + sqrt(m); return out ? 'out of the caves' : '';
   }
   // the way in that makes the whole journey shortest; the one being headed for is kept unless another is clearly better
-  let b = -1, m = 1e9; CAVE.ents.forEach((e, i) => { const d = hypot(e.x - x, e.z - z) + W.D[N.mouth[i]] - (i === qEnt ? 80 : 0); if (d < m) { m = d; b = i; } }); qEnt = b; const e = CAVE.ents[b]; QPT[1] = e.x; QPT[2] = e.z; QPT[3] = hypot(e.x - x, e.z - z); qVia = mouthName(b);
+  let b = -1, m = 1e9; CAVE.ents.forEach((e, i) => { const d = hypot(e.x - x, e.z - z) + W.D[N.mouth[i]] - (i === cur ? 80 : 0); if (d < m) { m = d; b = i; } }); qR.e = b; const e = CAVE.ents[b]; T[1] = e.x; T[2] = e.z; T[3] = hypot(e.x - x, e.z - z); return mouthName(b);
+}
+// ---- any place of the map: one inside the caves is reached the same way, and from inside the caves every other place starts with the way out
+const PPT = ['', 0, 0, 0, undefined]; let pVia = '', pFor = -1, pEnt = -1;
+const inRock = (p) => p[4] !== undefined;
+function pAim(i) {
+  const p = PLACES[i], x = qx(), y = qy(), z = qz(), inC = !front && F[CVK] > 0.5; if (pFor !== i) { pFor = i; pEnt = -1; } PPT[0] = p[0]; PPT[1] = p[1]; PPT[2] = p[2]; PPT[3] = hypot(p[1] - x, p[2] - z); PPT[4] = undefined; pVia = '';
+  if (inRock(p)) { if (inC && PPT[3] < 30 && abs(p[4] - y) < 18) { PPT[4] = p[4]; return; } } else if (!inC || PPT[3] < 25) return;
+  pVia = qRoute(PPT, qWay(inRock(p) ? 100 + i : 4), !inRock(p), inC, x, y, z, pEnt); pEnt = qR.e;
+}
+const pSay = (i) => { pAim(i); return pVia ? pVia === 'out of the caves' ? 'First out of the caves' : `Inside the caves, ${round(-PLACES[i][4])} m down. In by the ${pVia}` : inRock(PLACES[i]) ? 'On through the passages' : ''; };
+// right above a place that lies in the rock, or below one that does not: say so, once for each
+const pHint = new Set();
+function pBelow() {
+  if (front || menu || benching || toastT > 0 || F[CVK] > 0.3) return; for (let i = 0; i < PLACES.length; i++) { const p = PLACES[i]; if (!inRock(p) || FOUND[i] || pHint.has(i) || hypot(p[1] - F[CX], p[2] - F[CZ]) > 24) continue; pHint.add(i); const t = trackI; pAim(i); toast(`${p[0]} is below you`, `${round(F[CY] - p[4])} m down, inside the rock. The way in is the ${pVia}`); if (t < 0) { trackI = i; cmpYaw = 1e9; } return; }
 }
 const qSay = () => (qVia ? qVia === 'out of the caves' ? `${QP}: first ${qVia}` : `${QP}, in by the ${qVia}` : QP);
 function qFollow(g, quiet) { QP = g; trackI = g ? QT : -1; qEnt = -1; cmpYaw = 1e9; qAim(); if (!quiet) sfx |= 16; }
@@ -85,7 +106,7 @@ function qNext(from) {
   const c0 = from ? CHAPS.findIndex((_, c) => qSteps(c).includes(from)) : -1; let g = c0 >= 0 ? pick(c0) : ''; for (let c = 0; !g && c < 7; c++) g = pick(c); return g;
 }
 function qTick(dt) {
-  if (trackI !== QT || (qT -= dt) > 0) return; qT = 0.3;
+  if ((qT -= dt) > 0) return; qT = 0.3; pBelow(); if (trackI >= 0 && trackI < QT) { pAim(trackI); return; } if (trackI !== QT) return;
   if (qDone(QP)) { if (toastT > 0) return; const g = qNext(QP); qFollow(g); if (g) toast('Next on your compass', qSay()); gameSave(); return; }
   qAim();
 }
